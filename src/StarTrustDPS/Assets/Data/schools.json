@@ -1,0 +1,6624 @@
+{
+ "schools": {
+  "101": {
+   "name": "居合斩流",
+   "professionId": 1,
+   "professionName": "雷影剑士"
+  },
+  "102": {
+   "name": "月刃召唤流",
+   "professionId": 1,
+   "professionName": "雷影剑士"
+  },
+  "104": {
+   "name": "冰矛流",
+   "professionId": 2,
+   "professionName": "冰魔导师"
+  },
+  "105": {
+   "name": "射线流",
+   "professionId": 2,
+   "professionName": "冰魔导师"
+  },
+  "107": {
+   "name": "重装流",
+   "professionId": 4,
+   "professionName": "青岚骑士"
+  },
+  "108": {
+   "name": "空战流",
+   "professionId": 4,
+   "professionName": "青岚骑士"
+  },
+  "110": {
+   "name": "惩击流",
+   "professionId": 5,
+   "professionName": "森语者"
+  },
+  "111": {
+   "name": "愈合流",
+   "professionId": 5,
+   "professionName": "森语者"
+  },
+  "113": {
+   "name": "岩盾流",
+   "professionId": 9,
+   "professionName": "巨刃守护者"
+  },
+  "114": {
+   "name": "格挡流",
+   "professionId": 9,
+   "professionName": "巨刃守护者"
+  },
+  "116": {
+   "name": "驭兽流",
+   "professionId": 11,
+   "professionName": "神射手"
+  },
+  "117": {
+   "name": "驯鹰流",
+   "professionId": 11,
+   "professionName": "神射手"
+  },
+  "119": {
+   "name": "狂音流",
+   "professionId": 13,
+   "professionName": "灵魂乐手"
+  },
+  "120": {
+   "name": "协奏流",
+   "professionId": 13,
+   "professionName": "灵魂乐手"
+  },
+  "122": {
+   "name": "防护回复流",
+   "professionId": 12,
+   "professionName": "神盾骑士"
+  },
+  "123": {
+   "name": "光盾回复流",
+   "professionId": 12,
+   "professionName": "神盾骑士"
+  },
+  "125": {
+   "name": "手炮",
+   "professionId": 8,
+   "professionName": "雷霆一闪·手炮"
+  },
+  "126": {
+   "name": "手炮",
+   "professionId": 8,
+   "professionName": "雷霆一闪·手炮"
+  },
+  "128": {
+   "name": "无相流",
+   "professionId": 3,
+   "professionName": "赤炎狂战士"
+  },
+  "129": {
+   "name": "赤红流",
+   "professionId": 3,
+   "professionName": "赤炎狂战士"
+  }
+ },
+ "stages": {
+  "100": {
+   "schoolId": 101,
+   "name": "居合斩流",
+   "stageName": "职业一阶",
+   "isFirstStage": true
+  },
+  "101": {
+   "schoolId": 101,
+   "name": "居合斩流",
+   "stageName": "职业二阶 / 居合斩流",
+   "isFirstStage": false
+  },
+  "102": {
+   "schoolId": 102,
+   "name": "月刃召唤流",
+   "stageName": "职业二阶 / 月刃召唤流",
+   "isFirstStage": false
+  },
+  "103": {
+   "schoolId": 104,
+   "name": "冰矛流",
+   "stageName": "职业一阶",
+   "isFirstStage": true
+  },
+  "104": {
+   "schoolId": 104,
+   "name": "冰矛流",
+   "stageName": "职业二阶 / 冰矛流",
+   "isFirstStage": false
+  },
+  "105": {
+   "schoolId": 105,
+   "name": "射线流",
+   "stageName": "职业二阶 / 射线流",
+   "isFirstStage": false
+  },
+  "106": {
+   "schoolId": 107,
+   "name": "重装流",
+   "stageName": "职业一阶",
+   "isFirstStage": true
+  },
+  "107": {
+   "schoolId": 107,
+   "name": "重装流",
+   "stageName": "职业二阶 / 重装流",
+   "isFirstStage": false
+  },
+  "108": {
+   "schoolId": 108,
+   "name": "空战流",
+   "stageName": "职业二阶 / 空战流",
+   "isFirstStage": false
+  },
+  "109": {
+   "schoolId": 110,
+   "name": "惩击流",
+   "stageName": "职业一阶",
+   "isFirstStage": true
+  },
+  "110": {
+   "schoolId": 110,
+   "name": "惩击流",
+   "stageName": "职业二阶 / 惩击流",
+   "isFirstStage": false
+  },
+  "111": {
+   "schoolId": 111,
+   "name": "愈合流",
+   "stageName": "职业二阶 / 愈合流",
+   "isFirstStage": false
+  },
+  "112": {
+   "schoolId": 113,
+   "name": "岩盾流",
+   "stageName": "职业一阶",
+   "isFirstStage": true
+  },
+  "113": {
+   "schoolId": 113,
+   "name": "岩盾流",
+   "stageName": "职业二阶 / 岩盾流",
+   "isFirstStage": false
+  },
+  "114": {
+   "schoolId": 114,
+   "name": "格挡流",
+   "stageName": "职业二阶 / 格挡流",
+   "isFirstStage": false
+  },
+  "115": {
+   "schoolId": 116,
+   "name": "驭兽流",
+   "stageName": "职业一阶",
+   "isFirstStage": true
+  },
+  "116": {
+   "schoolId": 116,
+   "name": "驭兽流",
+   "stageName": "职业二阶 / 驭兽流",
+   "isFirstStage": false
+  },
+  "117": {
+   "schoolId": 117,
+   "name": "驯鹰流",
+   "stageName": "职业二阶 / 驯鹰流",
+   "isFirstStage": false
+  },
+  "118": {
+   "schoolId": 119,
+   "name": "狂音流",
+   "stageName": "职业一阶",
+   "isFirstStage": true
+  },
+  "119": {
+   "schoolId": 119,
+   "name": "狂音流",
+   "stageName": "职业二阶 / 狂音流",
+   "isFirstStage": false
+  },
+  "120": {
+   "schoolId": 120,
+   "name": "协奏流",
+   "stageName": "职业二阶 / 协奏流",
+   "isFirstStage": false
+  },
+  "121": {
+   "schoolId": 122,
+   "name": "防护回复流",
+   "stageName": "职业一阶",
+   "isFirstStage": true
+  },
+  "122": {
+   "schoolId": 122,
+   "name": "防护回复流",
+   "stageName": "职业二阶 / 防护回复流",
+   "isFirstStage": false
+  },
+  "123": {
+   "schoolId": 123,
+   "name": "光盾回复流",
+   "stageName": "职业二阶 / 光盾回复流",
+   "isFirstStage": false
+  },
+  "124": {
+   "schoolId": 125,
+   "name": "手炮",
+   "stageName": "职业一阶",
+   "isFirstStage": true
+  },
+  "125": {
+   "schoolId": 125,
+   "name": "手炮",
+   "stageName": "职业一阶",
+   "isFirstStage": true
+  },
+  "126": {
+   "schoolId": 126,
+   "name": "手炮",
+   "stageName": "职业一阶",
+   "isFirstStage": true
+  },
+  "127": {
+   "schoolId": 128,
+   "name": "无相流",
+   "stageName": "职业一阶",
+   "isFirstStage": true
+  },
+  "128": {
+   "schoolId": 128,
+   "name": "无相流",
+   "stageName": "职业二阶 / 无相流",
+   "isFirstStage": false
+  },
+  "129": {
+   "schoolId": 129,
+   "name": "赤红流",
+   "stageName": "职业二阶 / 赤红流",
+   "isFirstStage": false
+  },
+  "130": {
+   "schoolId": 0,
+   "name": "",
+   "stageName": "职业一阶",
+   "isFirstStage": true
+  },
+  "131": {
+   "schoolId": 0,
+   "name": "",
+   "stageName": "职业一阶",
+   "isFirstStage": true
+  },
+  "132": {
+   "schoolId": 0,
+   "name": "",
+   "stageName": "职业一阶",
+   "isFirstStage": true
+  },
+  "133": {
+   "schoolId": 0,
+   "name": "",
+   "stageName": "职业一阶",
+   "isFirstStage": true
+  },
+  "134": {
+   "schoolId": 0,
+   "name": "",
+   "stageName": "职业一阶",
+   "isFirstStage": true
+  },
+  "135": {
+   "schoolId": 0,
+   "name": "",
+   "stageName": "职业一阶",
+   "isFirstStage": true
+  },
+  "139": {
+   "schoolId": 0,
+   "name": "",
+   "stageName": "",
+   "isFirstStage": false
+  },
+  "140": {
+   "schoolId": 0,
+   "name": "",
+   "stageName": "",
+   "isFirstStage": false
+  },
+  "141": {
+   "schoolId": 0,
+   "name": "",
+   "stageName": "",
+   "isFirstStage": false
+  },
+  "142": {
+   "schoolId": 0,
+   "name": "",
+   "stageName": "",
+   "isFirstStage": false
+  },
+  "143": {
+   "schoolId": 0,
+   "name": "",
+   "stageName": "",
+   "isFirstStage": false
+  },
+  "144": {
+   "schoolId": 0,
+   "name": "",
+   "stageName": "",
+   "isFirstStage": false
+  },
+  "145": {
+   "schoolId": 0,
+   "name": "",
+   "stageName": "",
+   "isFirstStage": false
+  },
+  "146": {
+   "schoolId": 0,
+   "name": "",
+   "stageName": "",
+   "isFirstStage": false
+  },
+  "147": {
+   "schoolId": 0,
+   "name": "",
+   "stageName": "",
+   "isFirstStage": false
+  }
+ },
+ "buffSchools": {
+  "2200310": [
+   101
+  ],
+  "2200020": [
+   101
+  ],
+  "2200500": [
+   101
+  ],
+  "2200050": [
+   101
+  ],
+  "2200380": [
+   101
+  ],
+  "2200100": [
+   101
+  ],
+  "2200040": [
+   101
+  ],
+  "2200060": [
+   101
+  ],
+  "2200390": [
+   101
+  ],
+  "2200400": [
+   101
+  ],
+  "2200320": [
+   101
+  ],
+  "2200480": [
+   101
+  ],
+  "2200090": [
+   101
+  ],
+  "2200070": [
+   101
+  ],
+  "2200140": [
+   101
+  ],
+  "2200460": [
+   101
+  ],
+  "2200450": [
+   101
+  ],
+  "2200550": [
+   101
+  ],
+  "2200510": [
+   101
+  ],
+  "2200250": [
+   101,
+   102
+  ],
+  "2200420": [
+   101
+  ],
+  "2200410": [
+   101
+  ],
+  "2200520": [
+   101
+  ],
+  "2200340": [
+   101
+  ],
+  "2200470": [
+   101
+  ],
+  "2200530": [
+   101
+  ],
+  "2200740": [
+   101
+  ],
+  "2200080": [
+   101
+  ],
+  "2200540": [
+   101
+  ],
+  "2200350": [
+   101
+  ],
+  "2200700": [
+   102
+  ],
+  "2200160": [
+   102
+  ],
+  "2200330": [
+   102
+  ],
+  "2200230": [
+   102
+  ],
+  "2200640": [
+   102
+  ],
+  "2200570": [
+   102
+  ],
+  "2200630": [
+   102
+  ],
+  "2200610": [
+   102
+  ],
+  "2200180": [
+   102
+  ],
+  "2200670": [
+   102
+  ],
+  "2200200": [
+   102
+  ],
+  "2200620": [
+   102
+  ],
+  "2200710": [
+   102
+  ],
+  "2200600": [
+   102
+  ],
+  "2200210": [
+   102
+  ],
+  "2200260": [
+   102
+  ],
+  "2200690": [
+   102
+  ],
+  "2200580": [
+   102
+  ],
+  "2200240": [
+   102
+  ],
+  "2204040": [
+   104
+  ],
+  "2204270": [
+   104
+  ],
+  "2204340": [
+   104
+  ],
+  "2204030": [
+   104
+  ],
+  "2204330": [
+   104
+  ],
+  "2204050": [
+   104
+  ],
+  "2204280": [
+   104
+  ],
+  "2204010": [
+   104
+  ],
+  "2204360": [
+   104
+  ],
+  "2204350": [
+   104
+  ],
+  "2204080": [
+   104
+  ],
+  "2204300": [
+   104
+  ],
+  "2204180": [
+   104
+  ],
+  "2204400": [
+   104
+  ],
+  "2204420": [
+   104
+  ],
+  "2204410": [
+   104
+  ],
+  "2204370": [
+   104
+  ],
+  "2204310": [
+   104,
+   105
+  ],
+  "2204130": [
+   104
+  ],
+  "2204520": [
+   104
+  ],
+  "2204210": [
+   104,
+   105
+  ],
+  "2204150": [
+   104
+  ],
+  "2204140": [
+   104
+  ],
+  "2204380": [
+   104
+  ],
+  "2204450": [
+   104
+  ],
+  "2204390": [
+   104
+  ],
+  "2204200": [
+   104
+  ],
+  "2204430": [
+   104
+  ],
+  "2204440": [
+   104
+  ],
+  "2204220": [
+   104,
+   105
+  ],
+  "2204190": [
+   104
+  ],
+  "2204470": [
+   104
+  ],
+  "2204060": [
+   105
+  ],
+  "2204530": [
+   105
+  ],
+  "2204110": [
+   105
+  ],
+  "2204070": [
+   105
+  ],
+  "2204600": [
+   105
+  ],
+  "2204290": [
+   105
+  ],
+  "2204660": [
+   105
+  ],
+  "2204630": [
+   105
+  ],
+  "2204580": [
+   105
+  ],
+  "2204590": [
+   105
+  ],
+  "2204090": [
+   105
+  ],
+  "2204550": [
+   105
+  ],
+  "2204650": [
+   105
+  ],
+  "2204100": [
+   105
+  ],
+  "2204560": [
+   105
+  ],
+  "2204320": [
+   105
+  ],
+  "2204680": [
+   105
+  ],
+  "2204230": [
+   105
+  ],
+  "2205040": [
+   107
+  ],
+  "2205010": [
+   107
+  ],
+  "2205340": [
+   107
+  ],
+  "2205280": [
+   107
+  ],
+  "2205030": [
+   107
+  ],
+  "2205350": [
+   107
+  ],
+  "2205050": [
+   107
+  ],
+  "2205360": [
+   107
+  ],
+  "2205270": [
+   107
+  ],
+  "2205260": [
+   107
+  ],
+  "2205300": [
+   107
+  ],
+  "2205080": [
+   107
+  ],
+  "2205490": [
+   107
+  ],
+  "2205400": [
+   107
+  ],
+  "2205090": [
+   107
+  ],
+  "2205390": [
+   107
+  ],
+  "2205120": [
+   107
+  ],
+  "2205420": [
+   107
+  ],
+  "2205460": [
+   107
+  ],
+  "2205070": [
+   107
+  ],
+  "2205440": [
+   107
+  ],
+  "2205100": [
+   107
+  ],
+  "2205130": [
+   107
+  ],
+  "2205500": [
+   107
+  ],
+  "2205510": [
+   107
+  ],
+  "2205520": [
+   107
+  ],
+  "2205480": [
+   107
+  ],
+  "2205450": [
+   107
+  ],
+  "2205060": [
+   107
+  ],
+  "2205380": [
+   107
+  ],
+  "2205160": [
+   108
+  ],
+  "2205680": [
+   108
+  ],
+  "2205200": [
+   108
+  ],
+  "2205190": [
+   108
+  ],
+  "2205150": [
+   108
+  ],
+  "2205210": [
+   108
+  ],
+  "2205570": [
+   108
+  ],
+  "2205560": [
+   108
+  ],
+  "2205620": [
+   108
+  ],
+  "2205170": [
+   108
+  ],
+  "2205600": [
+   108
+  ],
+  "2205540": [
+   108
+  ],
+  "2205180": [
+   108
+  ],
+  "2205140": [
+   108
+  ],
+  "2205650": [
+   108
+  ],
+  "2205640": [
+   108
+  ],
+  "2205230": [
+   108
+  ],
+  "2205320": [
+   108
+  ],
+  "2205590": [
+   108
+  ],
+  "2202050": [
+   110
+  ],
+  "2202040": [
+   110
+  ],
+  "2202060": [
+   110
+  ],
+  "2202420": [
+   110
+  ],
+  "2202410": [
+   110
+  ],
+  "2202310": [
+   110
+  ],
+  "2202400": [
+   110
+  ],
+  "2202330": [
+   110
+  ],
+  "2202430": [
+   110
+  ],
+  "2202020": [
+   110
+  ],
+  "2202090": [
+   110
+  ],
+  "2202110": [
+   110
+  ],
+  "2202120": [
+   110
+  ],
+  "2202500": [
+   110
+  ],
+  "2202440": [
+   110
+  ],
+  "2202570": [
+   110
+  ],
+  "2202300": [
+   110
+  ],
+  "2202460": [
+   110
+  ],
+  "2202520": [
+   110
+  ],
+  "2202540": [
+   110
+  ],
+  "2202560": [
+   110
+  ],
+  "2202080": [
+   110
+  ],
+  "2202030": [
+   110
+  ],
+  "2202250": [
+   110
+  ],
+  "2202380": [
+   110
+  ],
+  "2202130": [
+   110
+  ],
+  "2202580": [
+   110
+  ],
+  "2202450": [
+   110
+  ],
+  "2202590": [
+   110
+  ],
+  "2202550": [
+   110
+  ],
+  "2202510": [
+   110
+  ],
+  "2202180": [
+   111
+  ],
+  "2202220": [
+   111
+  ],
+  "2202700": [
+   111
+  ],
+  "2202620": [
+   111
+  ],
+  "2202170": [
+   111
+  ],
+  "2202660": [
+   111
+  ],
+  "2202650": [
+   111
+  ],
+  "2202670": [
+   111
+  ],
+  "2202600": [
+   111
+  ],
+  "2202160": [
+   111
+  ],
+  "2202200": [
+   111
+  ],
+  "2202710": [
+   111
+  ],
+  "2202680": [
+   111
+  ],
+  "2202690": [
+   111
+  ],
+  "2202610": [
+   111
+  ],
+  "2202740": [
+   111
+  ],
+  "2202640": [
+   111
+  ],
+  "2202270": [
+   111
+  ],
+  "2202260": [
+   111
+  ],
+  "2201310": [
+   113
+  ],
+  "2201050": [
+   113
+  ],
+  "2201410": [
+   113
+  ],
+  "2201020": [
+   113
+  ],
+  "2201040": [
+   113
+  ],
+  "2201060": [
+   113
+  ],
+  "2201390": [
+   113
+  ],
+  "2201290": [
+   113
+  ],
+  "2201400": [
+   113
+  ],
+  "2201380": [
+   113
+  ],
+  "2201330": [
+   113
+  ],
+  "2201500": [
+   113
+  ],
+  "2201520": [
+   113
+  ],
+  "2201550": [
+   113
+  ],
+  "2201240": [
+   113
+  ],
+  "2201340": [
+   113,
+   114
+  ],
+  "2201420": [
+   113
+  ],
+  "2201450": [
+   113
+  ],
+  "2201220": [
+   113
+  ],
+  "2201210": [
+   113
+  ],
+  "2201510": [
+   113
+  ],
+  "2201430": [
+   113
+  ],
+  "2201470": [
+   113
+  ],
+  "2201540": [
+   113
+  ],
+  "2201530": [
+   113
+  ],
+  "2201560": [
+   113
+  ],
+  "2201270": [
+   113,
+   114
+  ],
+  "2201490": [
+   113
+  ],
+  "2201180": [
+   113
+  ],
+  "2201300": [
+   113,
+   114
+  ],
+  "2201610": [
+   114
+  ],
+  "2201620": [
+   114
+  ],
+  "2201730": [
+   114
+  ],
+  "2201080": [
+   114
+  ],
+  "2201250": [
+   114
+  ],
+  "2201630": [
+   114
+  ],
+  "2201090": [
+   114
+  ],
+  "2201150": [
+   114
+  ],
+  "2201590": [
+   114
+  ],
+  "2201660": [
+   114
+  ],
+  "2201670": [
+   114
+  ],
+  "2201010": [
+   114
+  ],
+  "2201690": [
+   114
+  ],
+  "2201700": [
+   114
+  ],
+  "2201710": [
+   114
+  ],
+  "2201680": [
+   114
+  ],
+  "2201350": [
+   114
+  ],
+  "2203040": [
+   116
+  ],
+  "2203030": [
+   116
+  ],
+  "2203050": [
+   116
+  ],
+  "2203250": [
+   116
+  ],
+  "2203310": [
+   116
+  ],
+  "2203320": [
+   116
+  ],
+  "2203330": [
+   116
+  ],
+  "2203080": [
+   116
+  ],
+  "2203010": [
+   116
+  ],
+  "2203340": [
+   116
+  ],
+  "2203260": [
+   116
+  ],
+  "2203100": [
+   116
+  ],
+  "2203090": [
+   116
+  ],
+  "2203470": [
+   116
+  ],
+  "2203510": [
+   116
+  ],
+  "2203420": [
+   116
+  ],
+  "2203430": [
+   116
+  ],
+  "2203060": [
+   116
+  ],
+  "2203370": [
+   116
+  ],
+  "2203390": [
+   116
+  ],
+  "2203140": [
+   116
+  ],
+  "2203400": [
+   116
+  ],
+  "2203450": [
+   116
+  ],
+  "2203440": [
+   116
+  ],
+  "2203360": [
+   116
+  ],
+  "2203380": [
+   116
+  ],
+  "2203110": [
+   116
+  ],
+  "2203300": [
+   116
+  ],
+  "2203460": [
+   116
+  ],
+  "2203070": [
+   116
+  ],
+  "2203410": [
+   116
+  ],
+  "2203120": [
+   116
+  ],
+  "2203240": [
+   116,
+   117
+  ],
+  "2203180": [
+   117
+  ],
+  "2203590": [
+   117
+  ],
+  "2203190": [
+   117
+  ],
+  "2203600": [
+   117
+  ],
+  "2203200": [
+   117
+  ],
+  "2203150": [
+   117
+  ],
+  "2203630": [
+   117
+  ],
+  "2203640": [
+   117
+  ],
+  "2203520": [
+   117
+  ],
+  "2203620": [
+   117
+  ],
+  "2203550": [
+   117
+  ],
+  "2203560": [
+   117
+  ],
+  "2203170": [
+   117
+  ],
+  "2203540": [
+   117
+  ],
+  "2203530": [
+   117
+  ],
+  "2203670": [
+   117
+  ],
+  "2203220": [
+   117
+  ],
+  "2203160": [
+   117
+  ],
+  "2203580": [
+   117
+  ],
+  "2207010": [
+   119
+  ],
+  "2207050": [
+   119
+  ],
+  "2207350": [
+   119
+  ],
+  "2207070": [
+   119
+  ],
+  "2207020": [
+   119
+  ],
+  "2207030": [
+   119
+  ],
+  "2207360": [
+   119
+  ],
+  "2207060": [
+   119
+  ],
+  "2207080": [
+   119
+  ],
+  "2207340": [
+   119
+  ],
+  "2207330": [
+   119
+  ],
+  "2207090": [
+   119
+  ],
+  "2207120": [
+   119
+  ],
+  "2207130": [
+   119
+  ],
+  "2207170": [
+   119
+  ],
+  "2207110": [
+   119
+  ],
+  "2207100": [
+   119
+  ],
+  "2207140": [
+   119
+  ],
+  "2207390": [
+   119
+  ],
+  "2207150": [
+   119
+  ],
+  "2207400": [
+   119
+  ],
+  "2207440": [
+   119
+  ],
+  "2207160": [
+   119
+  ],
+  "2207430": [
+   119
+  ],
+  "2207420": [
+   119
+  ],
+  "2207500": [
+   119
+  ],
+  "2207510": [
+   119
+  ],
+  "2207490": [
+   119
+  ],
+  "2207370": [
+   119
+  ],
+  "2207460": [
+   119
+  ],
+  "2207320": [
+   119,
+   120
+  ],
+  "2207250": [
+   120
+  ],
+  "2207190": [
+   120
+  ],
+  "2207530": [
+   120
+  ],
+  "2207240": [
+   120
+  ],
+  "2207560": [
+   120
+  ],
+  "2207570": [
+   120
+  ],
+  "2207600": [
+   120
+  ],
+  "2207220": [
+   120
+  ],
+  "2207620": [
+   120
+  ],
+  "2207580": [
+   120
+  ],
+  "2207610": [
+   120
+  ],
+  "2207650": [
+   120
+  ],
+  "2207200": [
+   120
+  ],
+  "2207210": [
+   120
+  ],
+  "2207260": [
+   120
+  ],
+  "2207640": [
+   120
+  ],
+  "2207230": [
+   120
+  ],
+  "2207630": [
+   120
+  ],
+  "2206020": [
+   122
+  ],
+  "2206010": [
+   122
+  ],
+  "2206320": [
+   122
+  ],
+  "2206350": [
+   122
+  ],
+  "2206060": [
+   122
+  ],
+  "2206050": [
+   122
+  ],
+  "2206040": [
+   122
+  ],
+  "2206080": [
+   122
+  ],
+  "2206340": [
+   122
+  ],
+  "2206030": [
+   122
+  ],
+  "2206330": [
+   122
+  ],
+  "2206090": [
+   122
+  ],
+  "2206130": [
+   122
+  ],
+  "2206100": [
+   122
+  ],
+  "2206120": [
+   122
+  ],
+  "2206390": [
+   122
+  ],
+  "2206470": [
+   122
+  ],
+  "2206420": [
+   122
+  ],
+  "2206180": [
+   122
+  ],
+  "2206400": [
+   122
+  ],
+  "2206280": [
+   122
+  ],
+  "2206310": [
+   122
+  ],
+  "2206170": [
+   122
+  ],
+  "2206480": [
+   122
+  ],
+  "2206410": [
+   122
+  ],
+  "2206160": [
+   122
+  ],
+  "2206110": [
+   122
+  ],
+  "2206680": [
+   122
+  ],
+  "2206140": [
+   122
+  ],
+  "2206490": [
+   122
+  ],
+  "2206540": [
+   123
+  ],
+  "2206560": [
+   123
+  ],
+  "2206220": [
+   123
+  ],
+  "2206660": [
+   123
+  ],
+  "2206240": [
+   123
+  ],
+  "2206520": [
+   123
+  ],
+  "2206690": [
+   123
+  ],
+  "2206630": [
+   123
+  ],
+  "2206550": [
+   123
+  ],
+  "2206580": [
+   123
+  ],
+  "2206200": [
+   123
+  ],
+  "2206500": [
+   123
+  ],
+  "2206530": [
+   123
+  ],
+  "2206270": [
+   123
+  ],
+  "2206570": [
+   123
+  ],
+  "2206210": [
+   123
+  ],
+  "2206250": [
+   123
+  ],
+  "2206590": [
+   123
+  ],
+  "2206620": [
+   123
+  ],
+  "2206650": [
+   123
+  ],
+  "2208050": [
+   128
+  ],
+  "2208100": [
+   128
+  ],
+  "2208030": [
+   128
+  ],
+  "2208120": [
+   128
+  ],
+  "2208060": [
+   128
+  ],
+  "2208040": [
+   128
+  ],
+  "2208080": [
+   128
+  ],
+  "2208090": [
+   128
+  ],
+  "2208110": [
+   128
+  ],
+  "2208070": [
+   128
+  ],
+  "2208130": [
+   128
+  ],
+  "2208140": [
+   128
+  ],
+  "2208340": [
+   128
+  ],
+  "2208200": [
+   128
+  ],
+  "2208160": [
+   128
+  ],
+  "2208230": [
+   128
+  ],
+  "2208240": [
+   128
+  ],
+  "2208180": [
+   128
+  ],
+  "2208290": [
+   128
+  ],
+  "2208150": [
+   128
+  ],
+  "2208210": [
+   128
+  ],
+  "2208220": [
+   128
+  ],
+  "2208270": [
+   128,
+   129
+  ],
+  "2208250": [
+   128
+  ],
+  "2208350": [
+   128
+  ],
+  "2208380": [
+   128
+  ],
+  "2208170": [
+   128
+  ],
+  "2208310": [
+   128
+  ],
+  "2208190": [
+   128
+  ],
+  "2208330": [
+   128
+  ],
+  "2208280": [
+   128
+  ],
+  "2208560": [
+   129
+  ],
+  "2208490": [
+   129
+  ],
+  "2208480": [
+   129
+  ],
+  "2208450": [
+   129
+  ],
+  "2208600": [
+   129
+  ],
+  "2208470": [
+   129
+  ],
+  "2208440": [
+   129
+  ],
+  "2208670": [
+   129
+  ],
+  "2208530": [
+   129
+  ],
+  "2208580": [
+   129
+  ],
+  "2208550": [
+   129
+  ],
+  "2208640": [
+   129
+  ],
+  "2208630": [
+   129
+  ],
+  "2208570": [
+   129
+  ],
+  "2208500": [
+   129
+  ],
+  "2208660": [
+   129
+  ],
+  "2208650": [
+   129
+  ],
+  "2208510": [
+   129
+  ],
+  "2208620": [
+   129
+  ]
+ },
+ "schoolTalents": {
+  "101": [
+   {
+    "id": 22,
+    "name": "雷元素攻击",
+    "desc": "雷元素攻击+5",
+    "effect": "属性加成",
+    "targetId": "11542",
+    "targetName": "",
+    "icon": "common_icon03.png"
+   },
+   {
+    "id": 4,
+    "name": "耐力",
+    "desc": "耐力+30",
+    "effect": "属性加成",
+    "targetId": "11042",
+    "targetName": "",
+    "icon": "common_icon08.png"
+   },
+   {
+    "id": 129,
+    "name": "居合雷舞",
+    "desc": "居合雷舞",
+    "effect": "触发Buff",
+    "targetId": "2200310",
+    "targetName": "燕返",
+    "icon": "talent_passive_icon_general_dps_doublehit.png"
+   },
+   {
+    "id": 100,
+    "name": "刀意",
+    "desc": "刀意",
+    "effect": "触发Buff",
+    "targetId": "2200020",
+    "targetName": "刀意",
+    "icon": "talent_passive_icon_general_tank_shieldbash.png"
+   },
+   {
+    "id": 101,
+    "name": "敏捷转换",
+    "desc": "敏捷转换",
+    "effect": "属性转换",
+    "targetId": "2",
+    "targetName": "",
+    "icon": "talent_passive_icon_general_dps_strtran.png"
+   },
+   {
+    "id": 148,
+    "name": "超高出力精进",
+    "desc": "超高出力精进",
+    "effect": "触发Buff",
+    "targetId": "2200500",
+    "targetName": "超高出力精进",
+    "icon": "taidao148.png"
+   },
+   {
+    "id": 3,
+    "name": "敏捷",
+    "desc": "敏捷+10",
+    "effect": "属性加成",
+    "targetId": "11032",
+    "targetName": "",
+    "icon": "common_attrdexterity.png"
+   },
+   {
+    "id": 103,
+    "name": "心眼一击",
+    "desc": "心眼一击",
+    "effect": "触发Buff",
+    "targetId": "2200050",
+    "targetName": "心眼一击",
+    "icon": "talent_passive_icon_general_dps_fullattack.png"
+   },
+   {
+    "id": 136,
+    "name": "霹雳符印",
+    "desc": "霹雳符印",
+    "effect": "触发Buff",
+    "targetId": "2200380",
+    "targetName": "霹雳符印",
+    "icon": "taidao136.png"
+   },
+   {
+    "id": 108,
+    "name": "霹雳符印",
+    "desc": "霹雳符印",
+    "effect": "触发Buff",
+    "targetId": "2200100",
+    "targetName": "霹雳符印",
+    "icon": "taidao136.png"
+   },
+   {
+    "id": 102,
+    "name": "霹雳回旋",
+    "desc": "霹雳回旋",
+    "effect": "触发Buff",
+    "targetId": "2200040",
+    "targetName": "霹雳回旋",
+    "icon": "talent_passive_icon_general_dps_injured.png"
+   },
+   {
+    "id": 104,
+    "name": "心眼强化",
+    "desc": "心眼强化",
+    "effect": "触发Buff",
+    "targetId": "2200060",
+    "targetName": "心眼强化",
+    "icon": "talent_passive_icon_general_dps_fullattack.png"
+   },
+   {
+    "id": 137,
+    "name": "迅捷之刃",
+    "desc": "迅捷之刃",
+    "effect": "触发Buff",
+    "targetId": "2200390",
+    "targetName": "迅捷之刃",
+    "icon": "taidao137.png"
+   },
+   {
+    "id": 135,
+    "name": "迅捷",
+    "desc": "迅捷",
+    "effect": "属性转换",
+    "targetId": "4",
+    "targetName": "",
+    "icon": "taidao135.png"
+   },
+   {
+    "id": 138,
+    "name": "雷符刀意",
+    "desc": "雷符刀意",
+    "effect": "触发Buff",
+    "targetId": "2200400",
+    "targetName": "雷符刀意",
+    "icon": "taidao138.png"
+   },
+   {
+    "id": 130,
+    "name": "居合斩流",
+    "desc": "居合斩流",
+    "effect": "触发Buff",
+    "targetId": "2200320",
+    "targetName": "真雷居合",
+    "icon": "talent_passive_icon_general_dps_joy.png"
+   },
+   {
+    "id": 146,
+    "name": "雷印亲和",
+    "desc": "雷印亲和",
+    "effect": "触发Buff",
+    "targetId": "2200480",
+    "targetName": "雷印亲和",
+    "icon": "taidao146.png"
+   },
+   {
+    "id": 107,
+    "name": "禅瞬之机",
+    "desc": "禅瞬之机",
+    "effect": "触发Buff",
+    "targetId": "2200090",
+    "targetName": "禅瞬之机",
+    "icon": "talent_passive_icon_general_dps_instant.png"
+   },
+   {
+    "id": 105,
+    "name": "居合天授",
+    "desc": "居合天授",
+    "effect": "触发Buff",
+    "targetId": "2200070",
+    "targetName": "居合天授",
+    "icon": "talent_passive_icon_general_dps_draw.png"
+   },
+   {
+    "id": 112,
+    "name": "一闪狂刃",
+    "desc": "一闪狂刃",
+    "effect": "触发Buff",
+    "targetId": "2200140",
+    "targetName": "一闪狂刃",
+    "icon": "talent_passive_icon_general_dps_thundermastery.png"
+   },
+   {
+    "id": 144,
+    "name": "追击风袭·下式",
+    "desc": "追击风袭·下式",
+    "effect": "触发Buff",
+    "targetId": "2200460",
+    "targetName": "追击风袭",
+    "icon": "taidao144.png"
+   },
+   {
+    "id": 143,
+    "name": "暴斩",
+    "desc": "暴斩",
+    "effect": "触发Buff",
+    "targetId": "2200450",
+    "targetName": "暴斩",
+    "icon": "taidao143.png"
+   },
+   {
+    "id": 153,
+    "name": "瞬斩",
+    "desc": "瞬斩",
+    "effect": "触发Buff",
+    "targetId": "2200550",
+    "targetName": "瞬斩",
+    "icon": "taidao153.png"
+   },
+   {
+    "id": 149,
+    "name": "刀意雷击",
+    "desc": "刀意雷击",
+    "effect": "触发Buff",
+    "targetId": "2200510",
+    "targetName": "刀意·极",
+    "icon": "taidao149.png"
+   },
+   {
+    "id": 123,
+    "name": "雷咒",
+    "desc": "雷咒",
+    "effect": "触发Buff",
+    "targetId": "2200250",
+    "targetName": "太刀压制",
+    "icon": "talent_passive_icon_general_dps_thundercurse.png"
+   },
+   {
+    "id": 140,
+    "name": "雷印回溯",
+    "desc": "雷印回溯",
+    "effect": "触发Buff",
+    "targetId": "2200420",
+    "targetName": "雷印回溯",
+    "icon": "taidao140.png"
+   },
+   {
+    "id": 139,
+    "name": "无穷雷霆",
+    "desc": "无穷雷霆",
+    "effect": "触发Buff",
+    "targetId": "2200410",
+    "targetName": "无穷雷霆",
+    "icon": "taidao139.png"
+   },
+   {
+    "id": 150,
+    "name": "霹雳符印",
+    "desc": "霹雳符印",
+    "effect": "触发Buff",
+    "targetId": "2200520",
+    "targetName": "霹雳符印",
+    "icon": "taidao136.png"
+   },
+   {
+    "id": 132,
+    "name": "一闪锐击",
+    "desc": "一闪锐击",
+    "effect": "触发Buff",
+    "targetId": "2200340",
+    "targetName": "锐击传承",
+    "icon": "talent_passive_icon_dps_crit04.png"
+   },
+   {
+    "id": 145,
+    "name": "刀意双绝",
+    "desc": "刀意双绝",
+    "effect": "触发Buff",
+    "targetId": "2200470",
+    "targetName": "刀意双绝",
+    "icon": "taidao145.png"
+   },
+   {
+    "id": 151,
+    "name": "破斩",
+    "desc": "破斩",
+    "effect": "触发Buff",
+    "targetId": "2200530",
+    "targetName": "破斩",
+    "icon": "taidao151.png"
+   },
+   {
+    "id": 172,
+    "name": "回溯冥想",
+    "desc": "霹雳之光",
+    "effect": "触发Buff",
+    "targetId": "2200740",
+    "targetName": "雷霆神威",
+    "icon": "talent_passive_icon_general_dps_sicklespeed.png"
+   },
+   {
+    "id": 106,
+    "name": "追击风袭·上式",
+    "desc": "追击风袭·上式",
+    "effect": "触发Buff",
+    "targetId": "2200080",
+    "targetName": "追击风袭",
+    "icon": "taidao144.png"
+   },
+   {
+    "id": 152,
+    "name": "暴裂",
+    "desc": "暴裂",
+    "effect": "触发Buff",
+    "targetId": "2200540",
+    "targetName": "暴裂",
+    "icon": "taidao152.png"
+   },
+   {
+    "id": 133,
+    "name": "疾电破袭",
+    "desc": "疾电破袭",
+    "effect": "触发Buff",
+    "targetId": "2200350",
+    "targetName": "雷印增益",
+    "icon": "talent_passive_icon_general_dps_thundercost.png"
+   }
+  ],
+  "102": [
+   {
+    "id": 157,
+    "name": "月刃召唤流",
+    "desc": "月刃召唤流",
+    "effect": "技能形态/皮肤",
+    "targetId": "1714",
+    "targetName": "默认",
+    "icon": "talent_passive_icon_general_dps_sickleget.png"
+   },
+   {
+    "id": 4,
+    "name": "耐力",
+    "desc": "耐力+30",
+    "effect": "属性加成",
+    "targetId": "11042",
+    "targetName": "",
+    "icon": "common_icon08.png"
+   },
+   {
+    "id": 168,
+    "name": "雷符极意",
+    "desc": "雷符极意",
+    "effect": "触发Buff",
+    "targetId": "2200700",
+    "targetName": "雷符刀意",
+    "icon": "taidao168.png"
+   },
+   {
+    "id": 114,
+    "name": "雷魂之触",
+    "desc": "雷魂之触",
+    "effect": "触发Buff",
+    "targetId": "2200160",
+    "targetName": "雷魂之触",
+    "icon": "talent_passive_icon_general_dps_thunderstrike.png"
+   },
+   {
+    "id": 131,
+    "name": "霹雳电种",
+    "desc": "霹雳电种",
+    "effect": "触发Buff",
+    "targetId": "2200330",
+    "targetName": "幻影镰刀",
+    "icon": "taidao157.png"
+   },
+   {
+    "id": 121,
+    "name": "月影时延",
+    "desc": "月影时延",
+    "effect": "触发Buff",
+    "targetId": "2200230",
+    "targetName": "月影时延",
+    "icon": "taidao150.png"
+   },
+   {
+    "id": 3,
+    "name": "敏捷",
+    "desc": "敏捷+10",
+    "effect": "属性加成",
+    "targetId": "11032",
+    "targetName": "",
+    "icon": "common_attrdexterity.png"
+   },
+   {
+    "id": 162,
+    "name": "缭乱兜割",
+    "desc": "缭乱兜割",
+    "effect": "触发Buff",
+    "targetId": "2200640",
+    "targetName": "绚影层叠",
+    "icon": "taidao162.png"
+   },
+   {
+    "id": 155,
+    "name": "雷霆之镰精进",
+    "desc": "雷霆之镰精进",
+    "effect": "触发Buff",
+    "targetId": "2200570",
+    "targetName": "雷霆之镰精进",
+    "icon": "taidao155.png"
+   },
+   {
+    "id": 123,
+    "name": "雷咒",
+    "desc": "雷咒",
+    "effect": "触发Buff",
+    "targetId": "2200250",
+    "targetName": "太刀压制",
+    "icon": "talent_passive_icon_general_dps_thundercurse.png"
+   },
+   {
+    "id": 161,
+    "name": "雷鸣千闪",
+    "desc": "雷鸣千闪",
+    "effect": "触发Buff",
+    "targetId": "2200630",
+    "targetName": "雷鸣千闪",
+    "icon": "taidao161.png"
+   },
+   {
+    "id": 159,
+    "name": "月光电荷",
+    "desc": "月光电荷",
+    "effect": "触发Buff",
+    "targetId": "2200610",
+    "targetName": "月刃电荷之种",
+    "icon": "taidao159.png"
+   },
+   {
+    "id": 116,
+    "name": "幻影时延",
+    "desc": "幻影时延",
+    "effect": "触发Buff",
+    "targetId": "2200180",
+    "targetName": "镰刀分裂",
+    "icon": "talent_passive_icon_general_dps_thunderseed.png"
+   },
+   {
+    "id": 22,
+    "name": "雷元素攻击",
+    "desc": "雷元素攻击+5",
+    "effect": "属性加成",
+    "targetId": "11542",
+    "targetName": "",
+    "icon": "common_icon03.png"
+   },
+   {
+    "id": 165,
+    "name": "雷击低语",
+    "desc": "雷击低语",
+    "effect": "触发Buff",
+    "targetId": "2200670",
+    "targetName": "雷击强化",
+    "icon": "taidao165.png"
+   },
+   {
+    "id": 118,
+    "name": "幻镰之境·一式",
+    "desc": "幻镰之境·一式",
+    "effect": "触发Buff",
+    "targetId": "2200200",
+    "targetName": "幻镰之境",
+    "icon": "talent_passive_icon_general_dps_sickleairun.png"
+   },
+   {
+    "id": 160,
+    "name": "刀意·极",
+    "desc": "刀意·极",
+    "effect": "触发Buff",
+    "targetId": "2200620",
+    "targetName": "刀意·极",
+    "icon": "taidao160.png"
+   },
+   {
+    "id": 169,
+    "name": "霹雳电荷",
+    "desc": "霹雳电荷",
+    "effect": "触发Buff",
+    "targetId": "2200710",
+    "targetName": "霹雳电荷",
+    "icon": "taidao169.png"
+   },
+   {
+    "id": 158,
+    "name": "神罚之镰",
+    "desc": "神罚之镰",
+    "effect": "触发Buff",
+    "targetId": "2200600",
+    "targetName": "神罚镰刃",
+    "icon": "taidao158.png"
+   },
+   {
+    "id": 119,
+    "name": "幻镰之境·二式",
+    "desc": "幻镰之境·二式",
+    "effect": "触发Buff",
+    "targetId": "2200210",
+    "targetName": "月刃疾袭",
+    "icon": "talent_passive_icon_general_dps_sickleairun.png"
+   },
+   {
+    "id": 124,
+    "name": "决斗意识",
+    "desc": "决斗意识",
+    "effect": "触发Buff",
+    "targetId": "2200260",
+    "targetName": "决斗意识",
+    "icon": "talent_passive_icon_dps_combo02.png"
+   },
+   {
+    "id": 167,
+    "name": "雷霆不息",
+    "desc": "雷霆不息",
+    "effect": "触发Buff",
+    "targetId": "2200690",
+    "targetName": "霹雳符印",
+    "icon": "taidao167.png"
+   },
+   {
+    "id": 156,
+    "name": "刀意回复",
+    "desc": "刀意回复",
+    "effect": "触发Buff",
+    "targetId": "2200580",
+    "targetName": "刀意回复",
+    "icon": "taidao156.png"
+   },
+   {
+    "id": 122,
+    "name": "霹雳之光",
+    "desc": "霹雳之光",
+    "effect": "触发Buff",
+    "targetId": "2200240",
+    "targetName": "霹雳之光",
+    "icon": "talent_passive_icon_general_dps_sicklespeed.png"
+   }
+  ],
+  "104": [
+   {
+    "id": 20,
+    "name": "冰元素攻击",
+    "desc": "冰元素攻击+5",
+    "effect": "属性加成",
+    "targetId": "11522",
+    "targetName": "",
+    "icon": "common_icon03.png"
+   },
+   {
+    "id": 4,
+    "name": "耐力",
+    "desc": "耐力+30",
+    "effect": "属性加成",
+    "targetId": "11042",
+    "targetName": "",
+    "icon": "common_icon08.png"
+   },
+   {
+    "id": 203,
+    "name": "寒冰启示",
+    "desc": "寒冰启示",
+    "effect": "触发Buff",
+    "targetId": "2204040",
+    "targetName": "寒冰启示",
+    "icon": "talent_passive_icon_general_dps_doubleicearrow.png"
+   },
+   {
+    "id": 201,
+    "name": "智力转换",
+    "desc": "智力转换",
+    "effect": "属性转换",
+    "targetId": "3",
+    "targetName": "",
+    "icon": "talent_passive_icon_general_dps_inttran.png"
+   },
+   {
+    "id": 229,
+    "name": "冷却瞬息",
+    "desc": "冷却瞬息",
+    "effect": "触发Buff",
+    "targetId": "2204270",
+    "targetName": "冷却瞬息",
+    "icon": "talent_passive_icon_general_dps_iceenergy.png"
+   },
+   {
+    "id": 2,
+    "name": "智力",
+    "desc": "智力+10",
+    "effect": "属性加成",
+    "targetId": "11022",
+    "targetName": "",
+    "icon": "common_icon06.png"
+   },
+   {
+    "id": 237,
+    "name": "次级增幅",
+    "desc": "次级增幅",
+    "effect": "触发Buff",
+    "targetId": "2204340",
+    "targetName": "次级增幅",
+    "icon": "mozhang237.png"
+   },
+   {
+    "id": 202,
+    "name": "寒霜咒印",
+    "desc": "寒霜咒印",
+    "effect": "触发Buff",
+    "targetId": "2204030",
+    "targetName": "寒霜咒印",
+    "icon": "talent_passive_icon_general_dps_icenucleus.png"
+   },
+   {
+    "id": 236,
+    "name": "智力冷却",
+    "desc": "智力冷却",
+    "effect": "触发Buff",
+    "targetId": "2204330",
+    "targetName": "智力冷却",
+    "icon": "mozhang236.png"
+   },
+   {
+    "id": 204,
+    "name": "玄冰之息",
+    "desc": "玄冰之息",
+    "effect": "触发Buff",
+    "targetId": "2204050",
+    "targetName": "玄冰之息",
+    "icon": "mozhang262.png"
+   },
+   {
+    "id": 230,
+    "name": "寒流",
+    "desc": "寒流",
+    "effect": "触发Buff",
+    "targetId": "2204280",
+    "targetName": "寒流",
+    "icon": "talent_passive_icon_general_dps_iceenergy02.png"
+   },
+   {
+    "id": 200,
+    "name": "寒意·锐",
+    "desc": "寒意·锐",
+    "effect": "触发Buff",
+    "targetId": "2204010",
+    "targetName": "寒意",
+    "icon": "mozhang238.png"
+   },
+   {
+    "id": 239,
+    "name": "冰彗",
+    "desc": "冰彗",
+    "effect": "触发Buff",
+    "targetId": "2204360",
+    "targetName": "冰慧",
+    "icon": "mozhang239.png"
+   },
+   {
+    "id": 238,
+    "name": "寒意·流",
+    "desc": "寒意·流",
+    "effect": "触发Buff",
+    "targetId": "2204350",
+    "targetName": "寒意",
+    "icon": "mozhang238.png"
+   },
+   {
+    "id": 208,
+    "name": "霜爆",
+    "desc": "霜爆",
+    "effect": "触发Buff",
+    "targetId": "2204080",
+    "targetName": "霜爆",
+    "icon": "talent_passive_icon_general_dps_icearrowaoe.png"
+   },
+   {
+    "id": 233,
+    "name": "冰矛流",
+    "desc": "冰矛流",
+    "effect": "触发Buff",
+    "targetId": "2204300",
+    "targetName": "冰矛流",
+    "icon": "talent_passive_icon_general_dps_skilltriggericearrow.png"
+   },
+   {
+    "id": 220,
+    "name": "碎冰之击",
+    "desc": "碎冰之击",
+    "effect": "触发Buff",
+    "targetId": "2204180",
+    "targetName": "碎冰之击",
+    "icon": "talent_passive_icon_general_dps_crushedice.png"
+   },
+   {
+    "id": 243,
+    "name": "节能",
+    "desc": "节能",
+    "effect": "触发Buff",
+    "targetId": "2204400",
+    "targetName": "节能",
+    "icon": "mozhang243.png"
+   },
+   {
+    "id": 245,
+    "name": "深寒法矛",
+    "desc": "深寒法矛",
+    "effect": "触发Buff",
+    "targetId": "2204420",
+    "targetName": "冰矛伤害+100% 吟唱时间+100%",
+    "icon": "mozhang245.png"
+   },
+   {
+    "id": 244,
+    "name": "霜之利刃",
+    "desc": "霜之利刃",
+    "effect": "触发Buff",
+    "targetId": "2204410",
+    "targetName": "霜之利刃",
+    "icon": "mozhang244.png"
+   },
+   {
+    "id": 240,
+    "name": "无尽苦寒",
+    "desc": "无尽苦寒",
+    "effect": "触发Buff",
+    "targetId": "2204370",
+    "targetName": "无尽苦寒",
+    "icon": "mozhang240.png"
+   },
+   {
+    "id": 234,
+    "name": "寒冰领域",
+    "desc": "寒冰领域",
+    "effect": "触发Buff",
+    "targetId": "2204310",
+    "targetName": "寒冰领域",
+    "icon": "talent_passive_icon_general_dps_icearea.png"
+   },
+   {
+    "id": 214,
+    "name": "滝流雪影",
+    "desc": "滝流雪影",
+    "effect": "触发Buff",
+    "targetId": "2204130",
+    "targetName": "滝流雪影",
+    "icon": "talent_passive_icon_general_dps_icespearluck.png"
+   },
+   {
+    "id": 255,
+    "name": "幸运伤害",
+    "desc": "幸运伤害",
+    "effect": "触发Buff",
+    "targetId": "2204520",
+    "targetName": "幸运伤害",
+    "icon": "mozhang255.png"
+   },
+   {
+    "id": 223,
+    "name": "琉璃浩瀚",
+    "desc": "琉璃浩瀚",
+    "effect": "触发Buff",
+    "targetId": "2204210",
+    "targetName": "琉璃浩瀚",
+    "icon": "talent_passive_icon_general_tank_suppressex.png"
+   },
+   {
+    "id": 216,
+    "name": "冻结星辰",
+    "desc": "冻结星辰",
+    "effect": "触发Buff",
+    "targetId": "2204150",
+    "targetName": "冻结星辰",
+    "icon": "talent_passive_icon_general_dps_luckandcri.png"
+   },
+   {
+    "id": 215,
+    "name": "冰霜彗星",
+    "desc": "冰霜彗星",
+    "effect": "触发Buff",
+    "targetId": "2204140",
+    "targetName": "冰霜彗星",
+    "icon": "talent_passive_icon_general_dps_icecomet.png"
+   },
+   {
+    "id": 241,
+    "name": "冰矛连弹",
+    "desc": "冰矛连弹",
+    "effect": "触发Buff",
+    "targetId": "2204380",
+    "targetName": "冰矛二连发",
+    "icon": "mozhang241.png"
+   },
+   {
+    "id": 248,
+    "name": "灌注升华",
+    "desc": "灌注升华",
+    "effect": "触发Buff",
+    "targetId": "2204450",
+    "targetName": "灌注升华",
+    "icon": "mozhang248.png"
+   },
+   {
+    "id": 242,
+    "name": "陨星风暴之冻结",
+    "desc": "陨星风暴之冻结",
+    "effect": "触发Buff",
+    "targetId": "2204390",
+    "targetName": "陨星风暴之冻结",
+    "icon": "mozhang242.png"
+   },
+   {
+    "id": 222,
+    "name": "极寒之矛",
+    "desc": "极寒之矛",
+    "effect": "触发Buff",
+    "targetId": "2204200",
+    "targetName": "极寒之矛",
+    "icon": "talent_passive_icon_general_dps_bigicespear.png"
+   },
+   {
+    "id": 246,
+    "name": "陨星风暴之倍扩",
+    "desc": "陨星风暴之倍扩",
+    "effect": "触发Buff",
+    "targetId": "2204430",
+    "targetName": "陨石数量+1",
+    "icon": "mozhang246.png"
+   },
+   {
+    "id": 247,
+    "name": "冰矛暴击",
+    "desc": "冰矛暴击",
+    "effect": "触发Buff",
+    "targetId": "2204440",
+    "targetName": "冰矛暴击",
+    "icon": "mozhang247.png"
+   },
+   {
+    "id": 224,
+    "name": "涓流连绵",
+    "desc": "涓流连绵",
+    "effect": "触发Buff",
+    "targetId": "2204220",
+    "targetName": "涓流连绵",
+    "icon": "talent_passive_icon_general_dps_icedamgeup.png"
+   },
+   {
+    "id": 221,
+    "name": "冰川怒潮",
+    "desc": "冰川怒潮",
+    "effect": "触发Buff",
+    "targetId": "2204190",
+    "targetName": "冰川怒潮",
+    "icon": "talent_passive_icon_general_dps_crithreetimes.png"
+   },
+   {
+    "id": 250,
+    "name": "暴击之寒",
+    "desc": "暴击之寒",
+    "effect": "触发Buff",
+    "targetId": "2204470",
+    "targetName": "暴击之寒",
+    "icon": "mozhang250.png"
+   }
+  ],
+  "105": [
+   {
+    "id": 212,
+    "name": "射线流",
+    "desc": "射线流",
+    "effect": "技能形态/皮肤",
+    "targetId": "1242",
+    "targetName": "默认",
+    "icon": "talent_passive_icon_general_dps_icespearget.png"
+   },
+   {
+    "id": 4,
+    "name": "耐力",
+    "desc": "耐力+30",
+    "effect": "属性加成",
+    "targetId": "11042",
+    "targetName": "",
+    "icon": "common_icon08.png"
+   },
+   {
+    "id": 206,
+    "name": "浪潮精通",
+    "desc": "浪潮精通",
+    "effect": "触发Buff",
+    "targetId": "2204060",
+    "targetName": "浪潮精通",
+    "icon": "talent_passive_icon_general_dps_icelasermastery.png"
+   },
+   {
+    "id": 2,
+    "name": "智力",
+    "desc": "智力+10",
+    "effect": "属性加成",
+    "targetId": "11022",
+    "targetName": "",
+    "icon": "common_icon06.png"
+   },
+   {
+    "id": 256,
+    "name": "寒意留存",
+    "desc": "寒意留存",
+    "effect": "触发Buff",
+    "targetId": "2204530",
+    "targetName": "寒意留存",
+    "icon": "mozhang256.png"
+   },
+   {
+    "id": 211,
+    "name": "寒风凝聚",
+    "desc": "寒风凝聚",
+    "effect": "触发Buff",
+    "targetId": "2204110",
+    "targetName": "寒风凝聚",
+    "icon": "talent_passive_icon_general_dps_iceenergyget.png"
+   },
+   {
+    "id": 207,
+    "name": "冰晶共鸣",
+    "desc": "冰晶共鸣",
+    "effect": "触发Buff",
+    "targetId": "2204070",
+    "targetName": "冰晶共鸣",
+    "icon": "talent_passive_icon_dps_sacrificeconversion.png"
+   },
+   {
+    "id": 20,
+    "name": "冰元素攻击",
+    "desc": "冰元素攻击+5",
+    "effect": "属性加成",
+    "targetId": "11522",
+    "targetName": "",
+    "icon": "common_icon03.png"
+   },
+   {
+    "id": 263,
+    "name": "玄冰潮汐",
+    "desc": "玄冰潮汐",
+    "effect": "触发Buff",
+    "targetId": "2204600",
+    "targetName": "玄冰潮汐",
+    "icon": "mozhang263.png"
+   },
+   {
+    "id": 223,
+    "name": "琉璃浩瀚",
+    "desc": "琉璃浩瀚",
+    "effect": "触发Buff",
+    "targetId": "2204210",
+    "targetName": "琉璃浩瀚",
+    "icon": "talent_passive_icon_general_tank_suppressex.png"
+   },
+   {
+    "id": 231,
+    "name": "冰光共鸣",
+    "desc": "冰光共鸣",
+    "effect": "触发Buff",
+    "targetId": "2204290",
+    "targetName": "冰光共鸣",
+    "icon": "talent_passive_icon_general_dps_icejoin.png"
+   },
+   {
+    "id": 234,
+    "name": "寒冰领域",
+    "desc": "寒冰领域",
+    "effect": "触发Buff",
+    "targetId": "2204310",
+    "targetName": "寒冰领域",
+    "icon": "talent_passive_icon_general_dps_icearea.png"
+   },
+   {
+    "id": 269,
+    "name": "射线绝唱",
+    "desc": "射线绝唱",
+    "effect": "触发Buff",
+    "targetId": "2204660",
+    "targetName": "射线精进二式",
+    "icon": "mozhang269.png"
+   },
+   {
+    "id": 266,
+    "name": "智力冰晶",
+    "desc": "智力冰晶",
+    "effect": "触发Buff",
+    "targetId": "2204630",
+    "targetName": "智力冰晶",
+    "icon": "mozhang266.png"
+   },
+   {
+    "id": 261,
+    "name": "冰箭速射",
+    "desc": "冰箭速射",
+    "effect": "触发Buff",
+    "targetId": "2204580",
+    "targetName": "射线多发寒冰弹",
+    "icon": "mozhang261.png"
+   },
+   {
+    "id": 262,
+    "name": "潮流无尽",
+    "desc": "潮流无尽",
+    "effect": "触发Buff",
+    "targetId": "2204590",
+    "targetName": "玄冰之息",
+    "icon": "mozhang262.png"
+   },
+   {
+    "id": 209,
+    "name": "冰晶扩充",
+    "desc": "冰晶扩充",
+    "effect": "触发Buff",
+    "targetId": "2204090",
+    "targetName": "冰晶倍扩",
+    "icon": "mozhang270.png"
+   },
+   {
+    "id": 258,
+    "name": "涌能法则",
+    "desc": "涌能法则",
+    "effect": "触发Buff",
+    "targetId": "2204550",
+    "targetName": "冰箭狂潮（在2204070判定）",
+    "icon": "mozhang258.png"
+   },
+   {
+    "id": 268,
+    "name": "冰箭锐击",
+    "desc": "冰箭锐击",
+    "effect": "触发Buff",
+    "targetId": "2204650",
+    "targetName": "冰箭锐击",
+    "icon": "mozhang268.png"
+   },
+   {
+    "id": 224,
+    "name": "涓流连绵",
+    "desc": "涓流连绵",
+    "effect": "触发Buff",
+    "targetId": "2204220",
+    "targetName": "涓流连绵",
+    "icon": "talent_passive_icon_general_dps_icedamgeup.png"
+   },
+   {
+    "id": 210,
+    "name": "冰凌之约",
+    "desc": "冰凌之约",
+    "effect": "触发Buff",
+    "targetId": "2204100",
+    "targetName": "冰凌之约",
+    "icon": "talent_passive_icon_general_dps_iceenergycost.png"
+   },
+   {
+    "id": 259,
+    "name": "冰晶之力",
+    "desc": "冰晶之力",
+    "effect": "触发Buff",
+    "targetId": "2204560",
+    "targetName": "冰晶之力",
+    "icon": "mozhang259.png"
+   },
+   {
+    "id": 235,
+    "name": "冰冷脉冲",
+    "desc": "冰冷脉冲",
+    "effect": "触发Buff",
+    "targetId": "2204320",
+    "targetName": "冰冷脉冲",
+    "icon": "talent_passive_icon_general_dps_icepulse.png"
+   },
+   {
+    "id": 271,
+    "name": "智力增幅",
+    "desc": "智力增幅",
+    "effect": "触发Buff",
+    "targetId": "2204680",
+    "targetName": "智力增幅",
+    "icon": "mozhang271.png"
+   },
+   {
+    "id": 225,
+    "name": "玄冰无界",
+    "desc": "玄冰无界",
+    "effect": "触发Buff",
+    "targetId": "2204230",
+    "targetName": "玄冰无界",
+    "icon": "talent_passive_icon_general_dps_iceskyhit.png"
+   }
+  ],
+  "107": [
+   {
+    "id": 26,
+    "name": "风元素攻击",
+    "desc": "风元素攻击+5",
+    "effect": "属性加成",
+    "targetId": "11552",
+    "targetName": "",
+    "icon": "common_icon03.png"
+   },
+   {
+    "id": 4,
+    "name": "耐力",
+    "desc": "耐力+30",
+    "effect": "属性加成",
+    "targetId": "11042",
+    "targetName": "",
+    "icon": "common_icon08.png"
+   },
+   {
+    "id": 403,
+    "name": "锐利",
+    "desc": "锐利",
+    "effect": "触发Buff",
+    "targetId": "2205040",
+    "targetName": "锐利",
+    "icon": "talent_passive_icon_general_dps_sharpget.png"
+   },
+   {
+    "id": 400,
+    "name": "疾风流影",
+    "desc": "疾风流影",
+    "effect": "触发Buff",
+    "targetId": "2205010",
+    "targetName": "疾风流影",
+    "icon": "talent_passive_icon_general_sup_aggregation.png"
+   },
+   {
+    "id": 436,
+    "name": "锐利扩充",
+    "desc": "锐利扩充",
+    "effect": "触发Buff",
+    "targetId": "2205340",
+    "targetName": "锐利扩充",
+    "icon": "changqiang436.png"
+   },
+   {
+    "id": 401,
+    "name": "力量转换",
+    "desc": "力量转换",
+    "effect": "属性转换",
+    "targetId": "0",
+    "targetName": "",
+    "icon": "talent_passive_icon_general_dps_strtran.png"
+   },
+   {
+    "id": 1,
+    "name": "力量",
+    "desc": "力量+10",
+    "effect": "属性加成",
+    "targetId": "11012",
+    "targetName": "",
+    "icon": "common_icon05.png"
+   },
+   {
+    "id": 431,
+    "name": "刚勇",
+    "desc": "刚勇",
+    "effect": "触发Buff",
+    "targetId": "2205280",
+    "targetName": "神隐之守",
+    "icon": "talent_passive_icon_tank_violent03.png"
+   },
+   {
+    "id": 402,
+    "name": "易伤一击",
+    "desc": "易伤一击",
+    "effect": "触发Buff",
+    "targetId": "2205030",
+    "targetName": "创伤咒印",
+    "icon": "talent_passive_icon_general_dps_icenucleus.png"
+   },
+   {
+    "id": 437,
+    "name": "长枪利刃",
+    "desc": "长枪利刃",
+    "effect": "触发Buff",
+    "targetId": "2205350",
+    "targetName": "长枪利刃",
+    "icon": "changqiang437.png"
+   },
+   {
+    "id": 404,
+    "name": "锐利扩充",
+    "desc": "锐利扩充",
+    "effect": "触发Buff",
+    "targetId": "2205050",
+    "targetName": "锐利强化",
+    "icon": "changqiang459.png"
+   },
+   {
+    "id": 438,
+    "name": "锋锐",
+    "desc": "锋锐",
+    "effect": "触发Buff",
+    "targetId": "2205360",
+    "targetName": "锋锐",
+    "icon": "changqiang438.png"
+   },
+   {
+    "id": 430,
+    "name": "神隐",
+    "desc": "神隐",
+    "effect": "触发Buff",
+    "targetId": "2205270",
+    "targetName": "暗影锋刃",
+    "icon": "talent_passive_icon_sup_control01.png"
+   },
+   {
+    "id": 435,
+    "name": "迅捷",
+    "desc": "迅捷",
+    "effect": "属性转换",
+    "targetId": "4",
+    "targetName": "",
+    "icon": "changqiang435.png"
+   },
+   {
+    "id": 429,
+    "name": "风雷破击",
+    "desc": "风雷破击",
+    "effect": "触发Buff",
+    "targetId": "2205260",
+    "targetName": "风雷破击",
+    "icon": "talent_passive_icon_general_dps_sharpenergyre03.png"
+   },
+   {
+    "id": 433,
+    "name": "重装流",
+    "desc": "重装流",
+    "effect": "触发Buff",
+    "targetId": "2205300",
+    "targetName": "玄武背击",
+    "icon": "talent_passive_icon_general_dps_backhitget.png"
+   },
+   {
+    "id": 407,
+    "name": "快枪流星",
+    "desc": "快枪流星",
+    "effect": "触发Buff",
+    "targetId": "2205080",
+    "targetName": "快枪流星",
+    "icon": "talent_passive_icon_general_dps_winddancecount.png"
+   },
+   {
+    "id": 451,
+    "name": "强攻",
+    "desc": "强攻",
+    "effect": "触发Buff",
+    "targetId": "2205490",
+    "targetName": "强攻",
+    "icon": "changqiang451.png"
+   },
+   {
+    "id": 442,
+    "name": "无畏疾风",
+    "desc": "无畏疾风",
+    "effect": "触发Buff",
+    "targetId": "2205400",
+    "targetName": "无畏疾风",
+    "icon": "changqiang442.png"
+   },
+   {
+    "id": 434,
+    "name": "斗志昂扬",
+    "desc": "斗志昂扬",
+    "effect": "技能形态/皮肤",
+    "targetId": "1426",
+    "targetName": "默认",
+    "icon": "talent_skill_300001.png"
+   },
+   {
+    "id": 409,
+    "name": "锐利扩充",
+    "desc": "锐利扩充",
+    "effect": "触发Buff",
+    "targetId": "2205090",
+    "targetName": "气劲加持",
+    "icon": "changqiang459.png"
+   },
+   {
+    "id": 441,
+    "name": "气劲加持",
+    "desc": "气劲加持",
+    "effect": "触发Buff",
+    "targetId": "2205390",
+    "targetName": "气劲加持",
+    "icon": "changqiang441.png"
+   },
+   {
+    "id": 412,
+    "name": "追风逐影",
+    "desc": "追风逐影",
+    "effect": "触发Buff",
+    "targetId": "2205120",
+    "targetName": "追风逐影",
+    "icon": "talent_passive_icon_general_dps_sharpspeed.png"
+   },
+   {
+    "id": 444,
+    "name": "疾驰龙炮",
+    "desc": "疾驰龙炮",
+    "effect": "触发Buff",
+    "targetId": "2205420",
+    "targetName": "疾驰龙炮",
+    "icon": "changqiang444.png"
+   },
+   {
+    "id": 448,
+    "name": "微风迅捷",
+    "desc": "微风迅捷",
+    "effect": "触发Buff",
+    "targetId": "2205460",
+    "targetName": "微风迅捷",
+    "icon": "changqiang448.png"
+   },
+   {
+    "id": 406,
+    "name": "风裂",
+    "desc": "风裂",
+    "effect": "触发Buff",
+    "targetId": "2205070",
+    "targetName": "异技瞬回",
+    "icon": "talent_passive_icon_general_dps_tearget.png"
+   },
+   {
+    "id": 446,
+    "name": "螺旋撕裂",
+    "desc": "螺旋撕裂",
+    "effect": "触发Buff",
+    "targetId": "2205440",
+    "targetName": "螺旋撕裂",
+    "icon": "changqiang446.png"
+   },
+   {
+    "id": 410,
+    "name": "疾驰锋刃",
+    "desc": "疾驰锋刃",
+    "effect": "触发Buff",
+    "targetId": "2205100",
+    "targetName": "野性之瞳",
+    "icon": "talent_passive_icon_general_dps_backhitpro.png"
+   },
+   {
+    "id": 413,
+    "name": "神影螺旋",
+    "desc": "神影螺旋",
+    "effect": "触发Buff",
+    "targetId": "2205130",
+    "targetName": "神影螺旋",
+    "icon": "talent_passive_icon_general_dps_windspiral.png"
+   },
+   {
+    "id": 452,
+    "name": "螺旋爆炎",
+    "desc": "螺旋爆炎",
+    "effect": "触发Buff",
+    "targetId": "2205500",
+    "targetName": "螺旋爆炎",
+    "icon": "changqiang452.png"
+   },
+   {
+    "id": 453,
+    "name": "龙之怒焰",
+    "desc": "龙之怒焰",
+    "effect": "触发Buff",
+    "targetId": "2205510",
+    "targetName": "龙之怒焰",
+    "icon": "changqiang453.png"
+   },
+   {
+    "id": 454,
+    "name": "风环龙炮",
+    "desc": "风环龙炮",
+    "effect": "触发Buff",
+    "targetId": "2205520",
+    "targetName": "风环龙炮",
+    "icon": "changqiang454.png"
+   },
+   {
+    "id": 450,
+    "name": "风起",
+    "desc": "风起",
+    "effect": "触发Buff",
+    "targetId": "2205480",
+    "targetName": "风起",
+    "icon": "changqiang450.png"
+   },
+   {
+    "id": 447,
+    "name": "刚毅",
+    "desc": "刚毅",
+    "effect": "触发Buff",
+    "targetId": "2205450",
+    "targetName": "刚毅",
+    "icon": "changqiang447.png"
+   },
+   {
+    "id": 405,
+    "name": "风裂扩散",
+    "desc": "风裂扩散",
+    "effect": "触发Buff",
+    "targetId": "2205060",
+    "targetName": "刚烈之击",
+    "icon": "talent_passive_icon_general_dps_teardelay.png"
+   },
+   {
+    "id": 440,
+    "name": "风螺旋",
+    "desc": "风螺旋",
+    "effect": "触发Buff",
+    "targetId": "2205380",
+    "targetName": "刚勇",
+    "icon": "changqiang440.png"
+   }
+  ],
+  "108": [
+   {
+    "id": 432,
+    "name": "空战流",
+    "desc": "空战流",
+    "effect": "技能形态/皮肤",
+    "targetId": "1418",
+    "targetName": "默认",
+    "icon": "talent_passive_icon_general_dps_flyhitget.png"
+   },
+   {
+    "id": 4,
+    "name": "耐力",
+    "desc": "耐力+30",
+    "effect": "属性加成",
+    "targetId": "11042",
+    "targetName": "",
+    "icon": "common_icon08.png"
+   },
+   {
+    "id": 417,
+    "name": "风怒",
+    "desc": "风怒",
+    "effect": "触发Buff",
+    "targetId": "2205160",
+    "targetName": "福风双修",
+    "icon": "talent_passive_icon_general_dps_tyrannical.png"
+   },
+   {
+    "id": 470,
+    "name": "神风幸运",
+    "desc": "神风幸运",
+    "effect": "触发Buff",
+    "targetId": "2205680",
+    "targetName": "神风幸运",
+    "icon": "changqiang470.png"
+   },
+   {
+    "id": 26,
+    "name": "风元素攻击",
+    "desc": "风元素攻击+5",
+    "effect": "属性加成",
+    "targetId": "11552",
+    "targetName": "",
+    "icon": "common_icon03.png"
+   },
+   {
+    "id": 421,
+    "name": "龙卷之舞",
+    "desc": "龙卷之舞",
+    "effect": "触发Buff",
+    "targetId": "2205200",
+    "targetName": "龙卷之舞",
+    "icon": "talent_passive_icon_general_dps_tornadoget.png"
+   },
+   {
+    "id": 420,
+    "name": "锐利扩充",
+    "desc": "锐利扩充",
+    "effect": "触发Buff",
+    "targetId": "2205190",
+    "targetName": "脆弱之触",
+    "icon": "changqiang459.png"
+   },
+   {
+    "id": 1,
+    "name": "力量",
+    "desc": "力量+10",
+    "effect": "属性加成",
+    "targetId": "11012",
+    "targetName": "",
+    "icon": "common_icon05.png"
+   },
+   {
+    "id": 416,
+    "name": "长矛贯穿",
+    "desc": "长矛贯穿",
+    "effect": "触发Buff",
+    "targetId": "2205150",
+    "targetName": "飞矛贯穿",
+    "icon": "talent_passive_icon_general_dps_spearrush.png"
+   },
+   {
+    "id": 422,
+    "name": "追击身法",
+    "desc": "追击身法",
+    "effect": "触发Buff",
+    "targetId": "2205210",
+    "targetName": "天翼翻转",
+    "icon": "talent_passive_icon_general_dps_ruthless.png"
+   },
+   {
+    "id": 459,
+    "name": "锐利扩充",
+    "desc": "锐利扩充",
+    "effect": "触发Buff",
+    "targetId": "2205570",
+    "targetName": "锐利扩充",
+    "icon": "changqiang459.png"
+   },
+   {
+    "id": 458,
+    "name": "锐利长息",
+    "desc": "锐利长息",
+    "effect": "触发Buff",
+    "targetId": "2205560",
+    "targetName": "锐利长息",
+    "icon": "changqiang458.png"
+   },
+   {
+    "id": 464,
+    "name": "刹那破式",
+    "desc": "刹那破式",
+    "effect": "触发Buff",
+    "targetId": "2205620",
+    "targetName": "刹那破式",
+    "icon": "changqiang464.png"
+   },
+   {
+    "id": 418,
+    "name": "锐利扩充",
+    "desc": "锐利扩充",
+    "effect": "触发Buff",
+    "targetId": "2205170",
+    "targetName": "速落身法",
+    "icon": "changqiang459.png"
+   },
+   {
+    "id": 462,
+    "name": "卓绝风华",
+    "desc": "卓绝风华",
+    "effect": "触发Buff",
+    "targetId": "2205600",
+    "targetName": "卓绝风华",
+    "icon": "changqiang462.png"
+   },
+   {
+    "id": 456,
+    "name": "锐利精进",
+    "desc": "锐利精进",
+    "effect": "触发Buff",
+    "targetId": "2205540",
+    "targetName": "锐利精进",
+    "icon": "changqiang456.png"
+   },
+   {
+    "id": 419,
+    "name": "空舞重击",
+    "desc": "空舞重击",
+    "effect": "触发Buff",
+    "targetId": "2205180",
+    "targetName": "空舞重击",
+    "icon": "talent_passive_icon_general_dps_flycriluck.png"
+   },
+   {
+    "id": 414,
+    "name": "刹那暴击",
+    "desc": "刹那暴击",
+    "effect": "触发Buff",
+    "targetId": "2205140",
+    "targetName": "刹那暴击",
+    "icon": "talent_passive_icon_general_dps_momentcri.png"
+   },
+   {
+    "id": 467,
+    "name": "刹那连击",
+    "desc": "刹那连击",
+    "effect": "触发Buff",
+    "targetId": "2205650",
+    "targetName": "刹那追击",
+    "icon": "changqiang467.png"
+   },
+   {
+    "id": 466,
+    "name": "追击之锐",
+    "desc": "追击之锐",
+    "effect": "触发Buff",
+    "targetId": "2205640",
+    "targetName": "追击之锐",
+    "icon": "changqiang466.png"
+   },
+   {
+    "id": 425,
+    "name": "势涨",
+    "desc": "势涨",
+    "effect": "触发Buff",
+    "targetId": "2205230",
+    "targetName": "幻影连击",
+    "icon": "talent_passive_icon_general_dps_sharpeffectup.png"
+   },
+   {
+    "id": 423,
+    "name": "神风之助",
+    "desc": "神风之助",
+    "effect": "触发Buff",
+    "targetId": "2205320",
+    "targetName": "神风之助",
+    "icon": "talent_passive_icon_general_dps_sharpenergyre02.png"
+   },
+   {
+    "id": 461,
+    "name": "追击之力",
+    "desc": "追击之力",
+    "effect": "触发Buff",
+    "targetId": "2205590",
+    "targetName": "追击之力",
+    "icon": "changqiang461.png"
+   }
+  ],
+  "110": [
+   {
+    "id": 23,
+    "name": "森元素攻击",
+    "desc": "森元素攻击+5",
+    "effect": "属性加成",
+    "targetId": "11532",
+    "targetName": "",
+    "icon": "common_icon03.png"
+   },
+   {
+    "id": 4,
+    "name": "耐力",
+    "desc": "耐力+30",
+    "effect": "属性加成",
+    "targetId": "11042",
+    "targetName": "",
+    "icon": "common_icon08.png"
+   },
+   {
+    "id": 503,
+    "name": "再生蓓蕾",
+    "desc": "再生蓓蕾",
+    "effect": "触发Buff",
+    "targetId": "2202050",
+    "targetName": "再生蓓蕾",
+    "icon": "fahuan571.png"
+   },
+   {
+    "id": 502,
+    "name": "鼓舞",
+    "desc": "鼓舞",
+    "effect": "触发Buff",
+    "targetId": "2202040",
+    "targetName": "鼓舞专家",
+    "icon": "talent_passive_icon_general_sup_encourage.png"
+   },
+   {
+    "id": 501,
+    "name": "智力转换",
+    "desc": "智力转换",
+    "effect": "属性转换",
+    "targetId": "3",
+    "targetName": "",
+    "icon": "talent_passive_icon_general_dps_inttran.png"
+   },
+   {
+    "id": 504,
+    "name": "蓓蕾之息",
+    "desc": "蓓蕾之息",
+    "effect": "触发Buff",
+    "targetId": "2202060",
+    "targetName": "自然恩赐强化",
+    "icon": "talent_passive_icon_dps_luckyconversion.png"
+   },
+   {
+    "id": 538,
+    "name": "再生之芽",
+    "desc": "再生之芽",
+    "effect": "触发Buff",
+    "targetId": "2202420",
+    "targetName": "再生之芽",
+    "icon": "fahuan538.png"
+   },
+   {
+    "id": 2,
+    "name": "智力",
+    "desc": "智力+10",
+    "effect": "属性加成",
+    "targetId": "11022",
+    "targetName": "",
+    "icon": "common_icon06.png"
+   },
+   {
+    "id": 537,
+    "name": "能量涌动",
+    "desc": "能量涌动",
+    "effect": "触发Buff",
+    "targetId": "2202410",
+    "targetName": "能量涌动",
+    "icon": "fahuan537.png"
+   },
+   {
+    "id": 529,
+    "name": "防御加持",
+    "desc": "防御加持",
+    "effect": "触发Buff",
+    "targetId": "2202310",
+    "targetName": "防御加持",
+    "icon": "talent_passive_icon_general_sup_seedtrriger.png"
+   },
+   {
+    "id": 536,
+    "name": "舞动之种",
+    "desc": "舞动之种",
+    "effect": "触发Buff",
+    "targetId": "2202400",
+    "targetName": "舞动之种",
+    "icon": "fahuan536.png"
+   },
+   {
+    "id": 530,
+    "name": "花界神升",
+    "desc": "花界神升",
+    "effect": "触发Buff",
+    "targetId": "2202330",
+    "targetName": "花界神升",
+    "icon": "talent_passive_icon_general_sup_flowerlimit.png"
+   },
+   {
+    "id": 539,
+    "name": "全能之息",
+    "desc": "全能之息",
+    "effect": "触发Buff",
+    "targetId": "2202430",
+    "targetName": "全能之息",
+    "icon": "fahuan539.png"
+   },
+   {
+    "id": 500,
+    "name": "活力充盈",
+    "desc": "活力充盈",
+    "effect": "触发Buff",
+    "targetId": "2202020",
+    "targetName": "活力充盈",
+    "icon": "talent_passive_icon_general_sup_grassenergyup.png"
+   },
+   {
+    "id": 507,
+    "name": "治愈灵息",
+    "desc": "治愈灵息",
+    "effect": "触发Buff",
+    "targetId": "2202090",
+    "targetName": "治疗链接",
+    "icon": "talent_passive_icon_general_sup_starlight.png"
+   },
+   {
+    "id": 510,
+    "name": "惩击流",
+    "desc": "惩击流",
+    "effect": "触发Buff",
+    "targetId": "2202110",
+    "targetName": "惩击流",
+    "icon": "talent_passive_icon_general_sup_aoyitrigger.png"
+   },
+   {
+    "id": 505,
+    "name": "自然护盾",
+    "desc": "自然护盾",
+    "effect": "触发Buff",
+    "targetId": "2202120",
+    "targetName": "自然护盾",
+    "icon": "talent_passive_icon_general_sup_healshield.png"
+   },
+   {
+    "id": 546,
+    "name": "脉冲二重",
+    "desc": "脉冲二重",
+    "effect": "触发Buff",
+    "targetId": "2202500",
+    "targetName": "脉冲二重",
+    "icon": "fahuan546.png"
+   },
+   {
+    "id": 540,
+    "name": "庇护",
+    "desc": "庇护",
+    "effect": "触发Buff",
+    "targetId": "2202440",
+    "targetName": "自然护盾吸收翻倍",
+    "icon": "fahuan540.png"
+   },
+   {
+    "id": 553,
+    "name": "幸运伤害",
+    "desc": "幸运伤害",
+    "effect": "触发Buff",
+    "targetId": "2202570",
+    "targetName": "幸运伤害",
+    "icon": "fahuan553.png"
+   },
+   {
+    "id": 528,
+    "name": "蓓蕾获取",
+    "desc": "蓓蕾获取",
+    "effect": "触发Buff",
+    "targetId": "2202300",
+    "targetName": "能量归宿",
+    "icon": "talent_passive_icon_general_sup_killgrassenergy.png"
+   },
+   {
+    "id": 535,
+    "name": "花语回升",
+    "desc": "花语回升",
+    "effect": "技能形态/皮肤",
+    "targetId": "1509",
+    "targetName": "默认",
+    "icon": "talent_passive_icon_general_sup_aoyiguide.png"
+   },
+   {
+    "id": 542,
+    "name": "不羁之种共生",
+    "desc": "不羁之种共生",
+    "effect": "触发Buff",
+    "targetId": "2202460",
+    "targetName": "不羁之种狠狠的加伤害",
+    "icon": "fahuan542.png"
+   },
+   {
+    "id": 548,
+    "name": "脉冲回望",
+    "desc": "脉冲回望",
+    "effect": "触发Buff",
+    "targetId": "2202520",
+    "targetName": "脉冲回望",
+    "icon": "fahuan548.png"
+   },
+   {
+    "id": 550,
+    "name": "共生之息",
+    "desc": "共生之息",
+    "effect": "触发Buff",
+    "targetId": "2202540",
+    "targetName": "共生之息",
+    "icon": "fahuan550.png"
+   },
+   {
+    "id": 552,
+    "name": "脉冲回响",
+    "desc": "脉冲回响",
+    "effect": "触发Buff",
+    "targetId": "2202560",
+    "targetName": "脉动",
+    "icon": "fahuan552.png"
+   },
+   {
+    "id": 506,
+    "name": "绿意之爆发",
+    "desc": "绿意之爆发",
+    "effect": "触发Buff",
+    "targetId": "2202080",
+    "targetName": "元素精通",
+    "icon": "talent_passive_icon_general_sup_grassdammastery.png"
+   },
+   {
+    "id": 572,
+    "name": "幸运脉动",
+    "desc": "幸运脉动",
+    "effect": "触发Buff",
+    "targetId": "2202030",
+    "targetName": "幸运脉动",
+    "icon": "talent_passive_icon_general_sup_killhealring.png"
+   },
+   {
+    "id": 523,
+    "name": "鹿之奔袭",
+    "desc": "鹿之奔袭",
+    "effect": "触发Buff",
+    "targetId": "2202250",
+    "targetName": "鹿之奔袭",
+    "icon": "talent_passive_icon_general_sup_grassdeer.png"
+   },
+   {
+    "id": 534,
+    "name": "绿意护佑",
+    "desc": "绿意护佑",
+    "effect": "触发Buff",
+    "targetId": "2202380",
+    "targetName": "保护",
+    "icon": "talent_passive_icon_general_sup_shieldlimit.png"
+   },
+   {
+    "id": 511,
+    "name": "双重灌注",
+    "desc": "双重灌注",
+    "effect": "触发Buff",
+    "targetId": "2202130",
+    "targetName": "双重灌注",
+    "icon": "talent_passive_icon_dps_luckyconversion.png"
+   },
+   {
+    "id": 554,
+    "name": "绿意冲击",
+    "desc": "绿意冲击",
+    "effect": "触发Buff",
+    "targetId": "2202580",
+    "targetName": "坍缩",
+    "icon": "fahuan554.png"
+   },
+   {
+    "id": 541,
+    "name": "脉冲之息",
+    "desc": "脉冲之息",
+    "effect": "触发Buff",
+    "targetId": "2202450",
+    "targetName": "脉冲之息",
+    "icon": "fahuan541.png"
+   },
+   {
+    "id": 555,
+    "name": "狂野幸运",
+    "desc": "狂野幸运",
+    "effect": "触发Buff",
+    "targetId": "2202590",
+    "targetName": "狂野幸运",
+    "icon": "fahuan555.png"
+   },
+   {
+    "id": 551,
+    "name": "共生延长",
+    "desc": "共生延长",
+    "effect": "触发Buff",
+    "targetId": "2202550",
+    "targetName": "共生延长",
+    "icon": "fahuan551.png"
+   },
+   {
+    "id": 547,
+    "name": "庇护迅捷",
+    "desc": "庇护迅捷",
+    "effect": "触发Buff",
+    "targetId": "2202510",
+    "targetName": "庇护缩减",
+    "icon": "fahuan547.png"
+   }
+  ],
+  "111": [
+   {
+    "id": 531,
+    "name": "愈合流",
+    "desc": "愈合流",
+    "effect": "技能形态/皮肤",
+    "targetId": "1518",
+    "targetName": "默认",
+    "icon": "talent_passive_icon_general_sup_healringget.png"
+   },
+   {
+    "id": 23,
+    "name": "森元素攻击",
+    "desc": "森元素攻击+5",
+    "effect": "属性加成",
+    "targetId": "11532",
+    "targetName": "",
+    "icon": "common_icon03.png"
+   },
+   {
+    "id": 516,
+    "name": "治疗充盈",
+    "desc": "治疗充盈",
+    "effect": "触发Buff",
+    "targetId": "2202180",
+    "targetName": "治疗充盈",
+    "icon": "talent_passive_icon_sup_melee01.png"
+   },
+   {
+    "id": 4,
+    "name": "耐力",
+    "desc": "耐力+30",
+    "effect": "属性加成",
+    "targetId": "11042",
+    "targetName": "",
+    "icon": "common_icon08.png"
+   },
+   {
+    "id": 520,
+    "name": "生命延展",
+    "desc": "生命延展",
+    "effect": "触发Buff",
+    "targetId": "2202220",
+    "targetName": "生命延展",
+    "icon": "talent_passive_icon_general_sup_grace.png"
+   },
+   {
+    "id": 2,
+    "name": "智力",
+    "desc": "智力+10",
+    "effect": "属性加成",
+    "targetId": "11022",
+    "targetName": "",
+    "icon": "common_icon06.png"
+   },
+   {
+    "id": 533,
+    "name": "生机涌动",
+    "desc": "生机涌动",
+    "effect": "技能形态/皮肤",
+    "targetId": "1509",
+    "targetName": "默认",
+    "icon": "talent_passive_icon_general_sup_aoyiguide.png"
+   },
+   {
+    "id": 566,
+    "name": "花时轮舞",
+    "desc": "花时轮舞",
+    "effect": "触发Buff",
+    "targetId": "2202700",
+    "targetName": "花株绽放",
+    "icon": "fahuan566.png"
+   },
+   {
+    "id": 558,
+    "name": "生命盛放",
+    "desc": "生命盛放",
+    "effect": "触发Buff",
+    "targetId": "2202620",
+    "targetName": "生命绽放",
+    "icon": "fahuan558.png"
+   },
+   {
+    "id": 515,
+    "name": "盛放",
+    "desc": "盛放",
+    "effect": "触发Buff",
+    "targetId": "2202170",
+    "targetName": "灵机一动",
+    "icon": "talent_passive_icon_general_sup_burstforth.png"
+   },
+   {
+    "id": 562,
+    "name": "能量勃发",
+    "desc": "能量勃发",
+    "effect": "触发Buff",
+    "targetId": "2202660",
+    "targetName": "能量勃发",
+    "icon": "fahuan562.png"
+   },
+   {
+    "id": 561,
+    "name": "绽放轮回",
+    "desc": "绽放轮回",
+    "effect": "触发Buff",
+    "targetId": "2202650",
+    "targetName": "绽放轮回",
+    "icon": "fahuan561.png"
+   },
+   {
+    "id": 563,
+    "name": "超然",
+    "desc": "超然",
+    "effect": "触发Buff",
+    "targetId": "2202670",
+    "targetName": "超然",
+    "icon": "fahuan563.png"
+   },
+   {
+    "id": 556,
+    "name": "绿意滋养",
+    "desc": "绿意滋养",
+    "effect": "触发Buff",
+    "targetId": "2202600",
+    "targetName": "绿意滋养",
+    "icon": "fahuan556.png"
+   },
+   {
+    "id": 514,
+    "name": "翠绿根基",
+    "desc": "翠绿根基",
+    "effect": "触发Buff",
+    "targetId": "2202160",
+    "targetName": "战斗状态加草领域",
+    "icon": "talent_passive_icon_general_sup_grassarea.png"
+   },
+   {
+    "id": 518,
+    "name": "绿意二连奏",
+    "desc": "绿意二连奏",
+    "effect": "触发Buff",
+    "targetId": "2202200",
+    "targetName": "绿意二连奏",
+    "icon": "talent_passive_icon_general_sup_healringdouble.png"
+   },
+   {
+    "id": 567,
+    "name": "蓓蕾生花",
+    "desc": "蓓蕾生花",
+    "effect": "触发Buff",
+    "targetId": "2202710",
+    "targetName": "蓓蕾生花",
+    "icon": "fahuan567.png"
+   },
+   {
+    "id": 564,
+    "name": "花株繁盛",
+    "desc": "花株繁盛",
+    "effect": "触发Buff",
+    "targetId": "2202680",
+    "targetName": "治疗冷却",
+    "icon": "fahuan564.png"
+   },
+   {
+    "id": 565,
+    "name": "三色启示",
+    "desc": "三色启示",
+    "effect": "触发Buff",
+    "targetId": "2202690",
+    "targetName": "三色启示",
+    "icon": "fahuan565.png"
+   },
+   {
+    "id": 557,
+    "name": "极意鼓舞",
+    "desc": "极意鼓舞",
+    "effect": "触发Buff",
+    "targetId": "2202610",
+    "targetName": "极意鼓舞",
+    "icon": "fahuan557.png"
+   },
+   {
+    "id": 570,
+    "name": "救护",
+    "desc": "救护",
+    "effect": "触发Buff",
+    "targetId": "2202740",
+    "targetName": "救护",
+    "icon": "fahuan570.png"
+   },
+   {
+    "id": 560,
+    "name": "盛放精进",
+    "desc": "盛放精进",
+    "effect": "触发Buff",
+    "targetId": "2202640",
+    "targetName": "盛放精进",
+    "icon": "fahuan560.png"
+   },
+   {
+    "id": 525,
+    "name": "自然绽放",
+    "desc": "自然绽放",
+    "effect": "触发Buff",
+    "targetId": "2202270",
+    "targetName": "天降圣光",
+    "icon": "talent_passive_icon_sup_melee03.png"
+   },
+   {
+    "id": 524,
+    "name": "复苏之翼",
+    "desc": "复苏之翼",
+    "effect": "触发Buff",
+    "targetId": "2202260",
+    "targetName": "复苏之翼",
+    "icon": "talent_passive_icon_sup_heal05.png"
+   }
+  ],
+  "113": [
+   {
+    "id": 21,
+    "name": "岩元素攻击",
+    "desc": "岩元素攻击+5",
+    "effect": "属性加成",
+    "targetId": "11562",
+    "targetName": "",
+    "icon": "common_icon03.png"
+   },
+   {
+    "id": 4,
+    "name": "耐力",
+    "desc": "耐力+30",
+    "effect": "属性加成",
+    "targetId": "11042",
+    "targetName": "",
+    "icon": "common_icon08.png"
+   },
+   {
+    "id": 929,
+    "name": "怒火觉醒",
+    "desc": "怒火觉醒",
+    "effect": "触发Buff",
+    "targetId": "2201310",
+    "targetName": "怒不可遏",
+    "icon": "talent_passive_icon_general_tank_tough.png"
+   },
+   {
+    "id": 903,
+    "name": "弱点打击",
+    "desc": "弱点打击",
+    "effect": "触发Buff",
+    "targetId": "2201050",
+    "targetName": "卫刃派生",
+    "icon": "talent_passive_icon_tank_ridicule03.png"
+   },
+   {
+    "id": 901,
+    "name": "力量转换",
+    "desc": "力量转换",
+    "effect": "属性加成",
+    "targetId": "11352",
+    "targetName": "",
+    "icon": "talent_passive_icon_general_tank_deftran.png"
+   },
+   {
+    "id": 1,
+    "name": "力量",
+    "desc": "力量+10",
+    "effect": "属性加成",
+    "targetId": "11012",
+    "targetName": "",
+    "icon": "common_icon05.png"
+   },
+   {
+    "id": 912,
+    "name": "愈合之砂",
+    "desc": "愈合之砂",
+    "effect": "属性加成",
+    "targetId": "11324",
+    "targetName": "",
+    "icon": "talent_passive_icon_general_tank_adjustment.png"
+   },
+   {
+    "id": 939,
+    "name": "砂石复苏",
+    "desc": "砂石复苏",
+    "effect": "触发Buff",
+    "targetId": "2201410",
+    "targetName": "砂石复苏",
+    "icon": "weiren939.png"
+   },
+   {
+    "id": 900,
+    "name": "碎石引潮",
+    "desc": "碎石引潮",
+    "effect": "触发Buff",
+    "targetId": "2201020",
+    "targetName": "怒气压制",
+    "icon": "talent_passive_icon_general_tank_angerinhibit.png"
+   },
+   {
+    "id": 902,
+    "name": "生命压制",
+    "desc": "生命压制",
+    "effect": "触发Buff",
+    "targetId": "2201040",
+    "targetName": "压制专家",
+    "icon": "talent_passive_icon_general_tank_angerinhibitget.png"
+   },
+   {
+    "id": 904,
+    "name": "弱点强化",
+    "desc": "弱点强化",
+    "effect": "触发Buff",
+    "targetId": "2201060",
+    "targetName": "卫刃追派",
+    "icon": "talent_passive_icon_tank_ridicule03.png"
+   },
+   {
+    "id": 937,
+    "name": "激怒压制",
+    "desc": "激怒压制",
+    "effect": "触发Buff",
+    "targetId": "2201390",
+    "targetName": "刚毅",
+    "icon": "weiren937.png"
+   },
+   {
+    "id": 927,
+    "name": "奋勇",
+    "desc": "奋勇",
+    "effect": "触发Buff",
+    "targetId": "2201290",
+    "targetName": "奋勇",
+    "icon": "talent_passive_icon_sup_melee04.png"
+   },
+   {
+    "id": 938,
+    "name": "激怒延时",
+    "desc": "激怒延时",
+    "effect": "触发Buff",
+    "targetId": "2201400",
+    "targetName": "激怒延时",
+    "icon": "weiren938.png"
+   },
+   {
+    "id": 936,
+    "name": "狂怒庇护",
+    "desc": "狂怒庇护",
+    "effect": "触发Buff",
+    "targetId": "2201380",
+    "targetName": "狂怒庇护",
+    "icon": "weiren936.png"
+   },
+   {
+    "id": 931,
+    "name": "岩盾流",
+    "desc": "岩盾流",
+    "effect": "触发Buff",
+    "targetId": "2201330",
+    "targetName": "护盾打击",
+    "icon": "talent_passive_icon_general_tank_shieldcounter.png"
+   },
+   {
+    "id": 948,
+    "name": "碎星崩裂",
+    "desc": "碎星崩裂",
+    "effect": "触发Buff",
+    "targetId": "2201500",
+    "targetName": "碎星崩裂",
+    "icon": "weiren948.png"
+   },
+   {
+    "id": 950,
+    "name": "碎击",
+    "desc": "碎击",
+    "effect": "触发Buff",
+    "targetId": "2201520",
+    "targetName": "碎击",
+    "icon": "weiren950.png"
+   },
+   {
+    "id": 953,
+    "name": "巨岩之主",
+    "desc": "巨岩之主",
+    "effect": "触发Buff",
+    "targetId": "2201550",
+    "targetName": "激怒岩之主",
+    "icon": "weiren953.png"
+   },
+   {
+    "id": 922,
+    "name": "护盾回声",
+    "desc": "护盾回声",
+    "effect": "触发Buff",
+    "targetId": "2201240",
+    "targetName": "护盾回声",
+    "icon": "talent_passive_icon_tank_ridicule02.png"
+   },
+   {
+    "id": 932,
+    "name": "同调领域",
+    "desc": "同调领域",
+    "effect": "触发Buff",
+    "targetId": "2201340",
+    "targetName": "同调领域",
+    "icon": "talent_passive_icon_general_tank_stonearea.png"
+   },
+   {
+    "id": 940,
+    "name": "激怒扩充",
+    "desc": "激怒扩充",
+    "effect": "触发Buff",
+    "targetId": "2201420",
+    "targetName": "激怒扩充",
+    "icon": "weiren940.png"
+   },
+   {
+    "id": 943,
+    "name": "石域",
+    "desc": "石域",
+    "effect": "触发Buff",
+    "targetId": "2201450",
+    "targetName": "石域",
+    "icon": "weiren943.png"
+   },
+   {
+    "id": 924,
+    "name": "首领之牙",
+    "desc": "首领之牙",
+    "effect": "属性加成",
+    "targetId": "12642",
+    "targetName": "",
+    "icon": "talent_passive_icon_tank_ridiculeconversion.png"
+   },
+   {
+    "id": 921,
+    "name": "元素协调",
+    "desc": "元素协调",
+    "effect": "触发Buff",
+    "targetId": "2201220",
+    "targetName": "全能效益",
+    "icon": "talent_passive_icon_tank_violentconversion.png"
+   },
+   {
+    "id": 920,
+    "name": "巨岩之息",
+    "desc": "巨岩之息",
+    "effect": "触发Buff",
+    "targetId": "2201210",
+    "targetName": "巨岩之息",
+    "icon": "talent_passive_icon_general_tank_victoryrush.png"
+   },
+   {
+    "id": 949,
+    "name": "岩之主",
+    "desc": "岩之主",
+    "effect": "触发Buff",
+    "targetId": "2201510",
+    "targetName": "岩之主",
+    "icon": "weiren949.png"
+   },
+   {
+    "id": 941,
+    "name": "怒爆精进",
+    "desc": "怒爆精进",
+    "effect": "触发Buff",
+    "targetId": "2201430",
+    "targetName": "怒爆精进",
+    "icon": "weiren941.png"
+   },
+   {
+    "id": 945,
+    "name": "巨石护体",
+    "desc": "巨石护体",
+    "effect": "触发Buff",
+    "targetId": "2201470",
+    "targetName": "巨石护体",
+    "icon": "weiren945.png"
+   },
+   {
+    "id": 952,
+    "name": "猛击追击",
+    "desc": "猛击追击",
+    "effect": "触发Buff",
+    "targetId": "2201540",
+    "targetName": "护盾猛击追击",
+    "icon": "weiren952.png"
+   },
+   {
+    "id": 951,
+    "name": "激怒崩裂",
+    "desc": "激怒崩裂",
+    "effect": "触发Buff",
+    "targetId": "2201530",
+    "targetName": "护盾强度",
+    "icon": "weiren951.png"
+   },
+   {
+    "id": 954,
+    "name": "愈战愈勇",
+    "desc": "愈战愈勇",
+    "effect": "触发Buff",
+    "targetId": "2201560",
+    "targetName": "愈战愈勇",
+    "icon": "weiren954.png"
+   },
+   {
+    "id": 925,
+    "name": "绝境逢生",
+    "desc": "绝境逢生",
+    "effect": "触发Buff",
+    "targetId": "2201270",
+    "targetName": "绝境逢生",
+    "icon": "talent_passive_icon_general_sup_inspire.png"
+   },
+   {
+    "id": 947,
+    "name": "回复",
+    "desc": "回复",
+    "effect": "触发Buff",
+    "targetId": "2201490",
+    "targetName": "回复",
+    "icon": "weiren947.png"
+   },
+   {
+    "id": 917,
+    "name": "猛击援护",
+    "desc": "猛击援护",
+    "effect": "触发Buff",
+    "targetId": "2201180",
+    "targetName": "猛击援护",
+    "icon": "talent_passive_icon_tank_violent05.png"
+   },
+   {
+    "id": 928,
+    "name": "群敌压制",
+    "desc": "群敌压制",
+    "effect": "触发Buff",
+    "targetId": "2201300",
+    "targetName": "压制放大",
+    "icon": "talent_passive_icon_tank_bk04.png"
+   }
+  ],
+  "114": [
+   {
+    "id": 930,
+    "name": "格挡流",
+    "desc": "格挡流",
+    "effect": "技能形态/皮肤",
+    "targetId": "1922",
+    "targetName": "默认",
+    "icon": "talent_passive_icon_general_sup_inspireex.png"
+   },
+   {
+    "id": 21,
+    "name": "岩元素攻击",
+    "desc": "岩元素攻击+5",
+    "effect": "属性加成",
+    "targetId": "11562",
+    "targetName": "",
+    "icon": "common_icon03.png"
+   },
+   {
+    "id": 4,
+    "name": "耐力",
+    "desc": "耐力+30",
+    "effect": "属性加成",
+    "targetId": "11042",
+    "targetName": "",
+    "icon": "common_icon08.png"
+   },
+   {
+    "id": 959,
+    "name": "岩之心",
+    "desc": "岩之心",
+    "effect": "触发Buff",
+    "targetId": "2201610",
+    "targetName": "岩之心",
+    "icon": "weiren959.png"
+   },
+   {
+    "id": 1,
+    "name": "力量",
+    "desc": "力量+10",
+    "effect": "属性加成",
+    "targetId": "11012",
+    "targetName": "",
+    "icon": "common_icon05.png"
+   },
+   {
+    "id": 960,
+    "name": "岩弹",
+    "desc": "岩弹",
+    "effect": "触发Buff",
+    "targetId": "2201620",
+    "targetName": "轰拳",
+    "icon": "weiren960.png"
+   },
+   {
+    "id": 971,
+    "name": "激怒岩之心",
+    "desc": "激怒岩之心",
+    "effect": "触发Buff",
+    "targetId": "2201730",
+    "targetName": "反击强化",
+    "icon": "weiren971.png"
+   },
+   {
+    "id": 906,
+    "name": "格挡回复",
+    "desc": "格挡回复",
+    "effect": "触发Buff",
+    "targetId": "2201080",
+    "targetName": "格挡回复",
+    "icon": "talent_passive_icon_general_sup_starfield.png"
+   },
+   {
+    "id": 923,
+    "name": "破碎怒击",
+    "desc": "破碎怒击",
+    "effect": "触发Buff",
+    "targetId": "2201250",
+    "targetName": "魔法盾域",
+    "icon": "talent_passive_icon_tank_violent01.png"
+   },
+   {
+    "id": 961,
+    "name": "岩弹激怒",
+    "desc": "岩弹激怒",
+    "effect": "触发Buff",
+    "targetId": "2201630",
+    "targetName": "轰拳激怒",
+    "icon": "weiren961.png"
+   },
+   {
+    "id": 907,
+    "name": "格挡反击",
+    "desc": "格挡反击",
+    "effect": "触发Buff",
+    "targetId": "2201090",
+    "targetName": "格挡反击",
+    "icon": "talent_passive_icon_general_sup_guide.png"
+   },
+   {
+    "id": 913,
+    "name": "幸运壁垒",
+    "desc": "幸运壁垒",
+    "effect": "触发Buff",
+    "targetId": "2201150",
+    "targetName": "幸运壁垒",
+    "icon": "talent_passive_icon_general_tank_counterattack.png"
+   },
+   {
+    "id": 957,
+    "name": "格挡庇护",
+    "desc": "格挡庇护",
+    "effect": "触发Buff",
+    "targetId": "2201590",
+    "targetName": "格挡庇护",
+    "icon": "weiren957.png"
+   },
+   {
+    "id": 964,
+    "name": "怒击强化",
+    "desc": "怒击强化",
+    "effect": "触发Buff",
+    "targetId": "2201660",
+    "targetName": "怒击强化",
+    "icon": "weiren964.png"
+   },
+   {
+    "id": 932,
+    "name": "同调领域",
+    "desc": "同调领域",
+    "effect": "触发Buff",
+    "targetId": "2201340",
+    "targetName": "同调领域",
+    "icon": "talent_passive_icon_general_tank_stonearea.png"
+   },
+   {
+    "id": 965,
+    "name": "岩弹二连击",
+    "desc": "岩弹二连击",
+    "effect": "触发Buff",
+    "targetId": "2201670",
+    "targetName": "轰拳二连击",
+    "icon": "weiren965.png"
+   },
+   {
+    "id": 911,
+    "name": "岩拳回复",
+    "desc": "岩拳回复",
+    "effect": "触发Buff",
+    "targetId": "2201010",
+    "targetName": "砂岩之握精进",
+    "icon": "weiren962.png"
+   },
+   {
+    "id": 967,
+    "name": "岩弹怒击",
+    "desc": "岩弹怒击",
+    "effect": "触发Buff",
+    "targetId": "2201690",
+    "targetName": "轰拳怒岩",
+    "icon": "weiren967.png"
+   },
+   {
+    "id": 968,
+    "name": "反击风暴",
+    "desc": "反击风暴",
+    "effect": "触发Buff",
+    "targetId": "2201700",
+    "targetName": "反击风暴",
+    "icon": "weiren968.png"
+   },
+   {
+    "id": 969,
+    "name": "刚岩幸运",
+    "desc": "刚岩幸运",
+    "effect": "触发Buff",
+    "targetId": "2201710",
+    "targetName": "刚岩幸运",
+    "icon": "weiren969.png"
+   },
+   {
+    "id": 925,
+    "name": "绝境逢生",
+    "desc": "绝境逢生",
+    "effect": "触发Buff",
+    "targetId": "2201270",
+    "targetName": "绝境逢生",
+    "icon": "talent_passive_icon_general_sup_inspire.png"
+   },
+   {
+    "id": 966,
+    "name": "威压",
+    "desc": "威压",
+    "effect": "触发Buff",
+    "targetId": "2201680",
+    "targetName": "威压",
+    "icon": "weiren966.png"
+   },
+   {
+    "id": 933,
+    "name": "砂岩回溯",
+    "desc": "砂岩回溯",
+    "effect": "触发Buff",
+    "targetId": "2201350",
+    "targetName": "砂岩回溯",
+    "icon": "talent_passive_icon_general_tank_luckblockcd.png"
+   },
+   {
+    "id": 928,
+    "name": "群敌压制",
+    "desc": "群敌压制",
+    "effect": "触发Buff",
+    "targetId": "2201300",
+    "targetName": "压制放大",
+    "icon": "talent_passive_icon_tank_bk04.png"
+   }
+  ],
+  "116": [
+   {
+    "id": 24,
+    "name": "光元素攻击",
+    "desc": "光元素攻击+5",
+    "effect": "属性加成",
+    "targetId": "11572",
+    "targetName": "",
+    "icon": "common_icon03.png"
+   },
+   {
+    "id": 4,
+    "name": "耐力",
+    "desc": "耐力+30",
+    "effect": "属性加成",
+    "targetId": "11042",
+    "targetName": "",
+    "icon": "common_icon08.png"
+   },
+   {
+    "id": 1103,
+    "name": "狼之契约",
+    "desc": "狼之契约",
+    "effect": "触发Buff",
+    "targetId": "2203040",
+    "targetName": "狼之契约",
+    "icon": "talent_passive_icon_general_dps_wolfget.png"
+   },
+   {
+    "id": 1101,
+    "name": "敏捷转换",
+    "desc": "敏捷转换",
+    "effect": "属性转换",
+    "targetId": "2",
+    "targetName": "",
+    "icon": "talent_passive_icon_general_dps_speedtran.png"
+   },
+   {
+    "id": 3,
+    "name": "敏捷",
+    "desc": "敏捷+10",
+    "effect": "属性加成",
+    "targetId": "11032",
+    "targetName": "",
+    "icon": "common_attrdexterity.png"
+   },
+   {
+    "id": 1135,
+    "name": "迅射",
+    "desc": "迅射",
+    "effect": "属性加成",
+    "targetId": "11722",
+    "targetName": "",
+    "icon": "gongjian1135.png"
+   },
+   {
+    "id": 1102,
+    "name": "易伤一击",
+    "desc": "易伤一击",
+    "effect": "触发Buff",
+    "targetId": "2203030",
+    "targetName": "创伤咒印",
+    "icon": "talent_passive_icon_general_dps_icenucleus.png"
+   },
+   {
+    "id": 1104,
+    "name": "灵能激流",
+    "desc": "灵能激流",
+    "effect": "触发Buff",
+    "targetId": "2203050",
+    "targetName": "灵能激流",
+    "icon": "talent_passive_icon_general_dps_lightattackre.png"
+   },
+   {
+    "id": 1125,
+    "name": "激能",
+    "desc": "激能",
+    "effect": "触发Buff",
+    "targetId": "2203250",
+    "targetName": "三重之矢",
+    "icon": "talent_passive_icon_general_dps_thirddamup.png"
+   },
+   {
+    "id": 1131,
+    "name": "爆破箭矢",
+    "desc": "爆破箭矢",
+    "effect": "触发Buff",
+    "targetId": "2203310",
+    "targetName": "爆破箭矢",
+    "icon": "talent_passive_icon_general_dps_bowarrow.png"
+   },
+   {
+    "id": 1132,
+    "name": "急速射击",
+    "desc": "急速射击",
+    "effect": "触发Buff",
+    "targetId": "2203320",
+    "targetName": "急速射击",
+    "icon": "gongjian1132.png"
+   },
+   {
+    "id": 1133,
+    "name": "野兽之力",
+    "desc": "野兽之力",
+    "effect": "触发Buff",
+    "targetId": "2203330",
+    "targetName": "野兽之力",
+    "icon": "gongjian1133.png"
+   },
+   {
+    "id": 1107,
+    "name": "冥想",
+    "desc": "冥想",
+    "effect": "触发Buff",
+    "targetId": "2203080",
+    "targetName": "冥想",
+    "icon": "talent_passive_icon_general_dps_lightenergycost.png"
+   },
+   {
+    "id": 1100,
+    "name": "光储限界",
+    "desc": "光储限界",
+    "effect": "触发Buff",
+    "targetId": "2203010",
+    "targetName": "光储限界",
+    "icon": "talent_passive_icon_general_dps_lightenergy.png"
+   },
+   {
+    "id": 1134,
+    "name": "灵巧",
+    "desc": "灵巧",
+    "effect": "触发Buff",
+    "targetId": "2203340",
+    "targetName": "灵巧",
+    "icon": "gongjian1134.png"
+   },
+   {
+    "id": 1126,
+    "name": "驭兽流",
+    "desc": "驭兽流",
+    "effect": "触发Buff",
+    "targetId": "2203260",
+    "targetName": "成熟之翼展",
+    "icon": "talent_passive_icon_general_dps_petbig.png"
+   },
+   {
+    "id": 1109,
+    "name": "魔狼撕咬",
+    "desc": "魔狼撕咬",
+    "effect": "触发Buff",
+    "targetId": "2203100",
+    "targetName": "魔狼撕咬",
+    "icon": "talent_passive_icon_general_dps_wolfbleed.png"
+   },
+   {
+    "id": 1108,
+    "name": "幻影狼袭",
+    "desc": "幻影狼袭",
+    "effect": "触发Buff",
+    "targetId": "2203090",
+    "targetName": "幻影狼袭",
+    "icon": "talent_passive_icon_general_dps_wolfswoop.png"
+   },
+   {
+    "id": 1147,
+    "name": "追光锋锐",
+    "desc": "追光锋锐",
+    "effect": "触发Buff",
+    "targetId": "2203470",
+    "targetName": "追光锋锐",
+    "icon": "gongjian1147.png"
+   },
+   {
+    "id": 1151,
+    "name": "践踏",
+    "desc": "践踏",
+    "effect": "触发Buff",
+    "targetId": "2203510",
+    "targetName": "狂野呼唤践踏",
+    "icon": "gongjian1151.png"
+   },
+   {
+    "id": 1142,
+    "name": "野狼进化",
+    "desc": "野狼进化",
+    "effect": "触发Buff",
+    "targetId": "2203420",
+    "targetName": "成长的宠物",
+    "icon": "gongjian1142.png"
+   },
+   {
+    "id": 1143,
+    "name": "传奇野兽",
+    "desc": "传奇野兽",
+    "effect": "触发Buff",
+    "targetId": "2203430",
+    "targetName": "传奇生物",
+    "icon": "gongjian1143.png"
+   },
+   {
+    "id": 1105,
+    "name": "战吼之法",
+    "desc": "战吼之法",
+    "effect": "触发Buff",
+    "targetId": "2203060",
+    "targetName": "战吼之法",
+    "icon": "talent_passive_icon_general_dps_wolfroar.png"
+   },
+   {
+    "id": 1137,
+    "name": "野兽怒涛之力",
+    "desc": "野兽怒涛之力",
+    "effect": "触发Buff",
+    "targetId": "2203370",
+    "targetName": "野兽怒涛之力",
+    "icon": "gongjian1137.png"
+   },
+   {
+    "id": 1139,
+    "name": "生命猎杀",
+    "desc": "生命猎杀",
+    "effect": "触发Buff",
+    "targetId": "2203390",
+    "targetName": "生命猎杀",
+    "icon": "gongjian1139.png"
+   },
+   {
+    "id": 1114,
+    "name": "灵箭神踪",
+    "desc": "灵箭神踪",
+    "effect": "触发Buff",
+    "targetId": "2203140",
+    "targetName": "灵箭神踪",
+    "icon": "talent_passive_icon_general_dps_extralightarrow.png"
+   },
+   {
+    "id": 1140,
+    "name": "狼牙之契",
+    "desc": "狼牙之契",
+    "effect": "触发Buff",
+    "targetId": "2203400",
+    "targetName": "狼牙之契",
+    "icon": "gongjian1140.png"
+   },
+   {
+    "id": 1145,
+    "name": "狂野呼唤冷却",
+    "desc": "狂野呼唤冷却",
+    "effect": "触发Buff",
+    "targetId": "2203450",
+    "targetName": "狂野呼唤冷却",
+    "icon": "gongjian1145.png"
+   },
+   {
+    "id": 1144,
+    "name": "光意怒涛射击",
+    "desc": "光意怒涛射击",
+    "effect": "触发Buff",
+    "targetId": "2203440",
+    "targetName": "强化怒涛射击",
+    "icon": "gongjian1144.png"
+   },
+   {
+    "id": 1136,
+    "name": "野狼锐击",
+    "desc": "野狼锐击",
+    "effect": "触发Buff",
+    "targetId": "2203360",
+    "targetName": "野狼锐击",
+    "icon": "gongjian1136.png"
+   },
+   {
+    "id": 1138,
+    "name": "箭雨加速",
+    "desc": "箭雨加速",
+    "effect": "触发Buff",
+    "targetId": "2203380",
+    "targetName": "箭雨加速",
+    "icon": "gongjian1138.png"
+   },
+   {
+    "id": 1110,
+    "name": "魔狼双生",
+    "desc": "魔狼双生",
+    "effect": "触发Buff",
+    "targetId": "2203110",
+    "targetName": "魔狼双生",
+    "icon": "talent_passive_icon_general_dps_wolfonce.png"
+   },
+   {
+    "id": 1130,
+    "name": "猎狼之舞",
+    "desc": "猎狼之舞",
+    "effect": "触发Buff",
+    "targetId": "2203300",
+    "targetName": "生命流失",
+    "icon": "talent_passive_icon_general_dps_bleedbow.png"
+   },
+   {
+    "id": 1146,
+    "name": "生命流失之精通",
+    "desc": "生命流失之精通",
+    "effect": "触发Buff",
+    "targetId": "2203460",
+    "targetName": "生命流失之精通",
+    "icon": "gongjian1146.png"
+   },
+   {
+    "id": 1106,
+    "name": "魔狼之嗜",
+    "desc": "魔狼之嗜",
+    "effect": "触发Buff",
+    "targetId": "2203070",
+    "targetName": "魔狼之嗜",
+    "icon": "talent_passive_icon_general_dps_wolfspeedup.png"
+   },
+   {
+    "id": 1141,
+    "name": "光影流失",
+    "desc": "光影流失",
+    "effect": "触发Buff",
+    "targetId": "2203410",
+    "targetName": "光影流失",
+    "icon": "gongjian1141.png"
+   },
+   {
+    "id": 1111,
+    "name": "光铸学识",
+    "desc": "光铸学识",
+    "effect": "触发Buff",
+    "targetId": "2203120",
+    "targetName": "光铸学识",
+    "icon": "talent_passive_icon_general_dps_resetbite.png"
+   },
+   {
+    "id": 1124,
+    "name": "勇者之心",
+    "desc": "勇者之心",
+    "effect": "触发Buff",
+    "targetId": "2203240",
+    "targetName": "勇者之心",
+    "icon": "talent_passive_icon_general_dps_petdamboss.png"
+   }
+  ],
+  "117": [
+   {
+    "id": 1129,
+    "name": "驯鹰流",
+    "desc": "驯鹰流",
+    "effect": "技能形态/皮肤",
+    "targetId": "2220",
+    "targetName": "默认",
+    "icon": "talent_passive_icon_general_dps_skyhitget.png"
+   },
+   {
+    "id": 4,
+    "name": "耐力",
+    "desc": "耐力+30",
+    "effect": "属性加成",
+    "targetId": "11042",
+    "targetName": "",
+    "icon": "common_icon08.png"
+   },
+   {
+    "id": 3,
+    "name": "敏捷",
+    "desc": "敏捷+10",
+    "effect": "属性加成",
+    "targetId": "11032",
+    "targetName": "",
+    "icon": "common_attrdexterity.png"
+   },
+   {
+    "id": 1118,
+    "name": "鹰眼闪电破",
+    "desc": "鹰眼闪电破",
+    "effect": "触发Buff",
+    "targetId": "2203180",
+    "targetName": "鹰眼闪电破",
+    "icon": "talent_passive_icon_general_dps_thunderbird02.png"
+   },
+   {
+    "id": 1159,
+    "name": "鹰眼",
+    "desc": "鹰眼",
+    "effect": "触发Buff",
+    "targetId": "2203590",
+    "targetName": "鹰眼",
+    "icon": "gongjian1159.png"
+   },
+   {
+    "id": 1119,
+    "name": "天空之落星",
+    "desc": "天空之落星",
+    "effect": "触发Buff",
+    "targetId": "2203190",
+    "targetName": "天空之落星",
+    "icon": "talent_passive_icon_general_dps_skyhitcri.png"
+   },
+   {
+    "id": 1160,
+    "name": "天界雄鹰",
+    "desc": "天界雄鹰",
+    "effect": "触发Buff",
+    "targetId": "2203600",
+    "targetName": "天界雄鹰",
+    "icon": "gongjian1160.png"
+   },
+   {
+    "id": 1120,
+    "name": "锐射",
+    "desc": "锐射",
+    "effect": "触发Buff",
+    "targetId": "2203200",
+    "targetName": "锐射",
+    "icon": "talent_passive_icon_general_dps_skycri.png"
+   },
+   {
+    "id": 1115,
+    "name": "精神之辉",
+    "desc": "精神之辉",
+    "effect": "触发Buff",
+    "targetId": "2203150",
+    "targetName": "光能之矢",
+    "icon": "talent_passive_icon_general_dps_lightfull.png"
+   },
+   {
+    "id": 1163,
+    "name": "闪电破",
+    "desc": "闪电破",
+    "effect": "触发Buff",
+    "targetId": "2203630",
+    "targetName": "闪电破",
+    "icon": "gongjian1163.png"
+   },
+   {
+    "id": 24,
+    "name": "光元素攻击",
+    "desc": "光元素攻击+5",
+    "effect": "属性加成",
+    "targetId": "11572",
+    "targetName": "",
+    "icon": "common_icon03.png"
+   },
+   {
+    "id": 1164,
+    "name": "聚能之力",
+    "desc": "聚能之力",
+    "effect": "触发Buff",
+    "targetId": "2203640",
+    "targetName": "聚能之力",
+    "icon": "gongjian1164.png"
+   },
+   {
+    "id": 1152,
+    "name": "钢制喙",
+    "desc": "钢制喙",
+    "effect": "触发Buff",
+    "targetId": "2203520",
+    "targetName": "钢制喙",
+    "icon": "gongjian1152.png"
+   },
+   {
+    "id": 1162,
+    "name": "光棱",
+    "desc": "光棱",
+    "effect": "触发Buff",
+    "targetId": "2203620",
+    "targetName": "闪电链",
+    "icon": "gongjian1162.png"
+   },
+   {
+    "id": 1155,
+    "name": "双矢极意",
+    "desc": "双矢极意",
+    "effect": "触发Buff",
+    "targetId": "2203550",
+    "targetName": "双矢极意",
+    "icon": "gongjian1155.png"
+   },
+   {
+    "id": 1156,
+    "name": "锐利二连矢·一",
+    "desc": "锐利二连矢·一",
+    "effect": "触发Buff",
+    "targetId": "2203560",
+    "targetName": "锐利二连矢",
+    "icon": "gongjian1156.png"
+   },
+   {
+    "id": 1117,
+    "name": "光耀射手",
+    "desc": "光耀射手",
+    "effect": "触发Buff",
+    "targetId": "2203170",
+    "targetName": "光耀射手",
+    "icon": "talent_passive_icon_general_dps_lightenergy02.png"
+   },
+   {
+    "id": 1154,
+    "name": "凝神专注",
+    "desc": "凝神专注",
+    "effect": "触发Buff",
+    "targetId": "2203540",
+    "targetName": "凝神专注",
+    "icon": "gongjian1154.png"
+   },
+   {
+    "id": 1153,
+    "name": "幻影猎鹰",
+    "desc": "幻影猎鹰",
+    "effect": "触发Buff",
+    "targetId": "2203530",
+    "targetName": "幻影雄鹰",
+    "icon": "gongjian1153.png"
+   },
+   {
+    "id": 1167,
+    "name": "连环爆炸",
+    "desc": "连环爆炸",
+    "effect": "触发Buff",
+    "targetId": "2203670",
+    "targetName": "锐利二连矢",
+    "icon": "gongjian1167.png"
+   },
+   {
+    "id": 1122,
+    "name": "光落",
+    "desc": "光落",
+    "effect": "触发Buff",
+    "targetId": "2203220",
+    "targetName": "暴击双生",
+    "icon": "talent_passive_icon_general_dps_skyhitcrilight.png"
+   },
+   {
+    "id": 1116,
+    "name": "迅捷",
+    "desc": "迅捷",
+    "effect": "触发Buff",
+    "targetId": "2203160",
+    "targetName": "猎鹰之息",
+    "icon": "talent_passive_icon_general_dps_thunderbird.png"
+   },
+   {
+    "id": 1158,
+    "name": "猎鹰破式",
+    "desc": "猎鹰破式",
+    "effect": "触发Buff",
+    "targetId": "2203580",
+    "targetName": "猎鹰破式",
+    "icon": "gongjian1158.png"
+   },
+   {
+    "id": 1124,
+    "name": "勇者之心",
+    "desc": "勇者之心",
+    "effect": "触发Buff",
+    "targetId": "2203240",
+    "targetName": "勇者之心",
+    "icon": "talent_passive_icon_general_dps_petdamboss.png"
+   }
+  ],
+  "119": [
+   {
+    "id": 27,
+    "name": "火元素攻击",
+    "desc": "火元素攻击+5",
+    "effect": "属性加成",
+    "targetId": "11512",
+    "targetName": "",
+    "icon": "common_icon03.png"
+   },
+   {
+    "id": 4,
+    "name": "耐力",
+    "desc": "耐力+30",
+    "effect": "属性加成",
+    "targetId": "11042",
+    "targetName": "",
+    "icon": "common_icon08.png"
+   },
+   {
+    "id": 1300,
+    "name": "热情迸发",
+    "desc": "热情迸发",
+    "effect": "触发Buff",
+    "targetId": "2207010",
+    "targetName": "热情迸发",
+    "icon": "gita1300.png"
+   },
+   {
+    "id": 1303,
+    "name": "智力转换",
+    "desc": "智力转换",
+    "effect": "属性转换",
+    "targetId": "3",
+    "targetName": "",
+    "icon": "gita1303.png"
+   },
+   {
+    "id": 2,
+    "name": "智力",
+    "desc": "智力+10",
+    "effect": "属性加成",
+    "targetId": "11022",
+    "targetName": "",
+    "icon": "common_icon06.png"
+   },
+   {
+    "id": 1304,
+    "name": "魔力升华",
+    "desc": "魔力升华",
+    "effect": "触发Buff",
+    "targetId": "2207050",
+    "targetName": "魔力升华",
+    "icon": "gita1304.png"
+   },
+   {
+    "id": 1334,
+    "name": "鸣奏和弦",
+    "desc": "鸣奏和弦",
+    "effect": "触发Buff",
+    "targetId": "2207350",
+    "targetName": "鸣奏和弦",
+    "icon": "gita1334.png"
+   },
+   {
+    "id": 1306,
+    "name": "炎爆追击",
+    "desc": "炎爆追击",
+    "effect": "触发Buff",
+    "targetId": "2207070",
+    "targetName": "炎舞奏者",
+    "icon": "gita1306.png"
+   },
+   {
+    "id": 1301,
+    "name": "弦域扩张",
+    "desc": "弦域扩张",
+    "effect": "触发Buff",
+    "targetId": "2207020",
+    "targetName": "弦域扩张",
+    "icon": "gita1301.png"
+   },
+   {
+    "id": 1302,
+    "name": "炽热迸发",
+    "desc": "炽热迸发",
+    "effect": "触发Buff",
+    "targetId": "2207030",
+    "targetName": "热情迸发加概率",
+    "icon": "gita1302.png"
+   },
+   {
+    "id": 1335,
+    "name": "激昂",
+    "desc": "激昂",
+    "effect": "触发Buff",
+    "targetId": "2207360",
+    "targetName": "激昂",
+    "icon": "gita1335.png"
+   },
+   {
+    "id": 1305,
+    "name": "鸣奏·热力核心",
+    "desc": "鸣奏·热力核心",
+    "effect": "触发Buff",
+    "targetId": "2207060",
+    "targetName": "鸣奏·热力核心",
+    "icon": "gita1305.png"
+   },
+   {
+    "id": 1307,
+    "name": "炎爆追击二式",
+    "desc": "炎爆追击二式",
+    "effect": "触发Buff",
+    "targetId": "2207080",
+    "targetName": "热浪奏者强化",
+    "icon": "gita1307.png"
+   },
+   {
+    "id": 1333,
+    "name": "变奏",
+    "desc": "变奏",
+    "effect": "触发Buff",
+    "targetId": "2207340",
+    "targetName": "变奏",
+    "icon": "gita1333.png"
+   },
+   {
+    "id": 1332,
+    "name": "热力加倍",
+    "desc": "热力加倍",
+    "effect": "触发Buff",
+    "targetId": "2207330",
+    "targetName": "热力加倍",
+    "icon": "gita1332.png"
+   },
+   {
+    "id": 1308,
+    "name": "狂音流",
+    "desc": "狂音流",
+    "effect": "触发Buff",
+    "targetId": "2207090",
+    "targetName": "近战流",
+    "icon": "gita1308.png"
+   },
+   {
+    "id": 1311,
+    "name": "断章",
+    "desc": "断章",
+    "effect": "触发Buff",
+    "targetId": "2207120",
+    "targetName": "断章",
+    "icon": "gita1311.png"
+   },
+   {
+    "id": 1312,
+    "name": "音浪烈火",
+    "desc": "音浪烈火",
+    "effect": "触发Buff",
+    "targetId": "2207130",
+    "targetName": "音浪烈焰",
+    "icon": "gita1312.png"
+   },
+   {
+    "id": 1316,
+    "name": "重启",
+    "desc": "重启",
+    "effect": "触发Buff",
+    "targetId": "2207170",
+    "targetName": "重启",
+    "icon": "gita1316.png"
+   },
+   {
+    "id": 1310,
+    "name": "三重狂想",
+    "desc": "三重狂想",
+    "effect": "触发Buff",
+    "targetId": "2207110",
+    "targetName": "全域展开",
+    "icon": "gita1310.png"
+   },
+   {
+    "id": 1309,
+    "name": "幸运音浪",
+    "desc": "幸运音浪",
+    "effect": "触发Buff",
+    "targetId": "2207100",
+    "targetName": "幸运闪光",
+    "icon": "gita1309.png"
+   },
+   {
+    "id": 1313,
+    "name": "愈疗音符",
+    "desc": "愈疗音符",
+    "effect": "触发Buff",
+    "targetId": "2207140",
+    "targetName": "双重旋律",
+    "icon": "gita1313.png"
+   },
+   {
+    "id": 1329,
+    "name": "升格·无限狂想",
+    "desc": "升格·无限狂想",
+    "effect": "技能形态/皮肤",
+    "targetId": "2314",
+    "targetName": "默认",
+    "icon": "gita1329.png"
+   },
+   {
+    "id": 1338,
+    "name": "幸运倍乘",
+    "desc": "幸运倍乘",
+    "effect": "触发Buff",
+    "targetId": "2207390",
+    "targetName": "幸运倍乘",
+    "icon": "gita1338.png"
+   },
+   {
+    "id": 1314,
+    "name": "炽焰治愈",
+    "desc": "炽焰治愈",
+    "effect": "触发Buff",
+    "targetId": "2207150",
+    "targetName": "炽焰治愈",
+    "icon": "gita1314.png"
+   },
+   {
+    "id": 1339,
+    "name": "回响赋格",
+    "desc": "回响赋格",
+    "effect": "触发Buff",
+    "targetId": "2207400",
+    "targetName": "律动赞歌",
+    "icon": "gita1339.png"
+   },
+   {
+    "id": 1343,
+    "name": "烈焰音符",
+    "desc": "烈焰音符",
+    "effect": "触发Buff",
+    "targetId": "2207440",
+    "targetName": "烈焰音符",
+    "icon": "gita1343.png"
+   },
+   {
+    "id": 1315,
+    "name": "协奏",
+    "desc": "协奏",
+    "effect": "触发Buff",
+    "targetId": "2207160",
+    "targetName": "强化节拍",
+    "icon": "gita1315.png"
+   },
+   {
+    "id": 1342,
+    "name": "炎律狂踏",
+    "desc": "炎律狂踏",
+    "effect": "触发Buff",
+    "targetId": "2207430",
+    "targetName": "炎律狂踏",
+    "icon": "gita1342.png"
+   },
+   {
+    "id": 1341,
+    "name": "音愈",
+    "desc": "音愈",
+    "effect": "触发Buff",
+    "targetId": "2207420",
+    "targetName": "安可永续",
+    "icon": "gita1341.png"
+   },
+   {
+    "id": 1349,
+    "name": "极意万众瞩目·狂音",
+    "desc": "极意万众瞩目·狂音",
+    "effect": "触发Buff",
+    "targetId": "2207500",
+    "targetName": "极意万众瞩目",
+    "icon": "gita1349.png"
+   },
+   {
+    "id": 1350,
+    "name": "音塔多重波动",
+    "desc": "音塔多重波动",
+    "effect": "触发Buff",
+    "targetId": "2207510",
+    "targetName": "悠扬乐曲",
+    "icon": "gita1350.png"
+   },
+   {
+    "id": 1348,
+    "name": "绝顶万众瞩目",
+    "desc": "绝顶万众瞩目",
+    "effect": "触发Buff",
+    "targetId": "2207490",
+    "targetName": "万众倾倒",
+    "icon": "gita1348.png"
+   },
+   {
+    "id": 1336,
+    "name": "不屈谐音",
+    "desc": "不屈谐音",
+    "effect": "触发Buff",
+    "targetId": "2207370",
+    "targetName": "不屈谐音",
+    "icon": "gita1336.png"
+   },
+   {
+    "id": 1345,
+    "name": "安可永续",
+    "desc": "安可永续",
+    "effect": "触发Buff",
+    "targetId": "2207460",
+    "targetName": "伟大旋律",
+    "icon": "gita1345.png"
+   },
+   {
+    "id": 1331,
+    "name": "安可无限连奏",
+    "desc": "安可无限连奏",
+    "effect": "触发Buff",
+    "targetId": "2207320",
+    "targetName": "祝福音律",
+    "icon": "gita1331.png"
+   }
+  ],
+  "120": [
+   {
+    "id": 1317,
+    "name": "协奏流",
+    "desc": "协奏流",
+    "effect": "技能形态/皮肤",
+    "targetId": "2306",
+    "targetName": "默认",
+    "icon": "gita1317.png"
+   },
+   {
+    "id": 2,
+    "name": "智力",
+    "desc": "智力+10",
+    "effect": "属性加成",
+    "targetId": "11022",
+    "targetName": "",
+    "icon": "common_icon06.png"
+   },
+   {
+    "id": 1324,
+    "name": "属性共鸣",
+    "desc": "属性共鸣",
+    "effect": "触发Buff",
+    "targetId": "2207250",
+    "targetName": "音域扩充",
+    "icon": "gita1324.png"
+   },
+   {
+    "id": 1318,
+    "name": "华彩章节充能",
+    "desc": "华彩章节充能",
+    "effect": "触发Buff",
+    "targetId": "2207190",
+    "targetName": "华彩章节充能",
+    "icon": "gita1318.png"
+   },
+   {
+    "id": 4,
+    "name": "耐力",
+    "desc": "耐力+30",
+    "effect": "属性加成",
+    "targetId": "11042",
+    "targetName": "",
+    "icon": "common_icon08.png"
+   },
+   {
+    "id": 1352,
+    "name": "会心充能律",
+    "desc": "会心充能律",
+    "effect": "触发Buff",
+    "targetId": "2207530",
+    "targetName": "会心充能律",
+    "icon": "gita1352.png"
+   },
+   {
+    "id": 1323,
+    "name": "热情挥洒·激昂",
+    "desc": "热情挥洒·激昂",
+    "effect": "触发Buff",
+    "targetId": "2207240",
+    "targetName": "绚烂焰火",
+    "icon": "gita1323.png"
+   },
+   {
+    "id": 1355,
+    "name": "热烈音塔爆炎冲击",
+    "desc": "热烈音塔爆炎冲击",
+    "effect": "触发Buff",
+    "targetId": "2207560",
+    "targetName": "热烈音塔爆炎冲击",
+    "icon": "gita1355.png"
+   },
+   {
+    "id": 1356,
+    "name": "音波裁决",
+    "desc": "音波裁决",
+    "effect": "触发Buff",
+    "targetId": "2207570",
+    "targetName": "爆裂节奏",
+    "icon": "gita1356.png"
+   },
+   {
+    "id": 27,
+    "name": "火元素攻击",
+    "desc": "火元素攻击+5",
+    "effect": "属性加成",
+    "targetId": "11512",
+    "targetName": "",
+    "icon": "common_icon03.png"
+   },
+   {
+    "id": 1330,
+    "name": "升格·巡演曲",
+    "desc": "升格·巡演曲",
+    "effect": "技能形态/皮肤",
+    "targetId": "2314",
+    "targetName": "默认",
+    "icon": "gita1330.png"
+   },
+   {
+    "id": 1359,
+    "name": "暴击天秤",
+    "desc": "暴击天秤",
+    "effect": "触发Buff",
+    "targetId": "2207600",
+    "targetName": "暴击天秤",
+    "icon": "gita1359.png"
+   },
+   {
+    "id": 1321,
+    "name": "烈火节拍",
+    "desc": "烈火节拍",
+    "effect": "触发Buff",
+    "targetId": "2207220",
+    "targetName": "烈火节拍",
+    "icon": "gita1321.png"
+   },
+   {
+    "id": 1361,
+    "name": "活力解放",
+    "desc": "活力解放",
+    "effect": "触发Buff",
+    "targetId": "2207620",
+    "targetName": "活力贮藏",
+    "icon": "gita1361.png"
+   },
+   {
+    "id": 1357,
+    "name": "谐波增幅器",
+    "desc": "谐波增幅器",
+    "effect": "触发Buff",
+    "targetId": "2207580",
+    "targetName": "扩音效能",
+    "icon": "gita1357.png"
+   },
+   {
+    "id": 1360,
+    "name": "鸣奏交响式",
+    "desc": "鸣奏交响式",
+    "effect": "触发Buff",
+    "targetId": "2207610",
+    "targetName": "鸣奏交响式",
+    "icon": "gita1360.png"
+   },
+   {
+    "id": 1364,
+    "name": "属性共鸣超载",
+    "desc": "属性共鸣超载",
+    "effect": "触发Buff",
+    "targetId": "2207650",
+    "targetName": "音域深化",
+    "icon": "gita1364.png"
+   },
+   {
+    "id": 1319,
+    "name": "双生治愈音符",
+    "desc": "双生治愈音符",
+    "effect": "触发Buff",
+    "targetId": "2207200",
+    "targetName": "愈合倍增",
+    "icon": "gita1319.png"
+   },
+   {
+    "id": 1320,
+    "name": "暴击治疗",
+    "desc": "暴击治疗",
+    "effect": "触发Buff",
+    "targetId": "2207210",
+    "targetName": "暴击治疗",
+    "icon": "gita1320.png"
+   },
+   {
+    "id": 1325,
+    "name": "属性共鸣暴击",
+    "desc": "属性共鸣暴击",
+    "effect": "触发Buff",
+    "targetId": "2207260",
+    "targetName": "音域扩充强化",
+    "icon": "gita1325.png"
+   },
+   {
+    "id": 1363,
+    "name": "音塔共鸣",
+    "desc": "音塔共鸣",
+    "effect": "触发Buff",
+    "targetId": "2207640",
+    "targetName": "宏伟旋律",
+    "icon": "gita1363.png"
+   },
+   {
+    "id": 1331,
+    "name": "安可无限连奏",
+    "desc": "安可无限连奏",
+    "effect": "触发Buff",
+    "targetId": "2207320",
+    "targetName": "祝福音律",
+    "icon": "gita1331.png"
+   },
+   {
+    "id": 1322,
+    "name": "安可暴击增幅",
+    "desc": "安可暴击增幅",
+    "effect": "触发Buff",
+    "targetId": "2207230",
+    "targetName": "天赋占位",
+    "icon": "gita1322.png"
+   },
+   {
+    "id": 1362,
+    "name": "安可连发",
+    "desc": "安可连发",
+    "effect": "触发Buff",
+    "targetId": "2207630",
+    "targetName": "安可赞歌",
+    "icon": "gita1362.png"
+   }
+  ],
+  "122": [
+   {
+    "id": 24,
+    "name": "光元素攻击",
+    "desc": "光元素攻击+5",
+    "effect": "属性加成",
+    "targetId": "11572",
+    "targetName": "",
+    "icon": "common_icon03.png"
+   },
+   {
+    "id": 4,
+    "name": "耐力",
+    "desc": "耐力+30",
+    "effect": "属性加成",
+    "targetId": "11042",
+    "targetName": "",
+    "icon": "common_icon08.png"
+   },
+   {
+    "id": 1201,
+    "name": "断罪",
+    "desc": "断罪",
+    "effect": "触发Buff",
+    "targetId": "2206020",
+    "targetName": "断罪",
+    "icon": "jiandun1201.png"
+   },
+   {
+    "id": 1200,
+    "name": "光铸身躯",
+    "desc": "光铸身躯",
+    "effect": "触发Buff",
+    "targetId": "2206010",
+    "targetName": "光铸身躯",
+    "icon": "jiandun1200.png"
+   },
+   {
+    "id": 1206,
+    "name": "力量转换",
+    "desc": "力量转换",
+    "effect": "属性加成",
+    "targetId": "11352",
+    "targetName": "",
+    "icon": "jiandun1206.png"
+   },
+   {
+    "id": 1231,
+    "name": "光铸刚毅",
+    "desc": "光铸刚毅",
+    "effect": "触发Buff",
+    "targetId": "2206320",
+    "targetName": "光铸刚毅",
+    "icon": "jiandun1231.png"
+   },
+   {
+    "id": 1,
+    "name": "力量",
+    "desc": "力量+10",
+    "effect": "属性加成",
+    "targetId": "11012",
+    "targetName": "",
+    "icon": "common_icon05.png"
+   },
+   {
+    "id": 1234,
+    "name": "断罪时效",
+    "desc": "断罪时效",
+    "effect": "触发Buff",
+    "targetId": "2206350",
+    "targetName": "断罪时效",
+    "icon": "jiandun1234.png"
+   },
+   {
+    "id": 1205,
+    "name": "急速圣令",
+    "desc": "急速圣令",
+    "effect": "触发Buff",
+    "targetId": "2206060",
+    "targetName": "急速圣令",
+    "icon": "jiandun1205.png"
+   },
+   {
+    "id": 1204,
+    "name": "光铸延续",
+    "desc": "光铸延续",
+    "effect": "触发Buff",
+    "targetId": "2206050",
+    "targetName": "光铸延续",
+    "icon": "jiandun1204.png"
+   },
+   {
+    "id": 1203,
+    "name": "裁决之环",
+    "desc": "裁决之环",
+    "effect": "触发Buff",
+    "targetId": "2206040",
+    "targetName": "裁决之环",
+    "icon": "jiandun1203.png"
+   },
+   {
+    "id": 1207,
+    "name": "断罪之光",
+    "desc": "断罪之光",
+    "effect": "触发Buff",
+    "targetId": "2206080",
+    "targetName": "断罪之光",
+    "icon": "jiandun1207.png"
+   },
+   {
+    "id": 1233,
+    "name": "生命强化",
+    "desc": "生命强化",
+    "effect": "触发Buff",
+    "targetId": "2206340",
+    "targetName": "生命强化",
+    "icon": "jiandun1233.png"
+   },
+   {
+    "id": 1202,
+    "name": "圣令的恩惠",
+    "desc": "圣令的恩惠",
+    "effect": "触发Buff",
+    "targetId": "2206030",
+    "targetName": "圣令的恩惠",
+    "icon": "jiandun1202.png"
+   },
+   {
+    "id": 1232,
+    "name": "光能援护",
+    "desc": "光能援护",
+    "effect": "触发Buff",
+    "targetId": "2206330",
+    "targetName": "光能援护",
+    "icon": "jiandun1232.png"
+   },
+   {
+    "id": 1208,
+    "name": "防护回复流",
+    "desc": "防护回复流",
+    "effect": "触发Buff",
+    "targetId": "2206090",
+    "targetName": "盾击流",
+    "icon": "jiandun1208.png"
+   },
+   {
+    "id": 1212,
+    "name": "光护",
+    "desc": "光护",
+    "effect": "触发Buff",
+    "targetId": "2206130",
+    "targetName": "光护",
+    "icon": "jiandun1212.png"
+   },
+   {
+    "id": 1209,
+    "name": "神谕",
+    "desc": "神谕",
+    "effect": "触发Buff",
+    "targetId": "2206100",
+    "targetName": "神谕",
+    "icon": "jiandun1209.png"
+   },
+   {
+    "id": 1211,
+    "name": "圣环护卫",
+    "desc": "圣环护卫",
+    "effect": "触发Buff",
+    "targetId": "2206120",
+    "targetName": "圣环护卫",
+    "icon": "jiandun1211.png"
+   },
+   {
+    "id": 1238,
+    "name": "圣光时效",
+    "desc": "圣光时效",
+    "effect": "触发Buff",
+    "targetId": "2206390",
+    "targetName": "圣光时效",
+    "icon": "jiandun1238.png"
+   },
+   {
+    "id": 1246,
+    "name": "光愈裁断",
+    "desc": "光愈裁断",
+    "effect": "触发Buff",
+    "targetId": "2206470",
+    "targetName": "光愈裁断",
+    "icon": "jiandun1246.png"
+   },
+   {
+    "id": 1241,
+    "name": "清算爆炎",
+    "desc": "清算爆炎",
+    "effect": "触发Buff",
+    "targetId": "2206420",
+    "targetName": "清算爆炎",
+    "icon": "jiandun1241.png"
+   },
+   {
+    "id": 1217,
+    "name": "神圣壁垒",
+    "desc": "神圣壁垒",
+    "effect": "触发Buff",
+    "targetId": "2206180",
+    "targetName": "神圣壁垒",
+    "icon": "jiandun1217.png"
+   },
+   {
+    "id": 1239,
+    "name": "圣光召唤",
+    "desc": "圣光召唤",
+    "effect": "触发Buff",
+    "targetId": "2206400",
+    "targetName": "圣光召唤",
+    "icon": "jiandun1239.png"
+   },
+   {
+    "id": 1227,
+    "name": "圣环激荡",
+    "desc": "圣环激荡",
+    "effect": "触发Buff",
+    "targetId": "2206280",
+    "targetName": "圣环激荡",
+    "icon": "jiandun1227.png"
+   },
+   {
+    "id": 1230,
+    "name": "光铸平衡",
+    "desc": "光铸平衡",
+    "effect": "触发Buff",
+    "targetId": "2206310",
+    "targetName": "光铸平衡",
+    "icon": "jiandun1230.png"
+   },
+   {
+    "id": 1250,
+    "name": "光之暴击",
+    "desc": "光之暴击",
+    "effect": "属性加成",
+    "targetId": "11712",
+    "targetName": "",
+    "icon": "jiandun1250.png"
+   },
+   {
+    "id": 1216,
+    "name": "光明圣剑",
+    "desc": "光明圣剑",
+    "effect": "触发Buff",
+    "targetId": "2206170",
+    "targetName": "光明圣剑",
+    "icon": "jiandun1216.png"
+   },
+   {
+    "id": 1247,
+    "name": "极意神圣之击",
+    "desc": "极意神圣之击",
+    "effect": "触发Buff",
+    "targetId": "2206480",
+    "targetName": "极意神圣之击",
+    "icon": "jiandun1247.png"
+   },
+   {
+    "id": 1240,
+    "name": "光击连锁",
+    "desc": "光击连锁",
+    "effect": "触发Buff",
+    "targetId": "2206410",
+    "targetName": "光击连锁",
+    "icon": "jiandun1240.png"
+   },
+   {
+    "id": 1215,
+    "name": "圣光守卫惩戒",
+    "desc": "圣光守卫惩戒",
+    "effect": "触发Buff",
+    "targetId": "2206160",
+    "targetName": "圣光守卫惩戒",
+    "icon": "jiandun1215.png"
+   },
+   {
+    "id": 1210,
+    "name": "裁决启示",
+    "desc": "裁决启示",
+    "effect": "触发Buff",
+    "targetId": "2206110",
+    "targetName": "裁决启示",
+    "icon": "jiandun1210.png"
+   },
+   {
+    "id": 1267,
+    "name": "裁决追击·之一",
+    "desc": "裁决追击·之一",
+    "effect": "触发Buff",
+    "targetId": "2206680",
+    "targetName": "众生裁决",
+    "icon": "jiandun1228.png"
+   },
+   {
+    "id": 1213,
+    "name": "圣光守卫赞歌",
+    "desc": "圣光守卫赞歌",
+    "effect": "触发Buff",
+    "targetId": "2206140",
+    "targetName": "圣光守卫赞歌",
+    "icon": "jiandun1213.png"
+   },
+   {
+    "id": 1248,
+    "name": "魔法守卫",
+    "desc": "魔法守卫",
+    "effect": "触发Buff",
+    "targetId": "2206490",
+    "targetName": "盾击强化",
+    "icon": "jiandun1248.png"
+   }
+  ],
+  "123": [
+   {
+    "id": 1218,
+    "name": "光盾回复流",
+    "desc": "光盾回复流",
+    "effect": "技能形态/皮肤",
+    "targetId": "2405",
+    "targetName": "默认",
+    "icon": "jiandun1218.png"
+   },
+   {
+    "id": 4,
+    "name": "耐力",
+    "desc": "耐力+30",
+    "effect": "属性加成",
+    "targetId": "11042",
+    "targetName": "",
+    "icon": "common_icon08.png"
+   },
+   {
+    "id": 24,
+    "name": "光元素攻击",
+    "desc": "光元素攻击+5",
+    "effect": "属性加成",
+    "targetId": "11572",
+    "targetName": "",
+    "icon": "common_icon03.png"
+   },
+   {
+    "id": 1253,
+    "name": "悍勇无畏",
+    "desc": "悍勇无畏",
+    "effect": "触发Buff",
+    "targetId": "2206540",
+    "targetName": "悍勇无畏",
+    "icon": "jiandun1253.png"
+   },
+   {
+    "id": 1255,
+    "name": "征伐追击",
+    "desc": "征伐追击",
+    "effect": "触发Buff",
+    "targetId": "2206560",
+    "targetName": "征伐追击",
+    "icon": "jiandun1255.png"
+   },
+   {
+    "id": 1221,
+    "name": "圣环咏叹",
+    "desc": "圣环咏叹",
+    "effect": "触发Buff",
+    "targetId": "2206220",
+    "targetName": "圣环咏叹",
+    "icon": "jiandun1221.png"
+   },
+   {
+    "id": 1,
+    "name": "力量",
+    "desc": "力量+10",
+    "effect": "属性加成",
+    "targetId": "11012",
+    "targetName": "",
+    "icon": "common_icon05.png"
+   },
+   {
+    "id": 1265,
+    "name": "决心速回",
+    "desc": "决心速回",
+    "effect": "触发Buff",
+    "targetId": "2206660",
+    "targetName": "圣剑强化",
+    "icon": "jiandun1265.png"
+   },
+   {
+    "id": 1223,
+    "name": "神圣光辉",
+    "desc": "神圣光辉",
+    "effect": "触发Buff",
+    "targetId": "2206240",
+    "targetName": "神圣光辉",
+    "icon": "jiandun1223.png"
+   },
+   {
+    "id": 1251,
+    "name": "逆境强化",
+    "desc": "逆境强化",
+    "effect": "触发Buff",
+    "targetId": "2206520",
+    "targetName": "逆境强化",
+    "icon": "jiandun1251.png"
+   },
+   {
+    "id": 1268,
+    "name": "神圣壁垒",
+    "desc": "神圣壁垒",
+    "effect": "触发Buff",
+    "targetId": "2206690",
+    "targetName": "神圣壁垒-光盾",
+    "icon": "jiandun1217.png"
+   },
+   {
+    "id": 1262,
+    "name": "溢愈光壁",
+    "desc": "溢愈光壁",
+    "effect": "触发Buff",
+    "targetId": "2206630",
+    "targetName": "溢愈光壁",
+    "icon": "jiandun1262.png"
+   },
+   {
+    "id": 1254,
+    "name": "光芒核心",
+    "desc": "光芒核心",
+    "effect": "触发Buff",
+    "targetId": "2206550",
+    "targetName": "光芒核心",
+    "icon": "jiandun1254.png"
+   },
+   {
+    "id": 1257,
+    "name": "冷酷加速",
+    "desc": "冷酷加速",
+    "effect": "触发Buff",
+    "targetId": "2206580",
+    "targetName": "冷酷加速",
+    "icon": "jiandun1257.png"
+   },
+   {
+    "id": 1219,
+    "name": "光障",
+    "desc": "光障",
+    "effect": "触发Buff",
+    "targetId": "2206200",
+    "targetName": "光障",
+    "icon": "jiandun1219.png"
+   },
+   {
+    "id": 1249,
+    "name": "极意征伐",
+    "desc": "极意征伐",
+    "effect": "触发Buff",
+    "targetId": "2206500",
+    "targetName": "极意征伐",
+    "icon": "jiandun1249.png"
+   },
+   {
+    "id": 1252,
+    "name": "广域征伐",
+    "desc": "广域征伐",
+    "effect": "触发Buff",
+    "targetId": "2206530",
+    "targetName": "广域征伐",
+    "icon": "jiandun1252.png"
+   },
+   {
+    "id": 1226,
+    "name": "冷酷回溯",
+    "desc": "冷酷回溯",
+    "effect": "触发Buff",
+    "targetId": "2206270",
+    "targetName": "冷酷回溯",
+    "icon": "jiandun1226.png"
+   },
+   {
+    "id": 1256,
+    "name": "决断之刃",
+    "desc": "决断之刃",
+    "effect": "触发Buff",
+    "targetId": "2206570",
+    "targetName": "决断之刃",
+    "icon": "jiandun1256.png"
+   },
+   {
+    "id": 1220,
+    "name": "光铸屏障的升华",
+    "desc": "光铸屏障的升华",
+    "effect": "触发Buff",
+    "targetId": "2206210",
+    "targetName": "光铸屏障的升华",
+    "icon": "jiandun1220.png"
+   },
+   {
+    "id": 1224,
+    "name": "决心斩击",
+    "desc": "决心斩击",
+    "effect": "触发Buff",
+    "targetId": "2206250",
+    "targetName": "决心斩击",
+    "icon": "jiandun1224.png"
+   },
+   {
+    "id": 1258,
+    "name": "圣印强化",
+    "desc": "圣印强化",
+    "effect": "触发Buff",
+    "targetId": "2206590",
+    "targetName": "圣印强化",
+    "icon": "jiandun1258.png"
+   },
+   {
+    "id": 1261,
+    "name": "圣印追击",
+    "desc": "圣印追击",
+    "effect": "触发Buff",
+    "targetId": "2206620",
+    "targetName": "圣印追击",
+    "icon": "jiandun1261.png"
+   },
+   {
+    "id": 1264,
+    "name": "光元素加护",
+    "desc": "光元素加护",
+    "effect": "触发Buff",
+    "targetId": "2206650",
+    "targetName": "光元素加护",
+    "icon": "jiandun1264.png"
+   }
+  ],
+  "128": [
+   {
+    "id": 27,
+    "name": "火元素攻击",
+    "desc": "火元素攻击+5",
+    "effect": "属性加成",
+    "targetId": "11512",
+    "targetName": "",
+    "icon": "common_icon03.png"
+   },
+   {
+    "id": 4,
+    "name": "耐力",
+    "desc": "耐力+30",
+    "effect": "属性加成",
+    "targetId": "11042",
+    "targetName": "",
+    "icon": "common_icon08.png"
+   },
+   {
+    "id": 1,
+    "name": "力量",
+    "desc": "力量+10",
+    "effect": "属性加成",
+    "targetId": "11012",
+    "targetName": "",
+    "icon": "common_icon05.png"
+   },
+   {
+    "id": 304,
+    "name": "绯炎追命",
+    "desc": "绯炎追命",
+    "effect": "触发Buff",
+    "targetId": "2208050",
+    "targetName": "绯炎追命",
+    "icon": "shuangfu304.png"
+   },
+   {
+    "id": 309,
+    "name": "灭烬之悟",
+    "desc": "灭烬之悟",
+    "effect": "触发Buff",
+    "targetId": "2208100",
+    "targetName": "灭烬之悟",
+    "icon": "shuangfu309.png"
+   },
+   {
+    "id": 302,
+    "name": "业火连击",
+    "desc": "业火连击",
+    "effect": "触发Buff",
+    "targetId": "2208030",
+    "targetName": "业火连击",
+    "icon": "shuangfu302.png"
+   },
+   {
+    "id": 300,
+    "name": "力量转换",
+    "desc": "力量转换",
+    "effect": "属性转换",
+    "targetId": "0",
+    "targetName": "",
+    "icon": "shuangfu300.png"
+   },
+   {
+    "id": 311,
+    "name": "绯炎追命飞腾",
+    "desc": "绯炎追命飞腾",
+    "effect": "触发Buff",
+    "targetId": "2208120",
+    "targetName": "绯炎追命飞腾",
+    "icon": "shuangfu311.png"
+   },
+   {
+    "id": 305,
+    "name": "荒魂·破",
+    "desc": "荒魂·破",
+    "effect": "触发Buff",
+    "targetId": "2208060",
+    "targetName": "荒魂·破",
+    "icon": "shuangfu305.png"
+   },
+   {
+    "id": 303,
+    "name": "红莲",
+    "desc": "红莲",
+    "effect": "触发Buff",
+    "targetId": "2208040",
+    "targetName": "红莲",
+    "icon": "shuangfu303.png"
+   },
+   {
+    "id": 307,
+    "name": "炎魂刻印",
+    "desc": "炎魂刻印",
+    "effect": "触发Buff",
+    "targetId": "2208080",
+    "targetName": "炎魂刻印",
+    "icon": "shuangfu307.png"
+   },
+   {
+    "id": 308,
+    "name": "荒魂·疾",
+    "desc": "荒魂·疾",
+    "effect": "触发Buff",
+    "targetId": "2208090",
+    "targetName": "荒魂·疾",
+    "icon": "shuangfu308.png"
+   },
+   {
+    "id": 301,
+    "name": "疾转",
+    "desc": "疾转",
+    "effect": "属性转换",
+    "targetId": "4",
+    "targetName": "",
+    "icon": "shuangfu301.png"
+   },
+   {
+    "id": 310,
+    "name": "红莲灭烬之悟",
+    "desc": "红莲灭烬之悟",
+    "effect": "触发Buff",
+    "targetId": "2208110",
+    "targetName": "红莲灭烬之悟",
+    "icon": "shuangfu310.png"
+   },
+   {
+    "id": 306,
+    "name": "红莲双极",
+    "desc": "红莲双极",
+    "effect": "触发Buff",
+    "targetId": "2208070",
+    "targetName": "红莲双极",
+    "icon": "shuangfu306.png"
+   },
+   {
+    "id": 312,
+    "name": "无相专精流",
+    "desc": "无相专精流",
+    "effect": "触发Buff",
+    "targetId": "2208130",
+    "targetName": "塔塔Rank判定",
+    "icon": "shuangfu312.png"
+   },
+   {
+    "id": 313,
+    "name": "炽热之契",
+    "desc": "炽热之契",
+    "effect": "触发Buff",
+    "targetId": "2208140",
+    "targetName": "炽热之契",
+    "icon": "shuangfu313.png"
+   },
+   {
+    "id": 333,
+    "name": "破攻无相火斩",
+    "desc": "破攻无相火斩",
+    "effect": "触发Buff",
+    "targetId": "2208340",
+    "targetName": "普攻特攻三刀判定",
+    "icon": "shuangfu333.png"
+   },
+   {
+    "id": 319,
+    "name": "荒川突袭",
+    "desc": "荒川突袭",
+    "effect": "触发Buff",
+    "targetId": "2208200",
+    "targetName": "炽焰突袭减CD",
+    "icon": "shuangfu319.png"
+   },
+   {
+    "id": 315,
+    "name": "时轮回溯",
+    "desc": "时轮回溯",
+    "effect": "触发Buff",
+    "targetId": "2208160",
+    "targetName": "无相减少指定技能组CD最长的技能CD",
+    "icon": "shuangfu315.png"
+   },
+   {
+    "id": 322,
+    "name": "魂归",
+    "desc": "魂归",
+    "effect": "触发Buff",
+    "targetId": "2208230",
+    "targetName": "炽焰突袭回复损失炎魂",
+    "icon": "shuangfu322.png"
+   },
+   {
+    "id": 323,
+    "name": "双重炽焰",
+    "desc": "双重炽焰",
+    "effect": "触发Buff",
+    "targetId": "2208240",
+    "targetName": "旋风斩命中目标加燃烧",
+    "icon": "shuangfu323.png"
+   },
+   {
+    "id": 317,
+    "name": "炽焰炎爆",
+    "desc": "炽焰炎爆",
+    "effect": "触发Buff",
+    "targetId": "2208180",
+    "targetName": "引燃叠层概率计数",
+    "icon": "shuangfu317.png"
+   },
+   {
+    "id": 328,
+    "name": "无相火斩幸运",
+    "desc": "无相火斩幸运",
+    "effect": "触发Buff",
+    "targetId": "2208290",
+    "targetName": "精通转三刀流概率",
+    "icon": "shuangfu328.png"
+   },
+   {
+    "id": 314,
+    "name": "飞腾炎华",
+    "desc": "飞腾炎华",
+    "effect": "触发Buff",
+    "targetId": "2208150",
+    "targetName": "监控荒川之寂灭添加/rank提升",
+    "icon": "shuangfu314.png"
+   },
+   {
+    "id": 320,
+    "name": "时轮幸魂",
+    "desc": "时轮幸魂",
+    "effect": "触发Buff",
+    "targetId": "2208210",
+    "targetName": "时轮幸魂",
+    "icon": "shuangfu320.png"
+   },
+   {
+    "id": 321,
+    "name": "时轮敏魂",
+    "desc": "时轮敏魂",
+    "effect": "触发Buff",
+    "targetId": "2208220",
+    "targetName": "时轮敏魂",
+    "icon": "shuangfu321.png"
+   },
+   {
+    "id": 326,
+    "name": "荒川终景",
+    "desc": "荒川终景",
+    "effect": "触发Buff",
+    "targetId": "2208270",
+    "targetName": "荒川终景",
+    "icon": "shuangfu326.png"
+   },
+   {
+    "id": 324,
+    "name": "地火流星",
+    "desc": "地火流星",
+    "effect": "触发Buff",
+    "targetId": "2208250",
+    "targetName": "暴怒劈斩加地火流星",
+    "icon": "shuangfu324.png"
+   },
+   {
+    "id": 334,
+    "name": "鸿运连刃",
+    "desc": "鸿运连刃",
+    "effect": "触发Buff",
+    "targetId": "2208350",
+    "targetName": "鸿运连刃",
+    "icon": "shuangfu334.png"
+   },
+   {
+    "id": 337,
+    "name": "荒川瞬息",
+    "desc": "荒川瞬息",
+    "effect": "触发Buff",
+    "targetId": "2208380",
+    "targetName": "rank提升减少荒川之寂灭CD",
+    "icon": "shuangfu337.png"
+   },
+   {
+    "id": 316,
+    "name": "炽焰",
+    "desc": "炽焰",
+    "effect": "触发Buff",
+    "targetId": "2208170",
+    "targetName": "炽炎状态专精技能加引燃",
+    "icon": "shuangfu316.png"
+   },
+   {
+    "id": 330,
+    "name": "无相火斩·破",
+    "desc": "无相火斩·破",
+    "effect": "触发Buff",
+    "targetId": "2208310",
+    "targetName": "三刀流触发忽视物理防御",
+    "icon": "shuangfu330.png"
+   },
+   {
+    "id": 318,
+    "name": "幸运炎爆",
+    "desc": "幸运炎爆",
+    "effect": "触发Buff",
+    "targetId": "2208190",
+    "targetName": "炼狱火车可以幸运一击，伤害增加",
+    "icon": "shuangfu318.png"
+   },
+   {
+    "id": 332,
+    "name": "无相火斩·炎",
+    "desc": "无相火斩·炎",
+    "effect": "触发Buff",
+    "targetId": "2208330",
+    "targetName": "三刀流触发属性增伤",
+    "icon": "shuangfu332.png"
+   },
+   {
+    "id": 327,
+    "name": "专精无相火斩",
+    "desc": "专精无相火斩",
+    "effect": "触发Buff",
+    "targetId": "2208280",
+    "targetName": "三刀流成功判定",
+    "icon": "shuangfu327.png"
+   }
+  ],
+  "129": [
+   {
+    "id": 342,
+    "name": "赤红专精流",
+    "desc": "赤红专精流",
+    "effect": "技能形态/皮肤",
+    "targetId": "1605",
+    "targetName": "默认",
+    "icon": "shuangfu342.png"
+   },
+   {
+    "id": 4,
+    "name": "耐力",
+    "desc": "耐力+30",
+    "effect": "属性加成",
+    "targetId": "11042",
+    "targetName": "",
+    "icon": "common_icon08.png"
+   },
+   {
+    "id": 355,
+    "name": "如川流华瞬息",
+    "desc": "如川流华瞬息",
+    "effect": "触发Buff",
+    "targetId": "2208560",
+    "targetName": "特攻刷新免费流川如华斩",
+    "icon": "shuangfu355.png"
+   },
+   {
+    "id": 348,
+    "name": "怒焰狂锐之二",
+    "desc": "怒焰狂锐之二",
+    "effect": "触发Buff",
+    "targetId": "2208490",
+    "targetName": "怒焰狂锐之二",
+    "icon": "shuangfu348.png"
+   },
+   {
+    "id": 347,
+    "name": "赤红之地的坠星一式",
+    "desc": "赤红之地的坠星一式",
+    "effect": "触发Buff",
+    "targetId": "2208480",
+    "targetName": "强化无羁坠星",
+    "icon": "shuangfu347.png"
+   },
+   {
+    "id": 27,
+    "name": "火元素攻击",
+    "desc": "火元素攻击+5",
+    "effect": "属性加成",
+    "targetId": "11512",
+    "targetName": "",
+    "icon": "common_icon03.png"
+   },
+   {
+    "id": 344,
+    "name": "怒焰狂锐之一",
+    "desc": "怒焰狂锐之一",
+    "effect": "触发Buff",
+    "targetId": "2208450",
+    "targetName": "怒焰狂锐之一",
+    "icon": "shuangfu344.png"
+   },
+   {
+    "id": 359,
+    "name": "连段之无羁坠星",
+    "desc": "连段之无羁坠星",
+    "effect": "触发Buff",
+    "targetId": "2208600",
+    "targetName": "强化炎魔天落杀",
+    "icon": "shuangfu359.png"
+   },
+   {
+    "id": 346,
+    "name": "赤红之地·迅捷",
+    "desc": "赤红之地·迅捷",
+    "effect": "触发Buff",
+    "targetId": "2208470",
+    "targetName": "赤红之地·迅捷",
+    "icon": "shuangfu346.png"
+   },
+   {
+    "id": 1,
+    "name": "力量",
+    "desc": "力量+10",
+    "effect": "属性加成",
+    "targetId": "11012",
+    "targetName": "",
+    "icon": "common_icon05.png"
+   },
+   {
+    "id": 343,
+    "name": "魂焰",
+    "desc": "魂焰",
+    "effect": "触发Buff",
+    "targetId": "2208440",
+    "targetName": "魂焰",
+    "icon": "shuangfu343.png"
+   },
+   {
+    "id": 366,
+    "name": "怒焰奥义",
+    "desc": "怒焰奥义",
+    "effect": "触发Buff",
+    "targetId": "2208670",
+    "targetName": "怒焰奥义",
+    "icon": "shuangfu366.png"
+   },
+   {
+    "id": 326,
+    "name": "荒川终景",
+    "desc": "荒川终景",
+    "effect": "触发Buff",
+    "targetId": "2208270",
+    "targetName": "荒川终景",
+    "icon": "shuangfu326.png"
+   },
+   {
+    "id": 352,
+    "name": "炎魔显现",
+    "desc": "炎魔显现",
+    "effect": "触发Buff",
+    "targetId": "2208530",
+    "targetName": "炎魔显现",
+    "icon": "shuangfu352.png"
+   },
+   {
+    "id": 357,
+    "name": "赤红暴击",
+    "desc": "赤红暴击",
+    "effect": "触发Buff",
+    "targetId": "2208580",
+    "targetName": "赤红暴击",
+    "icon": "shuangfu357.png"
+   },
+   {
+    "id": 354,
+    "name": "如川流华回转",
+    "desc": "如川流华回转",
+    "effect": "触发Buff",
+    "targetId": "2208550",
+    "targetName": "流川如华斩充能",
+    "icon": "shuangfu354.png"
+   },
+   {
+    "id": 363,
+    "name": "迷狂劈杀连招",
+    "desc": "迷狂劈杀连招",
+    "effect": "触发Buff",
+    "targetId": "2208640",
+    "targetName": "迷狂炎舞段数判定",
+    "icon": "shuangfu363.png"
+   },
+   {
+    "id": 362,
+    "name": "炎舞无相火斩",
+    "desc": "炎舞无相火斩",
+    "effect": "触发Buff",
+    "targetId": "2208630",
+    "targetName": "迷狂炎舞三刀流判定",
+    "icon": "shuangfu362.png"
+   },
+   {
+    "id": 356,
+    "name": "炎魔极意",
+    "desc": "炎魔极意",
+    "effect": "触发Buff",
+    "targetId": "2208570",
+    "targetName": "无尽之炎魔加满业火，且期间不删除业火",
+    "icon": "shuangfu356.png"
+   },
+   {
+    "id": 349,
+    "name": "赤红之地的坠星二式",
+    "desc": "赤红之地的坠星二式",
+    "effect": "触发Buff",
+    "targetId": "2208500",
+    "targetName": "赤红之地的坠星二式",
+    "icon": "shuangfu349.png"
+   },
+   {
+    "id": 365,
+    "name": "炎舞的急速奥义",
+    "desc": "炎舞的急速奥义",
+    "effect": "触发Buff",
+    "targetId": "2208660",
+    "targetName": "炎舞的急速奥义",
+    "icon": "shuangfu365.png"
+   },
+   {
+    "id": 364,
+    "name": "炎舞的血脉奥义",
+    "desc": "炎舞的血脉奥义",
+    "effect": "触发Buff",
+    "targetId": "2208650",
+    "targetName": "大红莲丸触发逻辑",
+    "icon": "shuangfu364.png"
+   },
+   {
+    "id": 350,
+    "name": "坠星宿命",
+    "desc": "坠星宿命",
+    "effect": "触发Buff",
+    "targetId": "2208510",
+    "targetName": "消耗炎魂/赤痕回复无羁和强化无羁CD",
+    "icon": "shuangfu350.png"
+   },
+   {
+    "id": 361,
+    "name": "炎舞的最后一斩",
+    "desc": "炎舞的最后一斩",
+    "effect": "触发Buff",
+    "targetId": "2208620",
+    "targetName": "迷狂炎舞派生",
+    "icon": "shuangfu361.png"
+   }
+  ]
+ }
+}

@@ -1,0 +1,73 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net8.0-windows10.0.22621.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <UseWPF>true</UseWPF>
+    <LangVersion>latest</LangVersion>
+    <AssemblyName>TrustStar-Trust与你同在！</AssemblyName>
+    <RootNamespace>StarTrustDPS</RootNamespace>
+    <Product>TrustStar-Trust与你同在！</Product>
+    <AssemblyTitle>TrustStar-Trust与你同在！</AssemblyTitle>
+    <Company>TrustStar</Company>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>Assets\titlelogo.ico</ApplicationIcon>
+    <Version>1.0.0</Version>
+    <FileVersion>1.0.0.0</FileVersion>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <DebugType>embedded</DebugType>
+    <NoWarn>$(NoWarn);CA1416</NoWarn>
+  </PropertyGroup>
+
+  
+  <ItemGroup>
+    <ProjectReference Include="..\StarTrustDPS.Shared\StarTrustDPS.Shared.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.2" />
+    <PackageReference Include="Google.Protobuf" Version="3.21.9" />
+    <PackageReference Include="SharpDX.Direct3D11" Version="4.2.0" />
+    <PackageReference Include="OpenCvSharp4.runtime.win" Version="4.13.0.20260627" />
+    <PackageReference Include="OpenCvSharp4.Windows" Version="4.13.0.20260627" />
+    <PackageReference Include="OpenCvSharp4.Extensions" Version="4.13.0.20260627" />
+    <PackageReference Include="Microsoft.Extensions.DependencyInjection" Version="9.0.4" />
+    <PackageReference Include="SharpPcap" Version="6.3.1" />
+    <PackageReference Include="WPF-UI" Version="4.3.0" />
+    <PackageReference Include="WPF-UI.Tray" Version="4.3.0" />
+    <PackageReference Include="WPF-UI.DependencyInjection" Version="4.3.0" />
+    <PackageReference Include="ZstdSharp.Port" Version="0.8.8" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Resource Include="Assets\titlelogo.ico" />
+    <Resource Include="Assets\titlelogo.png" />
+    <Resource Include="Assets\Fonts\MiSans-Regular.ttf" />
+    <Resource Include="Assets\Fonts\MiSans-Semibold.ttf" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Include="Assets\Data\**\*" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="Assets\Avatars\**\*" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="Assets\Icons\**\*.png" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="Assets\Profession\**\*.png" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <!-- 发布主程序时同步发布更新器并放进同一目录（PublishDir 需绝对化：MSBuild 任务按被构建项目目录解析相对路径） -->
+  <Target Name="BuildAndCopyUpdater" AfterTargets="Publish">
+    <PropertyGroup>
+      <_UpdaterProj>$(MSBuildProjectDirectory)\..\StarTrustDPS.Update\StarTrustDPS.Update.csproj</_UpdaterProj>
+      <_UpdaterPublishDir>$(MSBuildProjectDirectory)\$(PublishDir)updater_publish\</_UpdaterPublishDir>
+    </PropertyGroup>
+    <MSBuild Projects="$(_UpdaterProj)" Targets="Publish"
+             Properties="Configuration=$(Configuration);RuntimeIdentifier=win-x64;PublishDir=$(_UpdaterPublishDir);SelfContained=true;PublishSingleFile=true;IncludeNativeLibrariesForSelfExtract=true;EnableCompressionInSingleFile=true" />
+    <ItemGroup>
+      <_UpdaterFile Include="$(_UpdaterPublishDir)StarTrustDPS.update.exe" />
+    </ItemGroup>
+    <Copy SourceFiles="@(_UpdaterFile)" DestinationFolder="$(PublishDir)" />
+    <RemoveDir Directories="$(_UpdaterPublishDir)" />
+  </Target>
+
+</Project>

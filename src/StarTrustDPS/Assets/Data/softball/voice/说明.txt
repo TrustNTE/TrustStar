@@ -1,0 +1,15 @@
+软弹弹问答时间 · 语音播报素材放置说明
+====================================
+
+把语音文件放进本目录即可，程序按下面的文件名自动识别（同名多格式时按优先级取第一个）：
+
+  回答正确：correct.mp3  ->  correct.wav  ->  correct.m4a  ->  correct.wma
+  回答错误：wrong.mp3    ->  wrong.wav    ->  wrong.m4a    ->  wrong.wma
+
+说明：
+1. 文件名必须是小写英文（correct / wrong），不要带空格。
+2. 支持 mp3 / wav / m4a / wma（WPF MediaPlayer 支持的格式均可）。
+3. 找不到语音文件时，如果页面上仍开启「语音播报」且配置 SoftballQuizVoiceTtsFallback 为 true（默认），
+   程序会用 Windows 系统 TTS（SAPI）朗读「回答正确 / 回答错误」兜底。
+4. 放入/替换文件后无需改代码，下次触发播报时会自动按新文件播放（重开程序更稳妥）。
+5. 若只用语音文件、不想用系统 TTS 兜底，可把 config.json 里的 SoftballQuizVoiceTtsFallback 改为 false。
