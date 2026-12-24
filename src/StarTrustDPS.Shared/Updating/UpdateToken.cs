@@ -5,7 +5,7 @@ namespace StarTrustDPS.Shared.Updating
 {
     /// <summary>
     /// 更新清单令牌：HMAC-SHA256 签名 + 过期时间 + 域名白名单。
-    /// 主程序与更新器共用同一份实现与密钥；令牌同时携带主程序与更新器两个更新通道（U/S 为主程序，UU/US 为更新器）。
+    /// 主程序与更新器共用同一份实现与密钥；令牌只携带主程序整包更新信息（V/U/S/E）。
     /// </summary>
     public static class UpdateToken
     {
@@ -35,16 +35,9 @@ namespace StarTrustDPS.Shared.Updating
             public string S { get; set; } = string.Empty;
             /// <summary>令牌过期时间（Unix 秒）。</summary>
             public long E { get; set; }
-            /// <summary>更新器版本（空 = 本次不要求更新更新器）。</summary>
-            public string? UV { get; set; }
-            /// <summary>更新器可执行文件地址。</summary>
-            public string? UU { get; set; }
-            /// <summary>更新器可执行文件 SHA256。</summary>
-            public string? US { get; set; }
         }
 
-        public static string Create(string version, string url, string sha256, TimeSpan lifetime,
-            string? updaterVersion = null, string? updaterUrl = null, string? updaterSha256 = null)
+        public static string Create(string version, string url, string sha256, TimeSpan lifetime)
         {
             ValidateDownloadUrl(url);
             if (!IsValidSha256(sha256))
@@ -57,16 +50,6 @@ namespace StarTrustDPS.Shared.Updating
                 S = sha256.ToLowerInvariant(),
                 E = DateTimeOffset.UtcNow.Add(lifetime).ToUnixTimeSeconds()
             };
-
-            if (!string.IsNullOrWhiteSpace(updaterUrl))
-            {
-                ValidateDownloadUrl(updaterUrl);
-                if (!IsValidSha256(updaterSha256))
-                    throw new ArgumentException("更新器更新缺少有效的 SHA256 校验值。");
-                payload.UV = updaterVersion ?? string.Empty;
-                payload.UU = updaterUrl;
-                payload.US = updaterSha256!.ToLowerInvariant();
-            }
 
             byte[] data = JsonSerializer.SerializeToUtf8Bytes(payload);
             byte[] mac = HMACSHA256.HashData(Key, data);
@@ -121,14 +104,6 @@ namespace StarTrustDPS.Shared.Updating
                 {
                     error = "更新清单中的下载地址不合法。";
                     return false;
-                }
-                if (!string.IsNullOrWhiteSpace(parsed.UU))
-                {
-                    if (!IsAllowedUrl(parsed.UU) || !IsValidSha256(parsed.US))
-                    {
-                        error = "更新清单中的更新器下载地址不合法。";
-                        return false;
-                    }
                 }
 
                 payload = parsed;

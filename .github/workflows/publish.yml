@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: '版本号（不带 v，如 0.0.10；手动触发只打包，不创建 Release、不改 notice.json）'
+        description: '版本号（不带 v，如 0.0.11；手动触发只打包，不创建 Release、不改 notice.json）'
         required: false
         default: '0.0.10'
       release_note:
@@ -48,19 +48,42 @@ jobs:
           "tag=v$ver" >> $env:GITHUB_OUTPUT
           Write-Host "版本号：$ver（tag：v$ver）"
 
-      # 更新器项目不在主程序的 ProjectReference 链里（由 csproj 的 BuildAndCopyUpdater 目标单独用 MSBuild 发布），
-      # 干净检出时它的 obj/project.assets.json 不存在会报 NETSDK1004，所以发布前先还原整个解决方案。
       - name: 还原 NuGet 包
         run: dotnet restore StarTrustDPS.sln
 
-      # 单次发布即可：主程序 csproj 的 BuildAndCopyUpdater（AfterTargets=Publish）会同步发布更新器并复制到 publish\。
-      # -p:Version / -p:FileVersion 是全局属性，会一起传给更新器项目：
-      #   Version → AssemblyVersion（主程序 / 更新器代码里按程序集版本取“当前版本”）
-      #   FileVersion → exe 的 FileVersion（主程序和更新器互相检查对方 exe 版本时读的就是它，csproj 里写死 1.0.0.0 必须覆盖）
-      - name: 发布主程序（同时产出更新器）
+      # 固定引导器模型（参考 TrustNTE）：更新器必须先编、先算哈希，再把哈希注入主程序。
+      # 更新器版本固定 0.0.10，不随主程序版本重建（二进制稳定 → 哈希稳定）；
+      # 主程序 csproj 在 UpdaterSha256 非空时跳过自己的 BuildAndCopyUpdater，避免二次编译产生不一致的更新器。
+      - name: 编译更新器（第一阶段，固定版本 0.0.10）
+        shell: pwsh
+        run: |
+          dotnet publish src\StarTrustDPS.Update\StarTrustDPS.Update.csproj `
+            -c Release -r win-x64 --self-contained true `
+            -p:PublishSingleFile=true `
+            -p:IncludeNativeLibrariesForSelfExtract=true `
+            -p:EnableCompressionInSingleFile=true `
+            -p:Version=0.0.10 `
+            -p:FileVersion=0.0.10.0 `
+            -p:AssemblyVersion=0.0.10.0 `
+            -o publish_updater
+          if ($LASTEXITCODE -ne 0) { throw "更新器发布失败（exit $LASTEXITCODE）" }
+          if (-not (Test-Path "publish_updater\StarTrustDPS.update.exe")) {
+            throw "更新器编译失败：publish_updater\StarTrustDPS.update.exe 不存在"
+          }
+
+      - name: 计算更新器哈希
+        id: updaterhash
+        shell: pwsh
+        run: |
+          $h = (Get-FileHash "publish_updater\StarTrustDPS.update.exe" -Algorithm SHA256).Hash.ToLowerInvariant()
+          "hash=$h" >> $env:GITHUB_OUTPUT
+          Write-Host "更新器哈希: $h"
+
+      - name: 发布主程序（第二阶段，注入更新器哈希）
         shell: pwsh
         env:
           APP_VERSION: ${{ steps.version.outputs.version }}
+          UPDATER_SHA256: ${{ steps.updaterhash.outputs.hash }}
         run: |
           $v = $env:APP_VERSION
           $fv = ($v -split '-')[0] + '.0'
@@ -71,7 +94,8 @@ jobs:
             -p:EnableCompressionInSingleFile=true `
             -p:Version=$v `
             -p:FileVersion=$fv `
-            -p:AssemblyVersion=$fv
+            -p:AssemblyVersion=$fv `
+            -p:UpdaterSha256=$env:UPDATER_SHA256
           if ($LASTEXITCODE -ne 0) { throw "dotnet publish 失败（exit $LASTEXITCODE）" }
 
       - name: 整理发布目录 publish\
@@ -82,6 +106,10 @@ jobs:
           if (Test-Path publish) { Remove-Item publish -Recurse -Force }
           New-Item -ItemType Directory publish | Out-Null
           Copy-Item -Path "$src\*" -Destination publish -Recurse -Force
+          # 第一阶段编好的更新器放进最终产物（主程序 csproj 注入哈希时已跳过自动复制）
+          Get-ChildItem "publish_updater" -File |
+            Where-Object { $_.Extension -ne '.pdb' } |
+            Copy-Item -Destination "publish" -Force
           # 清理 pdb 与本机运行残留（config.json / Logs 不能进更新包）
           Get-ChildItem publish -Recurse -File -Include *.pdb | Remove-Item -Force
           foreach ($junk in @("publish\config.json", "publish\Logs", "publish\updater_publish")) {
@@ -90,28 +118,52 @@ jobs:
           Write-Host "publish 目录："
           Get-ChildItem publish -Force | ForEach-Object { Write-Host ("  {0}" -f $_.Name) }
 
-      - name: 校验产物与版本号
+      - name: 自检：注入的哈希与实际产物一致
         shell: pwsh
         env:
           APP_VERSION: ${{ steps.version.outputs.version }}
+          INJECTED: ${{ steps.updaterhash.outputs.hash }}
         run: |
           $v = $env:APP_VERSION
           $core = $v.Split('-')[0]
           $updater = Resolve-Path "publish\StarTrustDPS.update.exe" -ErrorAction SilentlyContinue
-          if (-not $updater) { throw "发布目录缺少更新器 StarTrustDPS.update.exe" }
+          if (-not $updater) { throw "发布目录缺少更新器 StarTrustDPS.update.exe，自动更新将失效" }
           $mains = @(Get-ChildItem publish -Filter *.exe -File | Where-Object { $_.Name -ne 'StarTrustDPS.update.exe' })
           if ($mains.Count -ne 1) { throw "publish\ 下应恰好有 1 个主程序 exe，实际 $($mains.Count) 个" }
           $main = $mains[0]
+          if ($main.Name -ne 'TrustStar-Trust与你同在！.exe') {
+            throw "主程序 exe 名变了：$($main.Name)（需同步修改 StarTrustDPS.Update\Program.cs 的 MainExeName 与 setup.iss）"
+          }
+
           $mainVi = [System.Diagnostics.FileVersionInfo]::GetVersionInfo($main.FullName)
           $updVi  = [System.Diagnostics.FileVersionInfo]::GetVersionInfo($updater.Path)
           Write-Host ("主程序：{0}  FileVersion={1}  ProductVersion={2}" -f $main.Name, $mainVi.FileVersion, $mainVi.ProductVersion)
           Write-Host ("更新器：{0}  FileVersion={1}  ProductVersion={2}" -f $updater.Path, $updVi.FileVersion, $updVi.ProductVersion)
-          if ($mainVi.FileVersion -notlike "$core.*") { throw "主程序 FileVersion=$($mainVi.FileVersion)，期望 $core.0（更新器按 exe 的 FileVersion 识别版本）" }
-          if ($updVi.FileVersion -notlike "$core.*")  { throw "更新器 FileVersion=$($updVi.FileVersion)，期望 $core.0" }
+          if ($mainVi.FileVersion -notlike "$core.*") { throw "主程序 FileVersion=$($mainVi.FileVersion)，期望 $core.0" }
           if ($mainVi.ProductVersion -notlike "$v*")  { throw "主程序 ProductVersion=$($mainVi.ProductVersion)，期望 $v" }
-          if ($updVi.ProductVersion -notlike "$v*")   { throw "更新器 ProductVersion=$($updVi.ProductVersion)，期望 $v" }
-          # 更新器按固定文件名启动主程序，改名会导致更新后无法自动拉起主程序
-          if ($main.Name -ne 'TrustStar-Trust与你同在！.exe') { throw "主程序 exe 名变了：$($main.Name)（需同步修改 StarTrustDPS.Update\Program.cs 的 AppDisplayName 与 setup.iss）" }
+          # 更新器是固定引导器：版本永远 0.0.10，不随主程序 tag 变化
+          if ($updVi.FileVersion -ne '0.0.10.0') { throw "更新器 FileVersion=$($updVi.FileVersion)，应为固定值 0.0.10.0（避免哈希漂移）" }
+
+          $injected = $env:INJECTED
+          if ([string]::IsNullOrWhiteSpace($injected)) { throw "哈希步骤没有产出 updaterhash，无法自检" }
+          $actual = (Get-FileHash $updater.Path -Algorithm SHA256).Hash.ToLowerInvariant()
+          Write-Host "产物哈希: $actual"
+          Write-Host "注入哈希: $injected"
+          if ($injected -ne $actual) {
+            throw "哈希不一致！注入值与实际更新器文件不匹配，自动更新会失效"
+          }
+
+          # 主程序是单文件发布：检查打包进单文件 exe 的中间程序集 DLL 是否包含注入的哈希值。
+          # 不能搜 key 名 "UpdaterSha256"——UpdateService.cs 的读取代码里就有该字符串字面量，搜 key 永远为真。
+          # 64 位十六进制哈希只可能来自 AssemblyMetadata，代码里不存在，缺失即为漏传。
+          $mainDll = Get-ChildItem "src\StarTrustDPS\bin\Release" -Recurse -File -Filter "$($main.BaseName).dll" |
+            Sort-Object LastWriteTime -Descending | Select-Object -First 1
+          if (-not $mainDll) { throw "找不到主程序中间程序集 DLL，无法自检哈希注入" }
+          $dllText = [System.Text.Encoding]::UTF8.GetString([System.IO.File]::ReadAllBytes($mainDll.FullName))
+          if (-not $dllText.Contains($injected)) {
+            throw "主程序里没有注入的哈希值：构建参数漏传或 AssemblyMetadata 未生成（$($mainDll.FullName)）"
+          }
+          Write-Host "✓ 哈希注入一致（$($mainDll.Name)）"
 
       - name: 打更新包 zip 并生成 SHA256
         id: zip
@@ -164,7 +216,6 @@ jobs:
         run: |
           $note = ($env:RELEASE_NOTE ?? '').Trim()
           if ([string]::IsNullOrWhiteSpace($note)) { $note = "版本 $env:RELEASE_TAG 更新" }
-          $updaterSha = (Get-FileHash "publish\StarTrustDPS.update.exe" -Algorithm SHA256).Hash.ToLowerInvariant()
           $shaMap = [ordered]@{}
           $shaMap[$env:APP_VERSION] = $env:ZIP_SHA256
           $notice = [ordered]@{
@@ -172,15 +223,8 @@ jobs:
             release_note          = $note
             download_url_template = "https://github.com/$env:REPO/releases/download/v{version}/TrustStar_v{version}.zip"
             sha256                = $shaMap
-            updater               = [ordered]@{
-              version      = $env:APP_VERSION
-              download_url = "https://github.com/$env:REPO/releases/download/v{version}/StarTrustDPS.update.exe"
-              sha256       = $updaterSha
-              mandatory    = $false
-            }
           }
           $notice | ConvertTo-Json -Depth 5 | Set-Content -Path notice.json -Encoding utf8
-          "updater_sha256=$updaterSha" >> $env:GITHUB_OUTPUT
           Get-Content notice.json
 
       - name: 创建 Release 并上传更新包 zip、安装包 exe 等产物
@@ -195,8 +239,6 @@ jobs:
             ${{ steps.zip.outputs.zip_name }}.sha256
             installer/${{ steps.installer.outputs.installer_name }}
             installer/${{ steps.installer.outputs.installer_name }}.sha256
-            publish/StarTrustDPS.update.exe
-            notice.json
 
       - name: 提交 notice.json 到 main（自动更新源）
         if: ${{ github.event_name == 'push' }}
@@ -217,4 +259,6 @@ jobs:
           name: TrustStar-${{ steps.version.outputs.tag }}
           path: |
             ${{ steps.zip.outputs.zip_name }}
+            ${{ steps.zip.outputs.zip_name }}.sha256
             installer/${{ steps.installer.outputs.installer_name }}
+            installer/${{ steps.installer.outputs.installer_name }}.sha256

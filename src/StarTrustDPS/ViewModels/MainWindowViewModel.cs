@@ -33,7 +33,7 @@ namespace StarTrustDPS.ViewModels
                 if (!result.Success) return;
 
                 bool mainNotify = result.HasMainUpdate && result.LatestMainVersion != _config.Current.SkippedVersion;
-                if (mainNotify || result.HasUpdaterUpdate)
+                if (mainNotify)
                     _windows.ShowUpdateWindow();
             }
             catch (Exception ex)

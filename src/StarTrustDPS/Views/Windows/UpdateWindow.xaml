@@ -36,17 +36,11 @@
                 <Grid.RowDefinitions>
                     <RowDefinition Height="28" />
                     <RowDefinition Height="28" />
-                    <RowDefinition Height="28" />
-                    <RowDefinition Height="28" />
                 </Grid.RowDefinitions>
                 <TextBlock Grid.Row="0" Grid.Column="0" Style="{StaticResource LabelText}" Text="主程序当前" />
                 <TextBlock Grid.Row="0" Grid.Column="1" Style="{StaticResource ValueText}" Text="{Binding CurrentMainVersionText}" />
                 <TextBlock Grid.Row="1" Grid.Column="0" Style="{StaticResource LabelText}" Text="主程序最新" />
                 <TextBlock Grid.Row="1" Grid.Column="1" Style="{StaticResource ValueText}" Text="{Binding LatestMainVersionText}" />
-                <TextBlock Grid.Row="2" Grid.Column="0" Style="{StaticResource LabelText}" Text="更新器当前" />
-                <TextBlock Grid.Row="2" Grid.Column="1" Style="{StaticResource ValueText}" Text="{Binding CurrentUpdaterVersionText}" />
-                <TextBlock Grid.Row="3" Grid.Column="0" Style="{StaticResource LabelText}" Text="更新器最新" />
-                <TextBlock Grid.Row="3" Grid.Column="1" Style="{StaticResource ValueText}" Text="{Binding LatestUpdaterVersionText}" />
             </Grid>
         </Border>
 
@@ -54,9 +48,7 @@
         <TextBox Text="{Binding ReleaseNote, Mode=OneWay}" IsReadOnly="True" TextWrapping="Wrap" Height="110"
                  VerticalScrollBarVisibility="Auto" VerticalContentAlignment="Top" Margin="0,0,0,12" />
 
-        <ProgressBar Height="6" Minimum="0" Maximum="100" Value="{Binding ProgressPercent}" Margin="0,0,0,6" />
         <TextBlock Text="{Binding StatusText}" Foreground="{StaticResource AppTextPrimaryBrush}" TextWrapping="Wrap" />
-        <TextBlock Text="{Binding ProgressText}" Foreground="{StaticResource AppTextSecondaryBrush}" FontSize="12" TextWrapping="Wrap" Margin="0,2,0,0" />
 
         <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,16,0,0">
             <Button Content="跳过版本" Command="{Binding SkipVersionCommand}"

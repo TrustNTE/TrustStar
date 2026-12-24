@@ -15,7 +15,7 @@
 | Buff 监控 | 重点 Buff（意志奥义 / 60 秒限制）监控、实时生效 Buff 列表与最近变动时间线 |
 | 软弹弹问答时间 | 抓包识别题目与作答区，在游戏窗口内叠加遮罩显示题目 / 答案，站到 A / B 作答区自动语音播报「正确 / 错误」（支持自定义语音文件，缺省用系统 TTS 兜底） |
 | 截图与画中画 | 5 种截图引擎（① WGC / ② PrintWindow / ③ DXGI / ④ BitBlt / ⑤ DWM），抓帧间隔可调；游戏切到后台时可置顶显示画中画 |
-| 自动更新 | 主程序 ↔ 更新器双向更新：HMAC 签名令牌 + SHA256 校验 + 下载域名白名单，失败自动回滚并保留 `config.json` 与 `Logs` |
+| 自动更新 | 固定引导器模型（单更新器 exe）：HMAC 签名令牌 + SHA256 校验 + 下载域名白名单 + 更新器哈希 pin 校验；更新器永不自我更新，失败自动回滚并保留 `config.json` 与 `Logs` |
 
 ## 下载安装
 
@@ -24,9 +24,10 @@
 | 文件 | 说明 |
 |---|---|
 | `TrustStar-setup-v0.0.10.exe` | 安装包（Inno Setup），默认安装到 `%LocalAppData%\TrustStar` |
-| `TrustStar_v0.0.10.zip` | 绿色版 / 自动更新包（解压即用，自动更新下载的也是它） |
-| `StarTrustDPS.update.exe` | 独立更新器（同时也已打进 zip 和安装包） |
-| `notice.json` | 自动更新清单（在线地址见下文） |
+| `TrustStar_v0.0.10.zip` | 绿色版 / 自动更新包（解压即用，自动更新下载的也是它；内含固定引导器更新器 `StarTrustDPS.update.exe`） |
+| `*.sha256` | 上面两个文件的 SHA256 校验文件 |
+
+> 更新器 `StarTrustDPS.update.exe` 是固定不变的稳定引导器（版本锁定 `0.0.10`），不再作为单独资产发布，已随 zip / 安装包一起分发；自动更新清单 `notice.json` 放在仓库 `main` 分支，在线读取，不打进 Release。
 
 运行前置：
 
@@ -45,7 +46,7 @@ dotnet build StarTrustDPS.sln -c Debug
 dotnet run --project src\StarTrustDPS\StarTrustDPS.csproj
 ```
 
-本地出发布包（主程序 + 更新器一起出）：
+本地出发布包（主程序 + 固定版本更新器一起出）：
 
 ```powershell
 dotnet publish src\StarTrustDPS\StarTrustDPS.csproj -c Release -r win-x64 --self-contained true `
@@ -53,7 +54,7 @@ dotnet publish src\StarTrustDPS\StarTrustDPS.csproj -c Release -r win-x64 --self
   -p:Version=0.0.10 -p:FileVersion=0.0.10.0
 ```
 
-产物在 `src\StarTrustDPS\bin\Release\net8.0-windows10.0.22621.0\win-x64\publish\`：主程序 `TrustStar-Trust与你同在！.exe`、更新器 `StarTrustDPS.update.exe` 与 `Assets\`（`BuildAndCopyUpdater` 目标自动同步发布更新器）。
+产物在 `src\StarTrustDPS\bin\Release\net8.0-windows10.0.22621.0\win-x64\publish\`：主程序 `TrustStar-Trust与你同在！.exe`、更新器 `StarTrustDPS.update.exe` 与 `Assets\`（本地构建未注入 `UpdaterSha256`，`BuildAndCopyUpdater` 目标会按固定版本 `0.0.10` 同步发布更新器；发布版由 CI 两阶段构建注入哈希，见下文）。
 
 ## 发布与自动打包（GitHub Actions）
 
@@ -68,13 +69,15 @@ git push origin v0.0.10
 
 推送 `v*` tag 后，GitHub Actions（`windows-latest`）自动完成：
 
-1. `dotnet publish` 单文件自包含发布主程序，`BuildAndCopyUpdater` 同步产出更新器 `StarTrustDPS.update.exe`，并由 `Version` / `FileVersion` 注入版本号
-2. 自检两个 exe 的 `FileVersion` / `ProductVersion` 与 tag 一致
-3. 把 `publish\` 打成更新包 `TrustStar_v{tag}.zip` 并生成 `.sha256`
-4. 用 Inno Setup 编译 `setup.iss` 生成安装包 `TrustStar-setup-{tag}.exe` 并生成 `.sha256`
-5. 生成 `notice.json`（写入 zip 与更新器的 SHA256）
-6. 创建 GitHub Release 并上传：更新包 zip、安装包 exe、两个 `.sha256`、更新器 exe、`notice.json`
-7. 把 `notice.json` 提交回 `main` 分支（自动更新源）
+1. **第一阶段**：`dotnet publish` 单文件发布更新器 `StarTrustDPS.update.exe`（固定版本 `0.0.10`，不随主程序 tag 变化），算出它的 SHA256
+2. **第二阶段**：`dotnet publish` 单文件发布主程序，并通过 `-p:UpdaterSha256=<更新器SHA256>` 把哈希注入主程序程序集元数据（`AssemblyMetadata("UpdaterSha256")`）
+3. 把第一阶段产出的更新器拷进 `publish\`，整理更新包目录
+4. 自检：主程序 exe 名 / 版本号正确；更新器 `FileVersion` 固定为 `0.0.10.0`；注入哈希与实际 `StarTrustDPS.update.exe` 的 SHA256 一致，且主程序中间程序集 DLL 里确实包含该哈希（CI 漏传 `-p:UpdaterSha256` 由 csproj 的 `RequireUpdaterSha256InCI` 守卫直接报错）
+5. 把 `publish\` 打成更新包 `TrustStar_v{tag}.zip` 并生成 `.sha256`
+6. 用 Inno Setup 编译 `setup.iss` 生成安装包 `TrustStar-setup-{tag}.exe` 并生成 `.sha256`
+7. 生成 `notice.json`（只含主程序版本、说明、下载模板与 zip 的 SHA256，没有 `updater` 节点）
+8. 创建 GitHub Release 并上传：更新包 zip、安装包 exe、两个 `.sha256`
+9. 把 `notice.json` 提交回 `main` 分支（自动更新源）
 
 也可以在 Actions 页面手动触发 `workflow_dispatch`：只编译打包并上传为 workflow artifact，不创建 Release、不提交 `notice.json`，用于发版前干跑验收。
 
@@ -82,11 +85,11 @@ git push origin v0.0.10
 
 | 产物 | 命名（以 `v0.0.10` 为例） |
 |---|---|
-| 更新包 zip（在线更新下载用） | `TrustStar_v0.0.10.zip` |
+| 更新包 zip（在线更新下载用，内含主程序与固定更新器） | `TrustStar_v0.0.10.zip` |
 | 安装包 exe | `TrustStar-setup-v0.0.10.exe` |
 | 校验文件 | `TrustStar_v0.0.10.zip.sha256`、`TrustStar-setup-v0.0.10.exe.sha256` |
-| 更新器 | `StarTrustDPS.update.exe` |
-| 更新清单 | `notice.json`（同时提交到 `main` 分支根目录） |
+
+> `notice.json` 只放在仓库 `main` 分支根目录，不打进 Release；更新器 `StarTrustDPS.update.exe` 也不单独上传 Release，随 zip / 安装包分发。
 
 `.gitignore` 已屏蔽本地生成的 `publish/`、`installer/`、`*.zip`、`*.exe` 等打包上传产物，仓库里只保留源码与配置，构建产物一律由 Actions 生成并发布到 Release。
 
@@ -101,22 +104,20 @@ git push origin v0.0.10
   "download_url_template": "https://github.com/TrustNTE/TrustStar/releases/download/v{version}/TrustStar_v{version}.zip",
   "sha256": {
     "0.0.10": "<zip 的 SHA256，小写十六进制>"
-  },
-  "updater": {
-    "version": "0.0.10",
-    "download_url": "https://github.com/TrustNTE/TrustStar/releases/download/v{version}/StarTrustDPS.update.exe",
-    "sha256": "<StarTrustDPS.update.exe 的 SHA256>",
-    "mandatory": false
   }
 }
 ```
 
-更新流程：
+更新流程（固定引导器模型，参考 TrustNTE）：
 
-- 主程序设置页「检查更新」读取 `notice.json` → 发现新版本 → 生成 HMAC 签名令牌启动 `StarTrustDPS.update.exe` → 更新器下载 zip、校验 SHA256、解压替换（跳过更新器自身、`config.json`、`Logs`，失败自动回滚）→ 点击「启动主程序」
-- 更新器 / 主程序也会检查 `updater` 节点：发现更新器新版本时下载 `StarTrustDPS.update.exe`、校验 SHA256 后自替换（旧文件改名 `.old`）
-- 版本号比较读的是 exe 的 `FileVersion`（`主版本.次版本.修订号`），所以打包时必须同时注入 `-p:FileVersion`（工作流已处理）
-- 下载地址白名单见 `src\StarTrustDPS.Shared\Updating\UpdateToken.cs` 的 `IsAllowedUrl`（仅 https；`localhost` 允许 http 便于本地联调），更新器本地联调：`.\StarTrustDPS.update.exe --feed=http://localhost:8000/notice.json`
+- 主程序启动 3 秒后 / 设置页「检查更新」读取仓库 `main` 的 `notice.json` → 版本号（主程序程序集版本）比远端旧 → 弹更新窗口
+- 点「立即更新」：主程序用 HMAC-SHA256 令牌（主程序版本 / zip 下载地址 / zip 的 SHA256 / 30 分钟过期）唤起同目录的 `StarTrustDPS.update.exe`，并带 `--restart-from-pid=<主程序PID>`，随后主程序退出
+- **更新器哈希校验（fail-closed）**：发布版主程序的程序集元数据里带 CI 注入的 `UpdaterSha256`，启动更新器前会计算 `StarTrustDPS.update.exe` 的 SHA256 并比对，不一致直接拒绝启动；本地开发构建未注入该值，跳过校验
+- 更新器：单实例互斥锁 → 校验令牌（HMAC / 过期 / 域名白名单）→ 等主程序退出（最长 45 秒）→ 下载 zip → 校验 SHA256 → 校验 zip 结构（条目数 / 路径穿越 / 2GB 上限）→ 解压 → 逐文件备份到 `%ProgramData%\TrustStar\<安装目录哈希>\UpdateBackup\` 并原子替换（跳过 `config.json`、`StarTrustDPS.update.exe`、`Logs` 等）→ 任一文件失败按 journal 回滚
+- 成功后点「启动主程序」打开新版本
+- **更新器永不自我更新**：版本固定 `0.0.10`，不随主程序版本重建，更新包替换时也跳过它自己（否则哈希变化会导致旧版主程序拒绝拉起更新器）
+- 下载地址白名单见 `src\StarTrustDPS.Shared\Updating\UpdateToken.cs` 的 `IsAllowedUrl`（仅 https；`localhost` 允许 http 便于本地联调）
+- 本地联调更新器（仅 Debug 构建支持 `--url/--sha256/--version` 参数）：`.\StarTrustDPS.update.exe --url=http://localhost:8000/TrustStar_v0.0.10.zip --sha256=<64位哈希> --version=0.0.10`
 - Release tag 需打在 `main` 最新提交上，否则工作流提交 `notice.json` 回 `main` 时会被拒绝
 
 ## 目录结构

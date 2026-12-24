@@ -6,8 +6,11 @@ namespace StarTrustDPS.Models
         /// <summary>上次选择的抓包网卡名称（Npcap 设备名）。</summary>
         public string? SelectedDeviceName { get; set; }
 
+        /// <summary>默认更新清单 notice.json 地址（TrustStar 仓库 main 分支）。</summary>
+        public const string DefaultUpdateFeedUrl = "https://raw.githubusercontent.com/TrustNTE/TrustStar/main/notice.json";
+
         /// <summary>更新清单 notice.json 地址。</summary>
-        public string UpdateFeedUrl { get; set; } = "https://raw.githubusercontent.com/StarTrustDPS/StarTrustDPS/main/notice.json";
+        public string UpdateFeedUrl { get; set; } = DefaultUpdateFeedUrl;
 
         /// <summary>启动后自动检查更新。</summary>
         public bool AutoCheckUpdate { get; set; } = true;

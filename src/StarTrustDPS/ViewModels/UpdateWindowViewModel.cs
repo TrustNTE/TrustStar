@@ -15,7 +15,7 @@ namespace StarTrustDPS.ViewModels
 
         private UpdateCheckResult? _result;
 
-        /// <summary>请求关闭更新窗口（取消 / 跳过 / 已启动更新器）。</summary>
+        /// <summary>请求关闭更新窗口（跳过 / 取消 / 已启动更新器）。</summary>
         public event Action? RequestClose;
 
         [ObservableProperty] private bool _isBusy;
@@ -24,12 +24,7 @@ namespace StarTrustDPS.ViewModels
         [ObservableProperty] private string _releaseNote = string.Empty;
         [ObservableProperty] private string _currentMainVersionText = string.Empty;
         [ObservableProperty] private string _latestMainVersionText = "-";
-        [ObservableProperty] private string _currentUpdaterVersionText = string.Empty;
-        [ObservableProperty] private string _latestUpdaterVersionText = "-";
         [ObservableProperty] private bool _hasMainUpdate;
-        [ObservableProperty] private bool _hasUpdaterUpdate;
-        [ObservableProperty] private string _progressText = string.Empty;
-        [ObservableProperty] private double _progressPercent;
 
         public UpdateWindowViewModel(IUpdateService update, IConfigService config, ILogService log, IDialogService dialog)
         {
@@ -38,7 +33,6 @@ namespace StarTrustDPS.ViewModels
             _log = log;
             _dialog = dialog;
             CurrentMainVersionText = $"v{update.CurrentMainVersion}";
-            CurrentUpdaterVersionText = string.IsNullOrEmpty(update.CurrentUpdaterVersion) ? "未安装" : $"v{update.CurrentUpdaterVersion}";
         }
 
         [RelayCommand]
@@ -48,8 +42,6 @@ namespace StarTrustDPS.ViewModels
             IsBusy = true;
             IsChecked = false;
             StatusText = "正在检查更新...";
-            ProgressText = string.Empty;
-            ProgressPercent = 0;
             try
             {
                 var result = await _update.CheckAsync();
@@ -61,17 +53,10 @@ namespace StarTrustDPS.ViewModels
                 }
 
                 LatestMainVersionText = string.IsNullOrEmpty(result.LatestMainVersion) ? "-" : $"v{result.LatestMainVersion}";
-                LatestUpdaterVersionText = string.IsNullOrEmpty(result.LatestUpdaterVersion) ? "-" : $"v{result.LatestUpdaterVersion}";
                 CurrentMainVersionText = $"v{result.CurrentMainVersion}";
-                CurrentUpdaterVersionText = string.IsNullOrEmpty(result.CurrentUpdaterVersion) ? "未安装" : $"v{result.CurrentUpdaterVersion}";
                 HasMainUpdate = result.HasMainUpdate;
-                HasUpdaterUpdate = result.HasUpdaterUpdate;
                 ReleaseNote = string.IsNullOrWhiteSpace(result.ReleaseNote) ? "（无更新说明）" : result.ReleaseNote;
-
-                StatusText = result.HasAnyUpdate
-                    ? (result.HasMainUpdate && result.HasUpdaterUpdate ? "发现主程序与更新器新版本"
-                        : result.HasMainUpdate ? "发现主程序新版本" : "发现更新器新版本")
-                    : "当前已是最新版本";
+                StatusText = result.HasMainUpdate ? "发现新版本" : "当前已是最新版本";
                 IsChecked = true;
             }
             catch (Exception ex)
@@ -84,12 +69,12 @@ namespace StarTrustDPS.ViewModels
             }
         }
 
-        /// <summary>立即更新：双向更新入口（有主程序更新时启动更新器；仅更新器更新时主程序直接替换）。</summary>
+        /// <summary>立即更新：生成签名令牌启动固定引导器更新器，随后主程序退出。</summary>
         [RelayCommand]
         private async Task UpdateNowAsync()
         {
             if (IsBusy || _result == null) return;
-            if (!_result.HasAnyUpdate)
+            if (!_result.HasMainUpdate)
             {
                 StatusText = "当前已是最新版本";
                 return;
@@ -98,43 +83,17 @@ namespace StarTrustDPS.ViewModels
             IsBusy = true;
             try
             {
-                if (_result.HasUpdaterUpdate)
-                {
-                    ProgressText = "正在更新更新器...";
-                    var progress = new Progress<UpdateProgress>(p =>
-                    {
-                        ProgressPercent = p.Percent;
-                        ProgressText = p.Message;
-                        StatusText = p.Message;
-                    });
-                    await _update.UpdateUpdaterAsync(_result, progress);
-                    CurrentUpdaterVersionText = $"v{_update.CurrentUpdaterVersion}";
-                    HasUpdaterUpdate = false;
-                }
-
-                if (_result.HasMainUpdate)
-                {
-                    StatusText = "正在启动更新器更新主程序...";
-                    ProgressText = "更新器将替换主程序文件并重新启动";
-                    await _update.LaunchMainUpdaterAsync(_result);
-                    _log.LogInfo("[UPDATE] 更新器已启动，主程序即将退出以释放文件");
-                    RequestClose?.Invoke();
-                    Application.Current.Shutdown();
-                    return;
-                }
-
-                StatusText = "更新器已更新到最新版本";
-                ProgressPercent = 100;
-                _dialog.ShowInfo("更新完成", "更新器已更新到最新版本。");
+                StatusText = "正在启动更新器更新主程序...";
+                await _update.LaunchMainUpdaterAsync(_result);
+                _log.LogInfo("[UPDATE] 更新器已启动，主程序即将退出以释放文件");
+                RequestClose?.Invoke();
+                Application.Current.Shutdown();
             }
             catch (Exception ex)
             {
                 _log.LogError($"[UPDATE] 更新失败：{ex.Message}");
                 StatusText = $"更新失败：{ex.Message}";
                 _dialog.ShowError("更新失败", ex.Message);
-            }
-            finally
-            {
                 IsBusy = false;
             }
         }

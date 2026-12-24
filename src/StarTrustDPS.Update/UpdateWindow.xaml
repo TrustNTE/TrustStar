@@ -5,9 +5,6 @@
         WindowStartupLocation="CenterScreen"
         Background="{StaticResource BgBrush}" Foreground="{StaticResource TextBrush}"
         FontFamily="Microsoft YaHei UI">
-    <Window.Resources>
-        <BooleanToVisibilityConverter x:Key="BoolToVis" />
-    </Window.Resources>
     <StackPanel Margin="24,20,24,20">
         <StackPanel Orientation="Horizontal" Margin="0,0,0,14">
             <Image Source="/Assets/titlelogo.ico" Width="30" Height="30" />
@@ -18,18 +15,14 @@
             <TextBlock Text="{Binding DetailText}" TextWrapping="Wrap" Foreground="{StaticResource TextBrush}" LineHeight="22" />
         </Border>
 
-        <ProgressBar Height="6" Minimum="0" Maximum="100" Value="{Binding ProgressPercent}" Margin="0,0,0,8" />
-        <TextBlock Text="{Binding StatusText}" FontSize="14" TextWrapping="Wrap" />
+        <ProgressBar x:Name="DownloadProgress" Height="6" Minimum="0" Maximum="100" Value="{Binding ProgressPercent}" Margin="0,0,0,8" />
+        <TextBlock x:Name="StatusTextBlock" Text="{Binding StatusText}" FontSize="14" TextWrapping="Wrap" />
         <TextBlock Text="{Binding ProgressText}" FontSize="12" Foreground="{StaticResource SubTextBrush}" TextWrapping="Wrap" Margin="0,4,0,0" />
 
         <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,18,0,0">
-            <Button Content="更新主程序" Command="{Binding UpdateMainCommand}"
-                    Visibility="{Binding ShowUpdateMain, Converter={StaticResource BoolToVis}}" Margin="0,0,8,0" />
-            <Button Content="更新更新器" Command="{Binding UpdateUpdaterCommand}"
-                    Visibility="{Binding ShowUpdateUpdater, Converter={StaticResource BoolToVis}}" Margin="0,0,8,0" />
-            <Button Content="启动主程序" Command="{Binding StartMainCommand}"
-                    Visibility="{Binding ShowStartMain, Converter={StaticResource BoolToVis}}" Margin="0,0,8,0" />
-            <Button Content="退出" Command="{Binding ExitCommand}" />
+            <Button x:Name="StartBtn" Content="启动主程序" Click="StartBtn_Click" Visibility="Collapsed" Margin="0,0,8,0" />
+            <Button x:Name="RetryBtn" Content="重试" Click="RetryBtn_Click" Visibility="Collapsed" Margin="0,0,8,0" />
+            <Button x:Name="CloseBtn" Content="关闭" Click="CloseBtn_Click" />
         </StackPanel>
     </StackPanel>
 </Window>

@@ -41,6 +41,12 @@ namespace StarTrustDPS.Services.Implementations
                 Current = new AppConfig();
             }
 
+            // 旧仓库地址迁移：历史配置里若还是旧默认更新源，切换到 TrustStar 仓库
+            if (string.Equals(Current.UpdateFeedUrl?.Trim(),
+                    "https://raw.githubusercontent.com/StarTrustDPS/StarTrustDPS/main/notice.json",
+                    StringComparison.OrdinalIgnoreCase))
+                Current.UpdateFeedUrl = AppConfig.DefaultUpdateFeedUrl;
+
             // 打桩计时兜底：非法值回到默认 3 分钟
             if (Current.DummyTimerSeconds < 10 || Current.DummyTimerSeconds > 7200)
                 Current.DummyTimerSeconds = 180;

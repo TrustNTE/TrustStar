@@ -10,9 +10,11 @@ using StarTrustDPS.Shared.Updating;
 namespace StarTrustDPS.Services.Implementations
 {
     /// <summary>
-    /// 双向更新服务：
-    /// ① 更新主程序：主程序生成签名令牌并启动 StarTrustDPS.update.exe，由更新器替换主程序（更新器更新主程序）。
-    /// ② 更新更新器：主程序自己下载新版更新器可执行文件、校验 SHA256 并替换（主程序更新更新器）。
+    /// 自动更新服务（固定引导器模型，参考 TrustNTE）：
+    /// 主程序只负责检查 notice.json 并用 HMAC 签名令牌唤起同目录的 StarTrustDPS.update.exe，由更新器整包替换主程序。
+    /// 更新器是稳定引导器，永不自我更新（版本固定 0.0.10）：CI 构建期先编更新器、算哈希，
+    /// 再通过 -p:UpdaterSha256 注入主程序程序集元数据；发布版主程序启动更新器前强制校验其 SHA256（fail-closed）。
+    /// 本地开发构建没有注入该元数据（GetPinnedUpdaterHash 返回 null），跳过校验便于调试。
     /// </summary>
     public sealed class UpdateService : IUpdateService
     {
@@ -23,7 +25,6 @@ namespace StarTrustDPS.Services.Implementations
         private readonly IConfigService _config;
 
         public string CurrentMainVersion { get; }
-        public string? CurrentUpdaterVersion { get; private set; }
         public string UpdaterExePath { get; }
 
         public UpdateService(ILogService log, IConfigService config)
@@ -32,21 +33,9 @@ namespace StarTrustDPS.Services.Implementations
             _config = config;
             CurrentMainVersion = ReadVersion(typeof(UpdateService).Assembly.GetName().Version);
             UpdaterExePath = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, UpdaterExeName);
-            CurrentUpdaterVersion = ReadUpdaterFileVersion();
         }
 
         private static string ReadVersion(Version? v) => v == null ? "0.0.0" : $"{v.Major}.{v.Minor}.{v.Build}";
-
-        private string? ReadUpdaterFileVersion()
-        {
-            try
-            {
-                if (!File.Exists(UpdaterExePath)) return null;
-                var ver = FileVersionInfo.GetVersionInfo(UpdaterExePath).FileVersion;
-                return string.IsNullOrWhiteSpace(ver) ? null : NormalizeVersion(ver);
-            }
-            catch { return null; }
-        }
 
         private static string NormalizeVersion(string v)
         {
@@ -66,16 +55,19 @@ namespace StarTrustDPS.Services.Implementations
                    && lv > cv;
         }
 
+        /// <summary>读取 CI 构建期注入的更新器 SHA256；本地开发构建没有该特性，返回 null 表示跳过校验。</summary>
+        private static string? GetPinnedUpdaterHash()
+        {
+            var attr = typeof(UpdateService).Assembly
+                .GetCustomAttributes<AssemblyMetadataAttribute>()
+                .FirstOrDefault(a => a.Key == "UpdaterSha256");
+            return string.IsNullOrWhiteSpace(attr?.Value) ? null : attr!.Value;
+        }
+
         public async Task<UpdateCheckResult> CheckAsync(CancellationToken ct = default)
         {
-            string currentUpdater = ReadUpdaterFileVersion() ?? "0.0.0";
-            CurrentUpdaterVersion = File.Exists(UpdaterExePath) ? currentUpdater : null;
             string feedUrl = _config.Current.UpdateFeedUrl;
-            var baseResult = new UpdateCheckResult
-            {
-                CurrentMainVersion = CurrentMainVersion,
-                CurrentUpdaterVersion = CurrentUpdaterVersion
-            };
+            var baseResult = new UpdateCheckResult { CurrentMainVersion = CurrentMainVersion };
 
             try
             {
@@ -83,7 +75,7 @@ namespace StarTrustDPS.Services.Implementations
                     return new UpdateCheckResult
                     {
                         Success = false, Error = "更新地址无效，请在设置中填写 notice.json 地址。",
-                        CurrentMainVersion = CurrentMainVersion, CurrentUpdaterVersion = CurrentUpdaterVersion
+                        CurrentMainVersion = CurrentMainVersion
                     };
 
                 _log.LogInfo($"[UPDATE] 检查更新：{feedUrl}");
@@ -94,8 +86,7 @@ namespace StarTrustDPS.Services.Implementations
                     _log.LogWarning($"[UPDATE] {err}");
                     return new UpdateCheckResult
                     {
-                        Success = false, Error = err,
-                        CurrentMainVersion = CurrentMainVersion, CurrentUpdaterVersion = CurrentUpdaterVersion
+                        Success = false, Error = err, CurrentMainVersion = CurrentMainVersion
                     };
                 }
 
@@ -104,8 +95,7 @@ namespace StarTrustDPS.Services.Implementations
                 if (manifest == null || string.IsNullOrWhiteSpace(manifest.Version))
                     return new UpdateCheckResult
                     {
-                        Success = false, Error = "更新清单格式错误。",
-                        CurrentMainVersion = CurrentMainVersion, CurrentUpdaterVersion = CurrentUpdaterVersion
+                        Success = false, Error = "更新清单格式错误。", CurrentMainVersion = CurrentMainVersion
                     };
 
                 string mainUrl = manifest.MainDownloadUrl ?? string.Empty;
@@ -113,33 +103,17 @@ namespace StarTrustDPS.Services.Implementations
                 bool mainValid = UpdateToken.IsAllowedUrl(mainUrl) && UpdateToken.IsValidSha256(mainSha);
                 bool hasMain = mainValid && IsNewer(manifest.Version, CurrentMainVersion);
 
-                bool hasUpdater = false;
-                bool updaterValid = false;
-                if (manifest.Updater != null && !string.IsNullOrWhiteSpace(manifest.Updater.Version))
-                {
-                    updaterValid = UpdateToken.IsAllowedUrl(manifest.Updater.DownloadUrl)
-                                   && UpdateToken.IsValidSha256(manifest.Updater.Sha256);
-                    hasUpdater = updaterValid && IsNewer(manifest.Updater.Version, File.Exists(UpdaterExePath) ? currentUpdater : null);
-                }
-
-                _log.LogInfo($"[UPDATE] 主程序：{CurrentMainVersion} → {manifest.Version}（{(hasMain ? "可更新" : "已是最新")}）；" +
-                             $"更新器：{CurrentUpdaterVersion ?? "未安装"} → {manifest.Updater?.Version ?? "-"}（{(hasUpdater ? "可更新" : "已是最新")}）");
+                _log.LogInfo($"[UPDATE] 主程序：{CurrentMainVersion} → {manifest.Version}（{(hasMain ? "可更新" : "已是最新")}）");
 
                 return new UpdateCheckResult
                 {
                     Success = true,
                     CurrentMainVersion = CurrentMainVersion,
-                    CurrentUpdaterVersion = CurrentUpdaterVersion,
                     LatestMainVersion = manifest.Version,
                     MainDownloadUrl = mainUrl,
                     MainSha256 = mainSha,
                     ReleaseNote = manifest.ReleaseNote ?? string.Empty,
-                    LatestUpdaterVersion = manifest.Updater?.Version,
-                    UpdaterDownloadUrl = manifest.Updater?.DownloadUrl,
-                    UpdaterSha256 = manifest.Updater?.Sha256,
-                    UpdaterMandatory = manifest.Updater?.Mandatory ?? false,
-                    HasMainUpdate = hasMain,
-                    HasUpdaterUpdate = hasUpdater
+                    HasMainUpdate = hasMain
                 };
             }
             catch (Exception ex)
@@ -147,8 +121,7 @@ namespace StarTrustDPS.Services.Implementations
                 _log.LogWarning($"[UPDATE] 检查更新失败：{ex.Message}");
                 return new UpdateCheckResult
                 {
-                    Success = false, Error = ex.Message,
-                    CurrentMainVersion = CurrentMainVersion, CurrentUpdaterVersion = CurrentUpdaterVersion
+                    Success = false, Error = ex.Message, CurrentMainVersion = CurrentMainVersion
                 };
             }
         }
@@ -158,89 +131,63 @@ namespace StarTrustDPS.Services.Implementations
             if (!result.HasMainUpdate || string.IsNullOrWhiteSpace(result.MainDownloadUrl))
                 throw new InvalidOperationException("没有可用的主程序更新。");
             if (!File.Exists(UpdaterExePath))
-                throw new FileNotFoundException("未找到更新器 StarTrustDPS.update.exe。", UpdaterExePath);
+                throw new FileNotFoundException("更新程序不存在，请重新下载完整安装包。", UpdaterExePath);
+
+            // 只有发布构建（CI 注入了 UpdaterSha256）才做更新器哈希校验，失败即拒绝启动（fail-closed）。
+            string? pinned = GetPinnedUpdaterHash();
+            if (pinned != null)
+            {
+                try
+                {
+                    using var fs = File.OpenRead(UpdaterExePath);
+                    string actual = Convert.ToHexString(SHA256.HashData(fs));
+                    if (!string.Equals(actual, pinned, StringComparison.OrdinalIgnoreCase))
+                        throw new InvalidOperationException("更新程序校验失败，请重新下载完整安装包。");
+                }
+                catch (InvalidOperationException)
+                {
+                    throw;
+                }
+                catch (Exception ex)
+                {
+                    throw new InvalidOperationException($"无法校验更新程序：{ex.Message}", ex);
+                }
+            }
+            else
+            {
+                _log.LogInfo("[UPDATE] 本地开发构建未注入 UpdaterSha256，跳过更新器哈希校验。");
+            }
 
             string token = UpdateToken.Create(
                 result.LatestMainVersion ?? string.Empty,
                 result.MainDownloadUrl!,
                 result.MainSha256!,
-                TimeSpan.FromMinutes(30),
-                result.HasUpdaterUpdate ? result.LatestUpdaterVersion : null,
-                result.HasUpdaterUpdate ? result.UpdaterDownloadUrl : null,
-                result.HasUpdaterUpdate ? result.UpdaterSha256 : null);
+                TimeSpan.FromMinutes(30));
 
-            string args = $"--manifest={token} --pid={Environment.ProcessId}";
+            string args = $"--manifest={token} --restart-from-pid={Environment.ProcessId}";
             _log.LogInfo($"[UPDATE] 启动更新器更新主程序：{result.CurrentMainVersion} → {result.LatestMainVersion}");
-            Process.Start(new ProcessStartInfo
+            try
             {
-                FileName = UpdaterExePath,
-                Arguments = args,
-                UseShellExecute = false,
-                WorkingDirectory = AppDomain.CurrentDomain.BaseDirectory
-            });
-            return Task.CompletedTask;
-        }
-
-        public async Task UpdateUpdaterAsync(UpdateCheckResult result, IProgress<UpdateProgress>? progress = null, CancellationToken ct = default)
-        {
-            if (!result.HasUpdaterUpdate || string.IsNullOrWhiteSpace(result.UpdaterDownloadUrl) || string.IsNullOrWhiteSpace(result.UpdaterSha256))
-                throw new InvalidOperationException("没有可用的更新器更新。");
-            if (!UpdateToken.IsAllowedUrl(result.UpdaterDownloadUrl))
-                throw new InvalidOperationException("更新器下载地址不在白名单内。");
-
-            string cacheDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "StarTrustDPS", "UpdaterUpdate");
-            Directory.CreateDirectory(cacheDir);
-            string tempPath = Path.Combine(cacheDir, UpdaterExeName + ".download");
-
-            _log.LogInfo($"[UPDATE] 主程序开始更新更新器：{result.CurrentUpdaterVersion ?? "未安装"} → {result.LatestUpdaterVersion}");
-            progress?.Report(new UpdateProgress { Percent = 0, Message = "正在下载新版本更新器..." });
-
-            using (var resp = await Http.GetAsync(result.UpdaterDownloadUrl, HttpCompletionOption.ResponseHeadersRead, ct))
-            {
-                if (!resp.IsSuccessStatusCode)
-                    throw new InvalidOperationException($"下载更新器失败：HTTP {(int)resp.StatusCode}");
-                long total = resp.Content.Headers.ContentLength ?? -1;
-                await using var input = await resp.Content.ReadAsStreamAsync(ct);
-                await using var output = File.Create(tempPath);
-                var buffer = new byte[81920];
-                long readTotal = 0;
-                int n;
-                while ((n = await input.ReadAsync(buffer, ct)) > 0)
+                var psi = new ProcessStartInfo
                 {
-                    await output.WriteAsync(buffer.AsMemory(0, n), ct);
-                    readTotal += n;
-                    if (total > 0)
-                        progress?.Report(new UpdateProgress { Percent = readTotal * 100.0 / total, Message = $"正在下载更新器... {readTotal / 1024.0 / 1024.0:0.0} MB" });
-                }
+                    FileName = UpdaterExePath,
+                    Arguments = args,
+                    UseShellExecute = false,
+                    WorkingDirectory = AppDomain.CurrentDomain.BaseDirectory
+                };
+                using var proc = Process.Start(psi);
+                if (proc == null || proc.HasExited)
+                    throw new InvalidOperationException("更新程序启动失败！");
             }
-
-            string sha;
-            await using (var fs = File.OpenRead(tempPath))
+            catch (InvalidOperationException)
             {
-                sha = Convert.ToHexString(await SHA256.HashDataAsync(fs, ct)).ToLowerInvariant();
+                throw;
             }
-            if (!string.Equals(sha, result.UpdaterSha256, StringComparison.OrdinalIgnoreCase))
+            catch (Exception ex)
             {
-                try { File.Delete(tempPath); } catch { }
-                throw new InvalidOperationException("更新器 SHA256 校验失败，已中止更新。");
+                throw new InvalidOperationException($"启动更新程序失败：{ex.Message}", ex);
             }
-
-            // 启动中的旧更新器会占用自身 exe，需要先结束它
-            foreach (var p in Process.GetProcessesByName("StarTrustDPS.update"))
-            {
-                try { p.Kill(true); p.WaitForExit(3000); } catch { }
-            }
-
-            if (File.Exists(UpdaterExePath))
-            {
-                string backup = UpdaterExePath + ".bak";
-                try { if (File.Exists(backup)) File.Delete(backup); } catch { }
-                File.Move(UpdaterExePath, backup);
-            }
-            File.Move(tempPath, UpdaterExePath);
-            CurrentUpdaterVersion = ReadUpdaterFileVersion();
-            _log.LogInfo($"[UPDATE] 更新器已更新到 {result.LatestUpdaterVersion}（{UpdaterExePath}）");
-            progress?.Report(new UpdateProgress { Percent = 100, Message = "更新器更新完成" });
+            return Task.CompletedTask;
         }
     }
 }
