@@ -1,0 +1,14 @@
+{
+  "version": "0.0.10",
+  "release_note": "版本 v0.0.10 更新",
+  "download_url_template": "https://github.com/TrustNTE/TrustStar/releases/download/v{version}/TrustStar_v{version}.zip",
+  "sha256": {
+    "0.0.10": "3ee8e86a5e97910cfa4df721836480317795ecc3715c14ca96ca42105c8735a9"
+  },
+  "updater": {
+    "version": "0.0.10",
+    "download_url": "https://github.com/TrustNTE/TrustStar/releases/download/v{version}/StarTrustDPS.update.exe",
+    "sha256": "915f08212c1551f29a6c399932a653899ca18d0029a71e0d559d982c1e9f1a93",
+    "mandatory": false
+  }
+}
