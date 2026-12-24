@@ -48,6 +48,11 @@ jobs:
           "tag=v$ver" >> $env:GITHUB_OUTPUT
           Write-Host "版本号：$ver（tag：v$ver）"
 
+      # 更新器项目不在主程序的 ProjectReference 链里（由 csproj 的 BuildAndCopyUpdater 目标单独用 MSBuild 发布），
+      # 干净检出时它的 obj/project.assets.json 不存在会报 NETSDK1004，所以发布前先还原整个解决方案。
+      - name: 还原 NuGet 包
+        run: dotnet restore StarTrustDPS.sln
+
       # 单次发布即可：主程序 csproj 的 BuildAndCopyUpdater（AfterTargets=Publish）会同步发布更新器并复制到 publish\。
       # -p:Version / -p:FileVersion 是全局属性，会一起传给更新器项目：
       #   Version → AssemblyVersion（主程序 / 更新器代码里按程序集版本取“当前版本”）
