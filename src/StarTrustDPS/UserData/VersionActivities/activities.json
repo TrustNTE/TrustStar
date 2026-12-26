@@ -1,0 +1,16 @@
+{
+  "currentVersion": "S5",
+  "activities": [
+    {
+      "id": "softball-quiz",
+      "title": "软弹弹问答时间",
+      "version": "S5",
+      "stage": "Current",
+      "route": "SoftballQuiz",
+      "description": "抓包识别题目与答案，在游戏窗口内显示答题遮罩，并语音播报站 A / B 区的正确与错误判定",
+      "tags": [ "答题", "游戏遮罩", "语音播报" ],
+      "sortOrder": 1,
+      "enabled": true
+    }
+  ]
+}

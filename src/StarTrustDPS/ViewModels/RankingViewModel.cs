@@ -1,5 +1,6 @@
 using System.Collections.ObjectModel;
 using System.Windows;
+using System.Windows.Media;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using StarTrustDPS.Helpers;
@@ -15,7 +16,6 @@ namespace StarTrustDPS.ViewModels
     public partial class RankingViewModel : ObservableObject, IDisposable
     {
         private const int RefreshIntervalMs = 500;
-        private const int DashboardTopCount = 12;
 
         private readonly IDpsEngine _engine;
         private readonly IConfigService _config;
@@ -32,12 +32,12 @@ namespace StarTrustDPS.ViewModels
         /// <summary>完整排行列表（排行弹窗打开时才同步，窗口关闭后保持为空以降低主 UI 线程负担）。</summary>
         public ObservableCollection<PlayerDpsRowViewModel> Rows { get; } = new();
 
-        /// <summary>实时统计页卡片只展示前 N 名，避免 Dashboard 的非虚拟化 ItemsControl 渲染 100+ 行。</summary>
-        public ObservableCollection<PlayerDpsRowViewModel> TopRows { get; } = new();
-
         [ObservableProperty] private string _summaryText = "暂无数据";
-        [ObservableProperty] private string _currentPlayerUidText = "未识别";
         [ObservableProperty] private bool _isEmpty = true;
+        [ObservableProperty] private double _dataOpacity = 1.0;
+        [ObservableProperty] private Brush _windowBackgroundBrush = new SolidColorBrush(Color.FromArgb(0xFF, 0x20, 0x20, 0x20));
+        [ObservableProperty] private Brush _windowBorderBrush = new SolidColorBrush(Color.FromArgb(0x22, 0xFF, 0xFF, 0xFF));
+        [ObservableProperty] private Brush _tablePanelBrush = new SolidColorBrush(Color.FromArgb(0x0A, 0xFF, 0xFF, 0xFF));
 
         public RankingViewModel(IDpsEngine engine, IConfigService config, ICatalogService catalog, IWindowService windowService)
         {
@@ -45,7 +45,21 @@ namespace StarTrustDPS.ViewModels
             _config = config;
             _catalog = catalog;
             _windowService = windowService;
+            ApplyAppearance(config.Current);
             _engine.StatsUpdated += OnStatsUpdated;
+        }
+
+        /// <summary>按配置刷新排行窗口底色/面板透明度与玩家数据透明度；窗口背景始终是 #202020 的 ARGB 变体。</summary>
+        public void ApplyAppearance(AppConfig config)
+        {
+            double background = Math.Clamp(config.RankingBackgroundOpacity, 0.0, 1.0);
+            double data = Math.Clamp(config.RankingDataOpacity, 0.1, 1.0);
+            DataOpacity = data;
+
+            byte backgroundAlpha = (byte)Math.Round(background * 255);
+            WindowBackgroundBrush = new SolidColorBrush(Color.FromArgb(backgroundAlpha, 0x20, 0x20, 0x20));
+            WindowBorderBrush = new SolidColorBrush(Color.FromArgb(backgroundAlpha == 0 ? (byte)0 : (byte)0x22, 0xFF, 0xFF, 0xFF));
+            TablePanelBrush = new SolidColorBrush(Color.FromArgb((byte)Math.Round(background * 0x0A), 0xFF, 0xFF, 0xFF));
         }
 
         private void OnStatsUpdated(DpsSnapshot snapshot)
@@ -62,7 +76,7 @@ namespace StarTrustDPS.ViewModels
             RunOnUi(() =>
             {
                 // 刷新瞬间可能仍有刷新前生成的旧快照在派发队列里，按纪元丢弃，避免旧排行回填
-                if (_isRefreshing) return;
+                if (_isRefreshing || !_isWindowActive) return;
                 if (snapshot.CombatEpoch < Interlocked.Read(ref _acceptedEpoch)) return;
                 Apply(snapshot);
             });
@@ -96,7 +110,7 @@ namespace StarTrustDPS.ViewModels
             }
         }
 
-        /// <summary>排行弹窗打开/关闭时切换完整列表刷新；关闭后只刷新 Dashboard 需要的 TopRows。</summary>
+        /// <summary>排行弹窗打开/关闭时切换刷新；关闭后清空行对象，主窗口不承担 100+ 玩家行的持续属性通知。</summary>
         public void SetWindowActive(bool active)
         {
             if (_isWindowActive == active) return;
@@ -111,10 +125,7 @@ namespace StarTrustDPS.ViewModels
                 }
 
                 Rows.Clear();
-                // 窗口关闭后释放非 Top 行对象，主窗口不承担 100+ 玩家行的持续属性通知
-                var keep = TopRows.Select(r => r.Uid).ToHashSet(StringComparer.Ordinal);
-                foreach (string uid in _rowByUid.Keys.Where(k => !keep.Contains(k)).ToList())
-                    _rowByUid.Remove(uid);
+                _rowByUid.Clear();
             });
         }
 
@@ -128,7 +139,7 @@ namespace StarTrustDPS.ViewModels
 
         private void Apply(DpsSnapshot snapshot)
         {
-            CurrentPlayerUidText = string.IsNullOrEmpty(snapshot.CurrentPlayerUid) ? "未识别" : snapshot.CurrentPlayerUid!;
+            if (!_isWindowActive) return;
 
             IEnumerable<PlayerStatData> source = snapshot.Players;
             if (_config.Current.SelfOnlyMode && !string.IsNullOrEmpty(snapshot.CurrentPlayerUid))
@@ -137,12 +148,10 @@ namespace StarTrustDPS.ViewModels
                 source = Enumerable.Empty<PlayerStatData>();
 
             var ordered = source.OrderByDescending(p => p.TotalDamage).ThenByDescending(p => p.TotalHealing).ToList();
-            int visibleLimit = _isWindowActive ? ordered.Count : Math.Min(DashboardTopCount, ordered.Count);
-            int visibleCount = Math.Min(visibleLimit, ordered.Count);
 
-            var orderedRows = new List<PlayerDpsRowViewModel>(visibleCount);
+            var orderedRows = new List<PlayerDpsRowViewModel>(ordered.Count);
             long topDamage = ordered.Count > 0 ? ordered[0].TotalDamage : 0;
-            for (int i = 0; i < visibleCount; i++)
+            for (int i = 0; i < ordered.Count; i++)
             {
                 var p = ordered[i];
                 if (!_rowByUid.TryGetValue(p.Uid, out var row))
@@ -154,16 +163,11 @@ namespace StarTrustDPS.ViewModels
                 orderedRows.Add(row);
             }
 
-            if (_isWindowActive)
-            {
-                // 清理已经不在快照里的玩家行，防止内存与集合无限增长
-                var alive = orderedRows.Select(r => r.Uid).ToHashSet(StringComparer.Ordinal);
-                foreach (string uid in _rowByUid.Keys.Where(k => !alive.Contains(k)).ToList())
-                    _rowByUid.Remove(uid);
-                SyncCollection(Rows, orderedRows, orderedRows.Count);
-            }
-
-            SyncCollection(TopRows, orderedRows, Math.Min(DashboardTopCount, orderedRows.Count));
+            // 清理已经不在快照里的玩家行，防止内存与集合无限增长
+            var alive = orderedRows.Select(r => r.Uid).ToHashSet(StringComparer.Ordinal);
+            foreach (string uid in _rowByUid.Keys.Where(k => !alive.Contains(k)).ToList())
+                _rowByUid.Remove(uid);
+            SyncCollection(Rows, orderedRows, orderedRows.Count);
 
             IsEmpty = ordered.Count == 0;
             SummaryText = ordered.Count == 0

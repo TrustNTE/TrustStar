@@ -1,0 +1,19 @@
+{
+  "Id": "auto_8002",
+  "DungeonName": "机像擂台",
+  "Name": "机像擂台 · 终焉毁灭者",
+  "BossName": "终焉毁灭者",
+  "Description": "机像擂台 （副本监控 profile 由正式服副本全量解包自动生成：BOSS 1 个、技能池 4 条，其中 DBM 官方显示名 0 条；危险级别/目标/建议/告警 Buff/语音素材待补充）",
+  "GenericWarnClip": "skill_generic",
+  "TeamAlertClip": "team_alert",
+  "BossPhases": [
+    {"BossName": "终焉毁灭者", "SkillIds": [6014101, 6014103, 6014105, 6014106]}
+  ],
+  "Skills": [
+    { "SkillId": 6014101, "Name": "遗留自动机像-拳击", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 6014103, "Name": "遗留自动机像-三连击", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 6014105, "Name": "下砸", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 6014106, "Name": "双拳重砸（扩散）", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false }
+  ],
+  "AlertBuffs": []
+}

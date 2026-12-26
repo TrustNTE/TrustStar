@@ -39,6 +39,10 @@ namespace StarTrustDPS.Models
         public int SeasonStrength { get; set; }
         /// <summary>能力评分：SocialData.user_attr_data.fightPoint（属性 10030 / fightPoint）。</summary>
         public int FightPoint { get; set; }
+        /// <summary>角色等级：SocialData.basic_data.level（字段 6）。</summary>
+        public int RoleLevel { get; set; }
+        /// <summary>赛季等级：SocialData.basic_data.season_level（字段 19），游戏内显示为 角色等级(+赛季等级)。</summary>
+        public int SeasonLevel { get; set; }
         public bool IsCurrentPlayer { get; set; }
         public string? AvatarPath { get; set; }
 

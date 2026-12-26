@@ -1,0 +1,37 @@
+{
+  "Id": "auto_9200",
+  "DungeonName": "神龙枷所：适格者特训",
+  "Name": "神龙枷所：适格者特训 · 首领·姆克头目/首领·雷电食人魔/首领·姆克王",
+  "BossName": "首领·姆克头目/首领·雷电食人魔/首领·姆克王",
+  "Description": "主题活动 （副本监控 profile 由正式服副本全量解包自动生成：BOSS 3 个、技能池 20 条，其中 DBM 官方显示名 0 条；危险级别/目标/建议/告警 Buff/语音素材待补充）",
+  "GenericWarnClip": "skill_generic",
+  "TeamAlertClip": "team_alert",
+  "BossPhases": [
+    {"BossName": "首领·姆克头目", "SkillIds": [1700401, 1700402, 1700403, 1700404, 1700405]},
+    {"BossName": "首领·雷电食人魔", "SkillIds": [2002402, 2002403, 2002404, 2002405, 2002406, 2002407, 2002409, 2002420, 2002430]},
+    {"BossName": "首领·姆克王", "SkillIds": [2002701, 2002702, 2002705, 2002707, 2002708, 2002712]}
+  ],
+  "Skills": [
+    { "SkillId": 1700402, "Name": "姆克首领连续跳砸", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 1700405, "Name": "顶头冲锋", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 1700404, "Name": "砸地震荡波", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 1700403, "Name": "碎石飞弹", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 1700401, "Name": "姆克首领普攻", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 2002430, "Name": "唤雷", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 2002402, "Name": "雷电食人魔重踏", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 2002403, "Name": "雷电食人魔强力挥击", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 2002404, "Name": "雷电食人魔二连挥击", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 2002405, "Name": "雷电食人魔旋转重击", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 2002406, "Name": "雷电食人魔三连击", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 2002407, "Name": "雷电食人魔雷怒", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 2002409, "Name": "雷电食人魔跳劈", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 2002420, "Name": "共鸣-雷电食人魔聚怪", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 2002707, "Name": "姆克王强化", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 2002702, "Name": "姆克王斜劈", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 2002705, "Name": "姆克王旋转打击", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 2002708, "Name": "姆克之光", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 2002701, "Name": "姆克王冲锋", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 2002712, "Name": "共鸣-强疗脉冲", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false }
+  ],
+  "AlertBuffs": []
+}

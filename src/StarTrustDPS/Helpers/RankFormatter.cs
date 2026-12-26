@@ -35,7 +35,7 @@ namespace StarTrustDPS.Helpers
 
         public static string FormatNumber(double value) => FormatNumber((long)Math.Round(value));
 
-        /// <summary>统计表紧凑格式：25m / 100K（居右对齐时更接近参考图样式）。</summary>
+        /// <summary>紧凑格式：25m / 100K（居右对齐时更接近参考图样式）。</summary>
         public static string FormatCompact(long value)
         {
             if (value >= 1_000_000_000L) return (value / 1_000_000_000.0).ToString("0.##", CultureInfo.InvariantCulture) + "b";
@@ -63,6 +63,15 @@ namespace StarTrustDPS.Helpers
         {
             if (time.TotalHours >= 1) return $"{(int)time.TotalHours:00}:{time.Minutes:00}:{time.Seconds:00}";
             return $"{time.Minutes:00}:{time.Seconds:00}";
+        }
+
+        /// <summary>赛季等级显示格式：与游戏内一致显示为 60(+10)；缺少赛季等级时只显示角色等级，缺失时显示 —。</summary>
+        public static string FormatSeasonLevel(int roleLevel, int seasonLevel)
+        {
+            if (roleLevel <= 0) return seasonLevel > 0 ? $"(+{seasonLevel})" : "—";
+            return seasonLevel > 0
+                ? $"{roleLevel.ToString(CultureInfo.InvariantCulture)}(+{seasonLevel.ToString(CultureInfo.InvariantCulture)})"
+                : roleLevel.ToString(CultureInfo.InvariantCulture);
         }
     }
 }

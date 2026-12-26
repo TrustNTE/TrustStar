@@ -7,10 +7,13 @@ namespace StarTrustDPS.Services.Interfaces
         string CurrentMainVersion { get; }
         string UpdaterExePath { get; }
 
-        /// <summary>拉取 notice.json 并比对主程序版本。</summary>
-        Task<UpdateCheckResult> CheckAsync(CancellationToken ct = default);
+        /// <summary>拉取远端更新清单并比对版本（支持灰度、增量清单字段、忽略版本）。</summary>
+        Task<UpdateCheckResult> CheckUpdateAsync(UpdateOption option);
 
-        /// <summary>用签名令牌启动固定引导器更新器，整包替换主程序文件。</summary>
-        Task LaunchMainUpdaterAsync(UpdateCheckResult result, CancellationToken ct = default);
+        /// <summary>查询 Mirror酱 CDK 对应的最新安装包。</summary>
+        Task<MirrorChyanResponse> CheckMirrorAsync(string cdk);
+
+        /// <summary>校验并启动固定引导器更新器；成功返回 true，否则 error 给出原因。</summary>
+        bool TryLaunchUpdater(string baseArgs, out string? error);
     }
 }

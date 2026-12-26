@@ -1,0 +1,40 @@
+{
+  "Id": "auto_1101",
+  "DungeonName": "巨塔遗迹",
+  "Name": "巨塔遗迹 · 卡特格里夫",
+  "BossName": "卡特格里夫",
+  "Description": "布法利亚神族的神秘遗迹，没有人知道它是因何而存在……因为，所有进去的人都没有再出来。 （副本监控 profile 由正式服副本全量解包自动生成：BOSS 1 个、技能池 25 条，其中 DBM 官方显示名 4 条；危险级别/目标/建议/告警 Buff/语音素材待补充）",
+  "GenericWarnClip": "skill_generic",
+  "TeamAlertClip": "team_alert",
+  "BossPhases": [
+    {"BossName": "卡特格里夫", "SkillIds": [111001, 111002, 111003, 111009, 111020, 111021, 111030, 111033, 111049, 111055, 111056, 111058, 111061, 111070, 111072, 111073, 111076, 111081, 111082, 111087, 111088, 111102, 111103, 111104, 111105]}
+  ],
+  "Skills": [
+    { "SkillId": 111087, "Name": "次元放逐", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": true },
+    { "SkillId": 111001, "Name": "右腿击", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 111002, "Name": "左腿击", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 111003, "Name": "二连击", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 111009, "Name": "高爆弹·全追踪", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 111056, "Name": "退激昂技能", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 111058, "Name": "跳劈（红光）", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 111049, "Name": "电磁弹·分摊", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 111033, "Name": "粘着弹·分散", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 111072, "Name": "毁灭激光·致死", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 111070, "Name": "超导波动", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 111055, "Name": "AOE2", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 111061, "Name": "苍穹崩裂", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": true },
+    { "SkillId": 111030, "Name": "位移至场地中心", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 111081, "Name": "多人抽取次元能量(英雄)", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 111088, "Name": "电磁风暴", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 111020, "Name": "小受创", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 111021, "Name": "虚弱", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 111082, "Name": "小虚弱", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 111076, "Name": "高爆弹-裂变-追踪", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 111102, "Name": "残躯-修复", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 111103, "Name": "超导波动·幻", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": true },
+    { "SkillId": 111104, "Name": "毁灭激光·幻", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 111105, "Name": "黏着弹·幻", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": true },
+    { "SkillId": 111073, "Name": "冲锋·幻", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false }
+  ],
+  "AlertBuffs": []
+}

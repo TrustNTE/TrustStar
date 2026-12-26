@@ -120,6 +120,9 @@
                                 <TextBlock Text="{Binding UidText, StringFormat=UID {0}}" Foreground="{StaticResource AppTextSecondaryBrush}" FontSize="13" />
                             </Border>
                             <Border Style="{StaticResource MetaChip}">
+                                <TextBlock Text="{Binding SeasonLevelText, StringFormat=赛季等级 {0}}" Foreground="{StaticResource AppTextPrimaryBrush}" FontSize="13" />
+                            </Border>
+                            <Border Style="{StaticResource MetaChip}">
                                 <TextBlock Text="{Binding SeasonStrengthText, StringFormat=巡游强度 {0}}" Foreground="{StaticResource AppAccentBrush}" FontSize="13" />
                             </Border>
                             <Border Style="{StaticResource MetaChip}">

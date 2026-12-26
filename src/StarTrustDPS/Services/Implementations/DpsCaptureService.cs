@@ -14,6 +14,7 @@ namespace StarTrustDPS.Services.Implementations
     public sealed class DpsCaptureService : IDpsEngine, IDisposable
     {
         private readonly ILogService _log;
+        private readonly IConfigService _config;
         private readonly DpsStatistics _stats;
         private readonly PacketProcessor _processor;
 
@@ -22,18 +23,28 @@ namespace StarTrustDPS.Services.Implementations
         private System.Threading.Timer? _cleanupTimer;
         private volatile bool _isCapturing;
         private volatile int _dummySeconds = 180;
+        private readonly object _autoResetLock = new();
 
         // TCP 流重组状态（对照 main.js _data / tcp_next_seq / tcp_cache / current_server）
         private readonly object _tcpLock = new();
         private string _currentServer = string.Empty;
+        private string _lastSceneServer = string.Empty;
         private long _tcpNextSeq = -1;
         private long _tcpLastTimeMs;
         private byte[] _stream = Array.Empty<byte>();
         private int _streamLength;
         private readonly Dictionary<long, byte[]> _tcpCache = new();
 
-        // 社交资料连接（service 0x254c89a3 / method 1）：与场景服可能不同端口和方向，单独重组
-        private static readonly byte[] SocialServiceSignature = { 0x00, 0x00, 0x00, 0x00, 0x25, 0x4c, 0x89, 0xa3 };
+        // 场景服 Notify 头的 serviceUuid 0x63335342；任意 TCP 分段里都能直接看到，不依赖首包格式
+        private static readonly byte[] SceneServiceSignature = { 0x00, 0x00, 0x00, 0x00, 0x63, 0x33, 0x53, 0x42 };
+
+        // 社交/聊天/队伍共用一条辅助连接：Notify 压缩帧头后面会出现对应 serviceUuid，单独重组
+        private static readonly byte[][] AuxServiceSignatures =
+        {
+            new byte[] { 0x00, 0x00, 0x00, 0x00, 0x25, 0x4c, 0x89, 0xa3 },
+            new byte[] { 0x00, 0x00, 0x00, 0x00, 0x09, 0xd4, 0xa7, 0x68 },
+            new byte[] { 0x00, 0x00, 0x00, 0x00, 0x39, 0x9f, 0xca, 0x69 }
+        };
         private string _socialServer = string.Empty;
         private long _socialNextSeq = -1;
         private long _socialLastTimeMs;
@@ -49,7 +60,18 @@ namespace StarTrustDPS.Services.Implementations
         public event Action<Models.DpsSnapshot>? StatsUpdated;
         public event Action? StateChanged;
         public event Action<Models.ShowMessageEvent>? ShowMessageReceived;
+        public event Action<Models.BossDeadlySkillCdEvent>? BossDeadlySkillCdReceived;
+        public event Action<Models.EnemyEntityAttrEvent>? EnemyEntityAttrsReceived;
+        public event Action<Models.PlayerBuffEffectEvent>? PlayerBuffEffectReceived;
+        public event Action<Models.EnemyDebuffAppliedEvent>? EnemyDebuffApplied;
+        public event Action<Models.TeamRosterUpdatedEvent>? TeamRosterUpdated;
         public event Action<Models.SelfWorldPose>? SelfPoseUpdated;
+        public event Action<Models.SelfSceneInfo>? SelfSceneUpdated;
+        public event Action? SceneContextReset;
+        public event Action<Models.TeamInfoUpdatedEvent>? TeamInfoUpdated;
+        public event Action<Models.TeamMemberLeftEvent>? TeamMemberLeft;
+        public event Action<Models.TeamActivityEvent>? TeamActivityUpdated;
+        public event Action<Models.TeamVoteResultEvent>? TeamVoteResultReceived;
 
         public bool IsCapturing => _isCapturing;
         public string? CurrentPlayerUid => _processor.CurrentUserUid != 0 ? _processor.CurrentUserUid.ToString() : null;
@@ -67,12 +89,23 @@ namespace StarTrustDPS.Services.Implementations
         public DpsCaptureService(ILogService log, ICatalogService catalog, IConfigService config, IPlayerInfoCacheService playerCache)
         {
             _log = log;
+            _config = config;
             _stats = new DpsStatistics(catalog, log, playerCache) { DummyTimerSeconds = config.Current.DummyTimerSeconds };
             _dummySeconds = config.Current.DummyTimerSeconds;
             _processor = new PacketProcessor(_stats, log);
             // 软弹弹问答等功能复用同一条抓包链路：处理器收到 0x08 / 0x2e 后原样转发
             _processor.ShowMessageReceived += message => ShowMessageReceived?.Invoke(message);
+            _processor.BossDeadlySkillCdReceived += evt => BossDeadlySkillCdReceived?.Invoke(evt);
+            _processor.EnemyEntityAttrsReceived += evt => EnemyEntityAttrsReceived?.Invoke(evt);
+            _processor.PlayerBuffEffectReceived += evt => PlayerBuffEffectReceived?.Invoke(evt);
+            _processor.EnemyDebuffApplied += evt => EnemyDebuffApplied?.Invoke(evt);
+            _processor.TeamRosterUpdated += evt => TeamRosterUpdated?.Invoke(evt);
             _processor.SelfPoseUpdated += pose => SelfPoseUpdated?.Invoke(pose);
+            _processor.SelfSceneUpdated += info => SelfSceneUpdated?.Invoke(info);
+            _processor.TeamInfoUpdated += evt => TeamInfoUpdated?.Invoke(evt);
+            _processor.TeamMemberLeft += evt => TeamMemberLeft?.Invoke(evt);
+            _processor.TeamActivityUpdated += evt => TeamActivityUpdated?.Invoke(evt);
+            _processor.TeamVoteResultReceived += evt => TeamVoteResultReceived?.Invoke(evt);
         }
 
         public IReadOnlyList<CaptureDeviceInfo> GetDevices()
@@ -116,7 +149,7 @@ namespace StarTrustDPS.Services.Implementations
                 _statsTimer = new System.Threading.Timer(_ => PublishSnapshot(), null, 0, 250);
                 _cleanupTimer = new System.Threading.Timer(_ => TcpCleanup(), null, 5000, 5000);
 
-                _log.LogInfo($"[DPS] 抓包已启动：{dev.Description}");
+                _log.LogPacket($"抓包已启动：{dev.Description}");
                 StateChanged?.Invoke();
             }
             catch (Exception ex)
@@ -152,7 +185,7 @@ namespace StarTrustDPS.Services.Implementations
             ClearTcpState();
             if (wasCapturing)
             {
-                _log.LogInfo("[DPS] 抓包已停止");
+                _log.LogPacket("抓包已停止");
                 StateChanged?.Invoke();
             }
         }
@@ -181,8 +214,35 @@ namespace StarTrustDPS.Services.Implementations
 
         private void PublishSnapshot()
         {
+            if (_isCapturing) CheckIdleAutoReset();
             try { StatsUpdated?.Invoke(_stats.BuildSnapshot(_isCapturing)); }
             catch { }
+        }
+
+        /// <summary>
+        /// 空闲自动刷新：超过设置秒数没有任何新的伤害/治疗来源时，自动清空本轮统计并重新计算。
+        /// 只在确实存在统计数据时触发，清空后保留玩家资料、当前 UID 与抓包连接。
+        /// </summary>
+        private void CheckIdleAutoReset()
+        {
+            int idleSeconds = _config.Current.DpsIdleResetSeconds;
+            if (idleSeconds <= 0) return;
+
+            long last = _stats.LastCombatActivityMs;
+            if (last <= 0 || Environment.TickCount64 - last < idleSeconds * 1000L) return;
+
+            lock (_autoResetLock)
+            {
+                if (!_isCapturing) return;
+                idleSeconds = _config.Current.DpsIdleResetSeconds;
+                if (idleSeconds <= 0) return;
+                last = _stats.LastCombatActivityMs;
+                if (last <= 0 || Environment.TickCount64 - last < idleSeconds * 1000L) return;
+                if (!_stats.HasCombatData()) return;
+
+                _log.LogInfo($"[DPS] 超过 {idleSeconds} 秒没有新的伤害/治疗来源，自动清空统计并重新计算");
+                ResetStats();
+            }
         }
 
         private void PublishSnapshot(Models.DpsSnapshot snapshot)
@@ -204,12 +264,16 @@ namespace StarTrustDPS.Services.Implementations
         private void ClearTcpState()
         {
             lock (_tcpLock) ClearTcpStateLocked();
+            // 抓包停止/重新开始/手动清空时，旧的场景属性与坐标都不能再沿用
+            _processor.ResetSelfSceneContext();
+            try { SceneContextReset?.Invoke(); } catch { }
         }
 
         private void ClearTcpStateLocked()
         {
             ClearSceneTcpStateLocked();
             ClearSocialTcpStateLocked();
+            _lastSceneServer = string.Empty;
         }
 
         private void ClearSceneTcpStateLocked()
@@ -258,7 +322,7 @@ namespace StarTrustDPS.Services.Implementations
             }
             catch (Exception ex)
             {
-                _log.LogTrace($"[DPS-TRACE] 包处理异常：{ex.GetType().Name}: {ex.Message}");
+                _log.LogPacket($"包处理异常：{ex.GetType().Name}: {ex.Message}");
             }
         }
 
@@ -293,11 +357,21 @@ namespace StarTrustDPS.Services.Implementations
 
         private void HandleTcpSegment(string srcKey, int dstPort, long seq, byte[] buf)
         {
+            long now = Environment.TickCount64;
             lock (_tcpLock)
             {
+                bool switchedScene = false;
+                int sceneStart = 0;
+
                 if (_currentServer != srcKey)
                 {
-                    TryDetectServer(srcKey, seq, buf);
+                    // 当前场景服最近 1 秒还在持续收包时，不因另一条流的残余包切走；
+                    // 真正换场景/进副本时旧连接会先静默，之后新场景连接的数据即可接管。
+                    bool currentActive = !string.IsNullOrEmpty(_currentServer)
+                                         && _tcpLastTimeMs != 0
+                                         && now - _tcpLastTimeMs < 1000;
+                    if (!currentActive && TryDetectServer(srcKey, seq, buf, now, out sceneStart))
+                        switchedScene = true;
                 }
                 if (_socialServer != srcKey)
                 {
@@ -306,39 +380,52 @@ namespace StarTrustDPS.Services.Implementations
 
                 if (_currentServer == srcKey)
                 {
-                    if (_tcpNextSeq < 0)
+                    if (switchedScene)
                     {
-                        _tcpNextSeq = seq;
-                    }
-
-                    if (seq >= _tcpNextSeq)
-                    {
-                        if (seq == _tcpNextSeq)
+                        // 新场景：从识别到的帧头开始入流；登录返回包这种非业务帧整段跳过
+                        if (sceneStart < buf.Length)
                         {
-                            AppendStream(buf, 0, buf.Length);
-                            _tcpNextSeq = (seq + buf.Length) & 0xFFFFFFFFL;
-                            _tcpLastTimeMs = Environment.TickCount64;
+                            AppendStream(buf, sceneStart, buf.Length - sceneStart);
                         }
-                        else
-                        {
-                            _tcpCache[seq] = buf;
-                        }
-                    }
-                    else if (seq + buf.Length > _tcpNextSeq)
-                    {
-                        int skip = (int)(_tcpNextSeq - seq);
-                        AppendStream(buf, skip, buf.Length - skip);
                         _tcpNextSeq = (seq + buf.Length) & 0xFFFFFFFFL;
-                        _tcpLastTimeMs = Environment.TickCount64;
+                        _tcpLastTimeMs = now;
                     }
-
-                    // 按序拼接乱序缓存
-                    while (_tcpCache.TryGetValue(_tcpNextSeq, out var cached))
+                    else
                     {
-                        _tcpCache.Remove(_tcpNextSeq);
-                        AppendStream(cached, 0, cached.Length);
-                        _tcpNextSeq = (_tcpNextSeq + cached.Length) & 0xFFFFFFFFL;
-                        _tcpLastTimeMs = Environment.TickCount64;
+                        if (_tcpNextSeq < 0)
+                        {
+                            _tcpNextSeq = seq;
+                        }
+
+                        if (seq >= _tcpNextSeq)
+                        {
+                            if (seq == _tcpNextSeq)
+                            {
+                                AppendStream(buf, 0, buf.Length);
+                                _tcpNextSeq = (seq + buf.Length) & 0xFFFFFFFFL;
+                                _tcpLastTimeMs = now;
+                            }
+                            else
+                            {
+                                _tcpCache[seq] = buf;
+                            }
+                        }
+                        else if (seq + buf.Length > _tcpNextSeq)
+                        {
+                            int skip = (int)(_tcpNextSeq - seq);
+                            AppendStream(buf, skip, buf.Length - skip);
+                            _tcpNextSeq = (seq + buf.Length) & 0xFFFFFFFFL;
+                            _tcpLastTimeMs = now;
+                        }
+
+                        // 按序拼接乱序缓存
+                        while (_tcpCache.TryGetValue(_tcpNextSeq, out var cached))
+                        {
+                            _tcpCache.Remove(_tcpNextSeq);
+                            AppendStream(cached, 0, cached.Length);
+                            _tcpNextSeq = (_tcpNextSeq + cached.Length) & 0xFFFFFFFFL;
+                            _tcpLastTimeMs = now;
+                        }
                     }
 
                     // 按 4 字节大端长度前缀切帧
@@ -350,7 +437,8 @@ namespace StarTrustDPS.Services.Implementations
                         if (packetSize > 0x0FFFFF || packetSize < 4)
                         {
                             _log.LogError($"[DPS] 无效包大小 {packetSize}，重置 TCP 状态");
-                            ClearTcpStateLocked();
+                            // 只清场景 TCP 重组状态，保留 _lastSceneServer 以便重同步后仍能正确判断换场景
+                            ClearSceneTcpStateLocked();
                             return;
                         }
                         if (_streamLength - consumed < packetSize) break;
@@ -386,29 +474,32 @@ namespace StarTrustDPS.Services.Implementations
         {
             if (uid == _lastPublishedUid) return;
             _lastPublishedUid = uid;
-            _log.LogInfo($"[DPS] 当前玩家 UID 更新：{uid}");
+            _log.LogPacket($"当前玩家 UID 更新：{uid}");
             StateChanged?.Invoke();
         }
 
-        /// <summary>识别社交资料连接：Notify 压缩帧头后面直接带 service 0x254c89a3。</summary>
+        /// <summary>识别社交/聊天/队伍辅助连接：Notify 压缩帧头后面带 serviceUuid（0x254c89a3 / 0x09d4a768 / 0x399fca69）。</summary>
         private void TryDetectSocialServer(string srcKey, long seq, byte[] buf)
         {
             try
             {
-                int idx = buf.AsSpan().IndexOf(SocialServiceSignature);
-                if (idx < 6) return; // service 前是 4 字节长度 + 2 字节帧类型
-                int start = idx - 6;
-                if (start + 6 > buf.Length) return;
-                ushort frameType = (ushort)((buf[start + 4] << 8) | buf[start + 5]);
-                uint frameSize = ((uint)buf[start] << 24) | ((uint)buf[start + 1] << 16) | ((uint)buf[start + 2] << 8) | buf[start + 3];
-                // 只识别服务端下发 Notify 帧，避免把客户端上行 Call 绑定成资料流
-                if ((frameType & 0x7fff) != 2 || frameSize < 6 || frameSize > 0x0FFFFF) return;
-                _socialServer = srcKey;
-                _socialNextSeq = (seq + start) & 0xFFFFFFFFL;
-                _socialLastTimeMs = Environment.TickCount64;
-                _socialStreamLength = 0;
-                _socialCache.Clear();
-                _log.LogInfo($"[DPS] 识别社交资料服务器地址：{srcKey}");
+                foreach (var signature in AuxServiceSignatures)
+                {
+                    int idx = buf.AsSpan().IndexOf(signature);
+                    if (idx < 6) continue; // service 前是 4 字节长度 + 2 字节帧类型
+                    int start = idx - 6;
+                    ushort frameType = (ushort)((buf[start + 4] << 8) | buf[start + 5]);
+                    uint frameSize = ((uint)buf[start] << 24) | ((uint)buf[start + 1] << 16) | ((uint)buf[start + 2] << 8) | buf[start + 3];
+                    // 只识别服务端下发 Notify 帧，避免把客户端上行 Call 绑定成辅助流
+                    if ((frameType & 0x7fff) != 2 || frameSize < 6 || frameSize > 0x0FFFFF) continue;
+                    _socialServer = srcKey;
+                    _socialNextSeq = (seq + start) & 0xFFFFFFFFL;
+                    _socialLastTimeMs = Environment.TickCount64;
+                    _socialStreamLength = 0;
+                    _socialCache.Clear();
+                    _log.LogPacket($"识别社交/队伍服务器地址：{srcKey}");
+                    return;
+                }
             }
             catch { }
         }
@@ -453,7 +544,7 @@ namespace StarTrustDPS.Services.Implementations
                                   | ((uint)_socialStream[consumed + 2] << 8) | _socialStream[consumed + 3];
                 if (packetSize > 0x0FFFFF || packetSize < 4)
                 {
-                    _log.LogWarning($"[DPS] 社交资料流无效包大小 {packetSize}，重置该连接状态");
+                    _log.LogPacket($"社交资料流无效包大小 {packetSize}，重置该连接状态");
                     ClearSocialTcpStateLocked();
                     return;
                 }
@@ -487,55 +578,26 @@ namespace StarTrustDPS.Services.Implementations
             _socialStreamLength += count;
         }
 
-        /// <summary>从小包签名识别场景服务器，并尝试从 SyncToMeDeltaInfo 中解析当前玩家 UID。</summary>
-        private void TryDetectServer(string srcKey, long seq, byte[] buf)
+        /// <summary>
+        /// 识别场景服务器并接管当前流。只有能从「合法顶层帧边界」开始解析时才接管，避免从压缩包正文里
+        /// 误命中 serviceUuid 后错位。支持：1) 场景 Notify / FrameDown（zstd 或明文）从帧边界开始；
+        /// 2) 0x62 登录返回包。切换场景服且开启「换场景自动清空」时立即清空战斗统计。
+        /// </summary>
+        private bool TryDetectServer(string srcKey, long seq, byte[] buf, long now, out int startOffset)
         {
+            startOffset = 0;
             try
             {
-                // 场景服务器识别：buf[4]==0 且子帧内含有 c3 53 42 签名
-                if (buf.Length > 10 && buf[4] == 0)
+                // 1) 当前段恰好从场景帧边界开始，且帧内（含 FrameDown 解压后的子帧）带场景 serviceUuid。
+                //    可从 TCP 流中途接入，也能完整接住换场景/进副本后的新连接。
+                if (TryAnalyzeSceneFrameSegment(buf))
                 {
-                    int off = 10;
-                    while (off + 4 <= buf.Length)
-                    {
-                        uint len = ((uint)buf[off] << 24) | ((uint)buf[off + 1] << 16) | ((uint)buf[off + 2] << 8) | buf[off + 3];
-                        if (len < 4 || off + len > buf.Length) break;
-                        int dataLen = (int)len - 4;
-                        int sub = off + 4;
-                        bool sigOk = dataLen >= 11
-                                     && buf[sub + 5] == 0x00 && buf[sub + 6] == 0x63 && buf[sub + 7] == 0x33
-                                     && buf[sub + 8] == 0x53 && buf[sub + 9] == 0x42 && buf[sub + 10] == 0x00;
-                        if (!sigOk) break;
-
-                        if (_currentServer != srcKey)
-                        {
-                            _currentServer = srcKey;
-                            // 识别到场景服务器的这个 TCP 段本身就可能是首包 SyncNearEntities（含全部玩家名字/职业/战力），
-                            // 不能跳过，从当前 seq 开始正常拼流并解析。
-                            _tcpNextSeq = seq;
-                            _streamLength = 0;
-                            _tcpCache.Clear();
-                            _log.LogInfo($"[DPS] 识别场景服务器地址：{srcKey}");
-                        }
-
-                        // data1[17] == 0x2e 时为 SyncToMeDeltaInfo：解出当前玩家 UUID
-                        if (dataLen > 18 && buf[sub + 17] == 0x2e)
-                        {
-                            var payload = new byte[dataLen - 18];
-                            Buffer.BlockCopy(buf, sub + 18, payload, 0, payload.Length);
-                            var info = GameProto.DecodeSyncToMeDeltaInfo(payload);
-                            if (info.Uuid != 0)
-                            {
-                                long uid = info.Uuid >> 16;
-                                if (uid != _lastPublishedUid) MaybePublishUid(uid);
-                            }
-                        }
-                        off += (int)len;
-                    }
+                    SwitchSceneServerLocked(srcKey, seq, 0, now, "场景帧");
+                    return true;
                 }
 
-                // 登录返回包识别场景服务器（长度 0x62）
-                if (_currentServer != srcKey && buf.Length == 0x62)
+                // 2) 登录返回包识别场景服务器（长度 0x62，非业务帧，整段跳过）
+                if (buf.Length == 0x62)
                 {
                     bool head = buf[0] == 0x00 && buf[1] == 0x00 && buf[2] == 0x00 && buf[3] == 0x62
                                 && buf[4] == 0x00 && buf[5] == 0x03
@@ -544,15 +606,133 @@ namespace StarTrustDPS.Services.Implementations
                                && buf[18] == 0x0a && buf[19] == 0x4e;
                     if (head && mid)
                     {
-                        _currentServer = srcKey;
-                        _tcpNextSeq = seq + buf.Length;
-                        _streamLength = 0;
-                        _tcpCache.Clear();
-                        _log.LogInfo($"[DPS] 通过登录返回包识别场景服务器地址：{srcKey}");
+                        SwitchSceneServerLocked(srcKey, seq, buf.Length, now, "登录返回包");
+                        startOffset = buf.Length;
+                        return true;
                     }
                 }
             }
             catch { }
+            return false;
+        }
+
+        /// <summary>校验当前 TCP 段是否从合法顶层帧边界开始，且帧内存在场景 Notify（递归进入 FrameDown）。</summary>
+        private static bool TryAnalyzeSceneFrameSegment(byte[] buf)
+        {
+            if (buf.Length < 6) return false;
+            int offset = 0, frames = 0;
+            bool isScene = false;
+            while (offset + 6 <= buf.Length)
+            {
+                uint size = ((uint)buf[offset] << 24) | ((uint)buf[offset + 1] << 16)
+                            | ((uint)buf[offset + 2] << 8) | buf[offset + 3];
+                int type = (buf[offset + 4] << 8) | buf[offset + 5];
+                int msgType = type & 0x7fff;
+                if (size < 6 || size > 0x0FFFFF || offset + size > buf.Length) break;
+                if (msgType != 2 && msgType != 3 && msgType != 4 && msgType != 6 && msgType != 7) break;
+
+                if (!isScene)
+                {
+                    var frame = buf.AsSpan(offset, (int)size).ToArray();
+                    if (ContainsSceneNotify(frame, 0)) isScene = true;
+                }
+                frames++;
+                offset += (int)size;
+            }
+            if (!isScene || frames == 0) return false;
+            // 段尾最多允许残留不足一个帧头的半包；否则必须紧跟一个合法帧头（多帧粘在一个 TCP 段里）
+            int remain = buf.Length - offset;
+            return remain == 0 || remain < 6 || IsPlausibleFrameHeader(buf, offset);
+        }
+
+        private static bool IsPlausibleFrameHeader(byte[] buf, int offset)
+        {
+            if (offset < 0 || offset + 6 > buf.Length) return false;
+            uint size = ((uint)buf[offset] << 24) | ((uint)buf[offset + 1] << 16)
+                        | ((uint)buf[offset + 2] << 8) | buf[offset + 3];
+            int msgType = ((buf[offset + 4] << 8) | buf[offset + 5]) & 0x7fff;
+            return size >= 6 && size <= 0x0FFFFF && (msgType == 2 || msgType == 3 || msgType == 4 || msgType == 6 || msgType == 7);
+        }
+
+        /// <summary>单帧内是否包含场景 Notify（直接 Notify 或 FrameDown 的子帧，子帧可能被 zstd 压缩）。</summary>
+        private static bool ContainsSceneNotify(byte[] frame, int depth)
+        {
+            if (depth > 4 || frame.Length < 6) return false;
+            uint size = ((uint)frame[0] << 24) | ((uint)frame[1] << 16) | ((uint)frame[2] << 8) | frame[3];
+            if (size < 6 || size > frame.Length) return false;
+            int type = (frame[4] << 8) | frame[5];
+            int msgType = type & 0x7fff;
+
+            if (msgType == 2)
+            {
+                // Notify 头：4 长度 + 2 类型 + 8 serviceUuid + 4 保留 + 4 method
+                if (size < 22) return false;
+                for (int i = 0; i < SceneServiceSignature.Length; i++)
+                    if (frame[6 + i] != SceneServiceSignature[i]) return false;
+                // method 必须像正常场景服方法号（目前已知均 < 0x2000）
+                uint method = ((uint)frame[18] << 24) | ((uint)frame[19] << 16) | ((uint)frame[20] << 8) | frame[21];
+                return method > 0 && method <= 0x2000;
+            }
+
+            if (msgType != 6 || size <= 10) return false; // FrameDown: 前 4 字节 serverSequenceId
+            var nested = frame.AsSpan(10, (int)size - 10).ToArray();
+            if ((type & 0x8000) != 0)
+            {
+                var decompressed = TryZstdDecompress(nested);
+                if (decompressed == null) return false;
+                nested = decompressed;
+            }
+
+            int off = 0;
+            while (off + 6 <= nested.Length)
+            {
+                uint subSize = ((uint)nested[off] << 24) | ((uint)nested[off + 1] << 16)
+                               | ((uint)nested[off + 2] << 8) | nested[off + 3];
+                if (subSize < 6 || subSize > nested.Length - off) break;
+                var sub = nested.AsSpan(off, (int)subSize).ToArray();
+                if (ContainsSceneNotify(sub, depth + 1)) return true;
+                off += (int)subSize;
+            }
+            return false;
+        }
+
+        private static byte[]? TryZstdDecompress(byte[] data)
+        {
+            try
+            {
+                using var decompressor = new ZstdSharp.Decompressor();
+                return decompressor.Unwrap(data).ToArray();
+            }
+            catch { return null; }
+        }
+
+        private void SwitchSceneServerLocked(string srcKey, long seq, int startOffset, long now, string reason)
+        {
+            string prev = _lastSceneServer;
+            bool isSceneChange = !string.IsNullOrEmpty(prev) && prev != srcKey;
+
+            _currentServer = srcKey;
+            _tcpNextSeq = (seq + startOffset) & 0xFFFFFFFFL;
+            _streamLength = 0;
+            _tcpCache.Clear();
+            _tcpLastTimeMs = now;
+            _lastSceneServer = srcKey;
+
+            _log.LogPacket(isSceneChange
+                ? $"场景服务器切换（{reason}）：{prev} → {srcKey}"
+                : $"识别场景服务器地址（{reason}）：{srcKey}");
+
+            if (isSceneChange && _config.Current.DpsResetOnSceneChange)
+            {
+                _log.LogPacket("检测到换场景，自动清空战斗统计并重新计算（保留玩家资料与抓包连接）");
+                ResetStats();
+            }
+
+            if (isSceneChange)
+            {
+                _processor.ResetSelfSceneContext();
+                try { SceneContextReset?.Invoke(); } catch { }
+            }
         }
 
         private void AppendStream(byte[] src, int offset, int count)

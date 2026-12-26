@@ -26,6 +26,8 @@ namespace StarTrustDPS.Services.Interfaces
         IReadOnlyList<int> GetSchoolsByBuff(int buffId);
 
         string? GetSchoolName(int schoolId);
+        /// <summary>流派所属职业 ID；未知返回 0（用于校验 Buff 推断出的流派是否属于当前职业）。</summary>
+        int GetSchoolProfessionId(int schoolId);
 
         /// <summary>流派的推荐天赋列表（含图标本地路径）。</summary>
         IReadOnlyList<SchoolTalentInfo> GetSchoolTalents(int schoolId);

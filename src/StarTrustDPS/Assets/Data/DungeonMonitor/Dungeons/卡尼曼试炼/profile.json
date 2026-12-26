@@ -1,0 +1,30 @@
+{
+  "Id": "auto_6011",
+  "DungeonName": "不稳定空间·卡尼曼试炼",
+  "Name": "不稳定空间·卡尼曼试炼 · 勇士马克西莫",
+  "BossName": "勇士马克西莫",
+  "Description": "卡尼曼一年一度的试炼，只有那些万里挑一的勇士才能获得认可。 （副本监控 profile 由正式服副本全量解包自动生成：BOSS 1 个、技能池 15 条，其中 DBM 官方显示名 4 条；危险级别/目标/建议/告警 Buff/语音素材待补充）",
+  "GenericWarnClip": "skill_generic",
+  "TeamAlertClip": "team_alert",
+  "BossPhases": [
+    {"BossName": "勇士马克西莫", "SkillIds": [4039806, 4040001, 4040002, 4040004, 4040005, 4040006, 4040008, 4040009, 4040010, 4040011, 4040012, 4040013, 4040014, 4040015, 4040016]}
+  ],
+  "Skills": [
+    { "SkillId": 4040006, "Name": "红光技-英勇粉碎", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 4040002, "Name": "索命冲锋--致死", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 4040004, "Name": "点名跳砸", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 4040005, "Name": "英勇投掷", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 4040001, "Name": "横挥二连", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 4039806, "Name": "灵魂试炼", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 4040008, "Name": "灵魂分裂", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": true },
+    { "SkillId": 4040009, "Name": "跳跃至目标点", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 4040010, "Name": "灵魂湮灭", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": true },
+    { "SkillId": 4040011, "Name": "亡者之魂", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 4040012, "Name": "卡尼曼通用跳大神", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 4040013, "Name": "火焰兽人小转向（新手boss）", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 4040014, "Name": "魂池祭祷", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": true },
+    { "SkillId": 4040015, "Name": "灌注先祖之力", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 4040016, "Name": "撼山裂地斩！", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": true }
+  ],
+  "AlertBuffs": []
+}

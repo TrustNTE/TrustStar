@@ -22,6 +22,35 @@ namespace StarTrustDPS.Services.Protocol
         /// <summary>朝向前方 0.3~1.2m 的点（vec3，与 attr 52 同格式），用于推算朝向。</summary>
         public const int AttrForwardPoint = 53;      // 0x35
 
+        // ───────────── 自身场景属性（SyncToMeDeltaInfo 的 BaseDelta） ─────────────
+        /// <summary>attr 340：当前场景名（裸字符串：长度 varint + UTF-8）。</summary>
+        public const int AttrSceneName = 340;
+        /// <summary>attr 341：当前场景基础 ID（对应 SceneTable.id）。</summary>
+        public const int AttrSceneBasicId = 341;
+        /// <summary>attr 342：当前场景实例 UUID。</summary>
+        public const int AttrSceneUuid = 342;
+        /// <summary>attr 343：当前分线/频道号。</summary>
+        public const int AttrSceneChannel = 343;
+
+        // ───────────── Boss（非玩家实体）读条/目标属性 ─────────────
+        /// <summary>attr 11：实体状态，2=读条中，0=空闲。</summary>
+        public const int AttrEntityState = 11;
+        /// <summary>attr 100：当前正在施放的技能 ID（空闲为 0）。</summary>
+        public const int AttrCastSkillId = 100;
+        /// <summary>attr 101：连段/阶段序号。</summary>
+        public const int AttrCastCombo = 101;
+        /// <summary>attr 106：读条开始时间戳（毫秒）。</summary>
+        public const int AttrCastBeginTimeMs = 106;
+        /// <summary>attr 108：施放计数。</summary>
+        public const int AttrCastCount = 108;
+        /// <summary>attr 30 / 450 / 456：当前目标实体 UUID。</summary>
+        public const int AttrTargetUuid = 30;
+        public const int AttrTargetUuidEx1 = 450;
+        public const int AttrTargetUuidEx2 = 456;
+        /// <summary>attr 11310 / 11320：当前生命 / 生命上限。</summary>
+        public const int AttrHp = 11310;
+        public const int AttrMaxHp = 11320;
+
         public sealed class SyncDamageInfo
         {
             public bool HasValue;
@@ -110,6 +139,12 @@ namespace StarTrustDPS.Services.Protocol
         {
             public long CharId;
             public string? Name;
+            /// <summary>角色等级：basic_data.level（字段 6）。</summary>
+            public int RoleLevel;
+            public bool HasRoleLevel;
+            /// <summary>赛季等级：basic_data.season_level（字段 19），游戏内显示为 角色等级(+赛季等级)。</summary>
+            public int SeasonLevel;
+            public bool HasSeasonLevel;
             public int ProfessionId;
             public int StageCfgId;
             public bool HasStageCfgId;
@@ -119,6 +154,8 @@ namespace StarTrustDPS.Services.Protocol
             public bool HasSeasonStrength;
             /// <summary>SocialData.team_data（field 12）里随包下发的队友资料，正式服队伍成员姓名/职业/流派都在这里。</summary>
             public readonly List<SocialDataInfo> TeamMembers = new();
+            /// <summary>本包是否带 team_data（field 12）：带了才是权威的整队名单（可能为空表=不在队伍里）；没带则不能拿来覆盖队伍名单。</summary>
+            public bool HasTeamData;
         }
 
         /// <summary>正式服社交服务 0x09d4a768 method=1 的聊天/公告消息发送者（UID + 名字）。</summary>
@@ -138,7 +175,12 @@ namespace StarTrustDPS.Services.Protocol
             while ((tag = input.ReadTag()) != 0)
             {
                 if (WireFormat.GetTagFieldNumber(tag) == 1)
-                    list.Add(DecodeAoiSyncDelta(input.ReadBytes().ToByteArray()));
+                {
+                    // 单个 delta 解码失败时只跳过该 delta，不能让同一包里的其他玩家伤害一起丢掉
+                    var raw = input.ReadBytes().ToByteArray();
+                    try { list.Add(DecodeAoiSyncDelta(raw)); }
+                    catch { }
+                }
                 else
                     input.SkipLastField();
             }
@@ -233,6 +275,104 @@ namespace StarTrustDPS.Services.Protocol
         }
 
         /// <summary>
+        /// 0x08 上的另一类负载 BossDeadlySkillCD（DBM 技能倒计时预告）：
+        /// payload.f1 → wrapper.f2 → { f1 kind, f2 packed varint×3 = [SkillLevelId, 秒数, 有效次数], f3 服务端时间戳(ms) }。
+        /// 不是 DBM 负载（例如普通文本消息）时返回 null，由 DecodeShowMessage 继续处理。
+        /// 样本：0a15 1213 081d 1207 e1d8ddba02 0f 01 1a06 f4d9b28bab34。
+        /// </summary>
+        public static BossDeadlySkillCdEvent? DecodeBossDeadlySkillCd(byte[] data)
+        {
+            try
+            {
+                byte[]? wrapper = null;
+                var input = new CodedInputStream(data);
+                uint tag;
+                while ((tag = input.ReadTag()) != 0)
+                {
+                    if (WireFormat.GetTagFieldNumber(tag) == 1 && WireFormat.GetTagWireType(tag) == WireFormat.WireType.LengthDelimited)
+                        wrapper = input.ReadBytes().ToByteArray();
+                    else
+                        input.SkipLastField();
+                }
+                if (wrapper == null || wrapper.Length == 0) return null;
+
+                byte[]? body = null;
+                var inner = new CodedInputStream(wrapper);
+                while ((tag = inner.ReadTag()) != 0)
+                {
+                    if (WireFormat.GetTagFieldNumber(tag) == 2 && WireFormat.GetTagWireType(tag) == WireFormat.WireType.LengthDelimited)
+                        body = inner.ReadBytes().ToByteArray();
+                    else
+                        inner.SkipLastField();
+                }
+                if (body == null || body.Length == 0) return null;
+
+                int kind = 0;
+                var packed = new List<int>();
+                long timestamp = 0;
+                var bodyInput = new CodedInputStream(body);
+                while ((tag = bodyInput.ReadTag()) != 0)
+                {
+                    int field = WireFormat.GetTagFieldNumber(tag);
+                    var wireType = WireFormat.GetTagWireType(tag);
+                    if (field == 1 && wireType == WireFormat.WireType.Varint)
+                        kind = bodyInput.ReadInt32();
+                    else if (field == 2 && wireType == WireFormat.WireType.LengthDelimited)
+                        packed = DecodePackedVarints(bodyInput.ReadBytes().ToByteArray());
+                    else if (field == 3 && wireType == WireFormat.WireType.LengthDelimited)
+                        timestamp = DecodeFirstVarint(bodyInput.ReadBytes().ToByteArray());
+                    else if (field == 3 && wireType == WireFormat.WireType.Varint)
+                        timestamp = bodyInput.ReadInt64();
+                    else
+                        bodyInput.SkipLastField();
+                }
+
+                // 技能等级 ID 至少 8 位（旧副本 10140301、新副本 660040801），时间戳是毫秒量级；两者都不满足说明不是 DBM 负载
+                if (packed.Count < 3) return null;
+                int skillLevelId = packed[0];
+                if (skillLevelId < 1_000_000) return null;
+                if (timestamp < 1_000_000_000_000L) return null;
+
+                return new BossDeadlySkillCdEvent
+                {
+                    Kind = kind,
+                    SkillLevelId = skillLevelId,
+                    DurationSeconds = packed[1],
+                    ValidCount = packed[2],
+                    ServerTimeMs = timestamp
+                };
+            }
+            catch
+            {
+                return null;
+            }
+        }
+
+        private static List<int> DecodePackedVarints(byte[] data)
+        {
+            var list = new List<int>();
+            if (data.Length == 0) return list;
+            try
+            {
+                var input = new CodedInputStream(data);
+                while (!input.IsAtEnd) list.Add(input.ReadInt32());
+            }
+            catch { }
+            return list;
+        }
+
+        private static long DecodeFirstVarint(byte[] data)
+        {
+            if (data.Length == 0) return 0;
+            try
+            {
+                var input = new CodedInputStream(data);
+                return input.ReadInt64();
+            }
+            catch { return 0; }
+        }
+
+        /// <summary>
         /// 解码 Attr.RawData 中的 vec3（attr 52 坐标 / attr 53 前方点）：
         /// 裸 protobuf 片段 0d &lt;f32&gt; 15 &lt;f32&gt; 1d &lt;f32&gt;（field1/2/3 = x/y/z，wire type 5）。
         /// </summary>
@@ -283,7 +423,10 @@ namespace StarTrustDPS.Services.Protocol
                     case 1: m.Uuid = input.ReadInt64(); break;
                     case 2: m.Attrs = DecodeAttrCollection(input.ReadBytes().ToByteArray()); break;
                     case 7: m.SkillEffects = DecodeSkillEffect(input.ReadBytes().ToByteArray()); break;
-                    case 10: DecodeBuffEffectSync(input.ReadBytes().ToByteArray(), m.Buffs); break;
+                    // 正式 proto：field10 = BuffInfoSync（Buff状态，不是效果事件），field11 = BuffEffectSync（生效/移除）
+                    // 之前把 field10 当 BuffEffectSync 解，BuffInfo 的 field5(TableUuid, varint) 会被误读成 bytes 抛异常，
+                    // 导致整包 SyncNearDeltaInfo 解析中断，战斗激烈时其他玩家伤害被整包丢弃。
+                    case 11: DecodeBuffEffectSync(input.ReadBytes().ToByteArray(), m.Buffs); break;
                     default: input.SkipLastField(); break;
                 }
             }
@@ -501,6 +644,18 @@ namespace StarTrustDPS.Services.Protocol
             catch { return 0; }
         }
 
+        /// <summary>解码 Attr.RawData 中的 int64（Boss 目标 UUID / 读条时间戳 106 / 生命值 11310 等超过 int32 的裸 varint）。</summary>
+        public static long DecodeAttrInt64(byte[] raw)
+        {
+            try
+            {
+                if (raw.Length == 0) return 0;
+                var input = new CodedInputStream(raw);
+                return input.ReadInt64();
+            }
+            catch { return 0; }
+        }
+
         /// <summary>SyncContainerData（pb2，google-protobuf 生成的同名消息）：1 VData → CharSerialize。</summary>
         public static SyncContainerDataInfo? DecodeSyncContainerData(byte[] data)
         {
@@ -630,7 +785,10 @@ namespace StarTrustDPS.Services.Protocol
                         case 3: ParseSocialBasicData(input.ReadBytes().ToByteArray(), info); break;
                         case 6: ParseSocialProfessionData(input.ReadBytes().ToByteArray(), info); break;
                         case 11: ParseSocialUserAttrData(input.ReadBytes().ToByteArray(), info); break;
-                        case 12: ParseSocialTeamData(input.ReadBytes().ToByteArray(), info); break;
+                        case 12:
+                            info.HasTeamData = true;
+                            ParseSocialTeamData(input.ReadBytes().ToByteArray(), info);
+                            break;
                         default: input.SkipLastField(); break;
                     }
                 }
@@ -791,6 +949,9 @@ namespace StarTrustDPS.Services.Protocol
                         if (info.CharId == 0) info.CharId = charId;
                         break;
                     case 3: info.Name = input.ReadString(); break;
+                    // 当前客户端 basic_data 字段：6 = role_level；19 = season_level（赛季等级，界面显示 60(+10) 的 +10）
+                    case 6: info.RoleLevel = input.ReadInt32(); info.HasRoleLevel = info.RoleLevel > 0; break;
+                    case 19: info.SeasonLevel = input.ReadInt32(); info.HasSeasonLevel = info.SeasonLevel >= 0; break;
                     default: input.SkipLastField(); break;
                 }
             }

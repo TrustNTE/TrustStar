@@ -1,0 +1,18 @@
+{
+  "Id": "auto_22702",
+  "DungeonName": "力量之路26：怪物讨伐",
+  "Name": "力量之路26：怪物讨伐 · 巫妖哥布林",
+  "BossName": "巫妖哥布林",
+  "Description": "推荐职责：<style=\"pyro\">攻击</style><br>击败强大的敌人，自身尽可能避免受伤<br><br><size=22><style=\"tipsYellow\">技巧攻略：优先击败治疗怪</style></size> （副本监控 profile 由正式服副本全量解包自动生成：BOSS 1 个、技能池 3 条，其中 DBM 官方显示名 0 条；危险级别/目标/建议/告警 Buff/语音素材待补充）",
+  "GenericWarnClip": "skill_generic",
+  "TeamAlertClip": "team_alert",
+  "BossPhases": [
+    {"BossName": "巫妖哥布林", "SkillIds": [100515, 100518, 100519]}
+  ],
+  "Skills": [
+    { "SkillId": 100518, "Name": "巫师哥布林召唤小怪-职业试炼", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 100519, "Name": "巫师哥布林召唤治疗怪-职业试炼", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 100515, "Name": "巫师哥布林单体火球术-无硬直-职业试炼", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false }
+  ],
+  "AlertBuffs": []
+}

@@ -1,0 +1,36 @@
+{
+  "Id": "auto_6521",
+  "DungeonName": "不稳定空间·机化处理所",
+  "Name": "不稳定空间·机化处理所 · 塔纳特洛斯 · 终式",
+  "BossName": "塔纳特洛斯 · 终式",
+  "Description": "突入西斯莱萨矿场地底的「机化处理所」，以铁证揭露黑石军团的罪行! （副本监控 profile 由正式服副本全量解包自动生成：BOSS 1 个、技能池 21 条，其中 DBM 官方显示名 0 条；危险级别/目标/建议/告警 Buff/语音素材待补充）",
+  "GenericWarnClip": "skill_generic",
+  "TeamAlertClip": "team_alert",
+  "BossPhases": [
+    {"BossName": "塔纳特洛斯 · 终式", "SkillIds": [3350001, 3350002, 3350003, 3350004, 3350005, 3350006, 3350007, 3350008, 3350009, 3350010, 3350011, 3350012, 3350013, 3350014, 3350015, 3350016, 3350017, 3350018, 3350019, 3350020, 3350021]}
+  ],
+  "Skills": [
+    { "SkillId": 3350001, "Name": "普攻-钝器", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 3350002, "Name": "普攻-光剑", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 3350003, "Name": "普攻-机枪", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 3350004, "Name": "全屏aoe-踩地板-排轴需要按照最长时间预留", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 3350005, "Name": "手炮轰炸-单轮单点", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 3350006, "Name": "肩部轰炸-跟踪点名", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 3350007, "Name": "手部激光-蓄力", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 3350008, "Name": "肩部激光-瞬发", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 3350009, "Name": "突进平A", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 3350010, "Name": "全屏aoe-机制开始-P1", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 3350011, "Name": "全屏aoe-机制结束-通用", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 3350012, "Name": "背部火箭弹-远离", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 3350013, "Name": "背部火箭弹-连续分摊-技能开始到脱手预留5s", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 3350014, "Name": "转场", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 3350015, "Name": "转场回场中", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 3350016, "Name": "捕食", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 3350017, "Name": "跳跃组合技", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 3350018, "Name": "全屏aoe-机制开始-p2", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 3350019, "Name": "跳跃组合技演示用", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 3350020, "Name": "普攻-踩踏", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 3350021, "Name": "前后刀", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false }
+  ],
+  "AlertBuffs": []
+}

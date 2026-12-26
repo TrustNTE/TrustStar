@@ -1,0 +1,33 @@
+{
+  "Id": "auto_5910",
+  "DungeonName": "诅咒的煌墓",
+  "Name": "诅咒的煌墓 · 神罚代理者",
+  "BossName": "神罚代理者",
+  "Description": "一处曾经统治着高原的布法利亚神族皇家陵墓被发现，传闻中，陵墓内部堆积着惊人的遗产与财富，但同时也伴随着另一种说法：“凡取走财宝者，必将遭受诅咒！”。但里面发生的事情，可能比诅咒更加棘手…… （副本监控 profile 由正式服副本全量解包自动生成：BOSS 1 个、技能池 18 条，其中 DBM 官方显示名 1 条；危险级别/目标/建议/告警 Buff/语音素材待补充）",
+  "GenericWarnClip": "skill_generic",
+  "TeamAlertClip": "team_alert",
+  "BossPhases": [
+    {"BossName": "神罚代理者", "SkillIds": [3390101, 3390102, 3390103, 3390104, 3390105, 3390107, 3390108, 3390109, 3390110, 3390111, 3390112, 3390113, 3390114, 3390119, 3390120, 3390121, 3390122, 3390151]}
+  ],
+  "Skills": [
+    { "SkillId": 3390114, "Name": "触发脉冲", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 3390113, "Name": "召唤斥力球", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 3390112, "Name": "重启", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 3390111, "Name": "闪现", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 3390110, "Name": "浮游炮网格乱射", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 3390109, "Name": "浮游炮网格", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 3390107, "Name": "集束弹（顺劈）", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 3390105, "Name": "集束弹（普攻）", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 3390104, "Name": "放下棋子", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 3390103, "Name": "虚弱停滞", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 3390102, "Name": "神罚湮灭", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 3390101, "Name": "崩解光束", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": true },
+    { "SkillId": 3390108, "Name": "贯穿轰击", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 3390120, "Name": "闪现追击", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 3390119, "Name": "远程制导", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 3390121, "Name": "浮游炮围射", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 3390122, "Name": "浮游炮网格乱射（第2次）", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 3390151, "Name": "放下棋子（剧情）", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false }
+  ],
+  "AlertBuffs": []
+}

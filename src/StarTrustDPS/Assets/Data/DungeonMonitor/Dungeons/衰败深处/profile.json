@@ -1,0 +1,36 @@
+{
+  "Id": "auto_6211",
+  "DungeonName": "不稳定空间·衰败深处",
+  "Name": "不稳定空间·衰败深处 · 失落梦魇",
+  "BossName": "失落梦魇",
+  "Description": "<style=\"tipsYellow\">推荐任意<b>「幻梦强度」</b></style><br><style=\"tipsYellow\">小提示：可以借助料理和药剂短时间提高作战能力，更好的参与挑战哦。</style> （副本监控 profile 由正式服副本全量解包自动生成：BOSS 1 个、技能池 21 条，其中 DBM 官方显示名 3 条；危险级别/目标/建议/告警 Buff/语音素材待补充）",
+  "GenericWarnClip": "skill_generic",
+  "TeamAlertClip": "team_alert",
+  "BossPhases": [
+    {"BossName": "失落梦魇", "SkillIds": [3350101, 3350102, 3350103, 3350104, 3350106, 3350110, 3350111, 3350113, 3350114, 3350115, 3350121, 3350122, 3350123, 3350124, 3350125, 3350126, 3350129, 3350151, 3350152, 3350153, 3350154]}
+  ],
+  "Skills": [
+    { "SkillId": 3350101, "Name": "普攻三连", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 3350102, "Name": "重踩", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 3350103, "Name": "迷乱吼叫", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 3350104, "Name": "坠梦", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 3350106, "Name": "尖角猛刺", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 3350110, "Name": "普攻头槌", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 3350111, "Name": "灾祸蔓延", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": true },
+    { "SkillId": 3350113, "Name": "梦魇缠绕", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": true },
+    { "SkillId": 3350114, "Name": "转阶段演绎", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 3350115, "Name": "普攻扇形", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 3350121, "Name": "沉眠沦陷", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 3350122, "Name": "释放地板（随机节点）", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 3350123, "Name": "沉眠沦陷（首次释放带飘条提示）", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 3350124, "Name": "释放地板", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 3350125, "Name": "迷途梦境", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": true },
+    { "SkillId": 3350126, "Name": "角羊隐身传送", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 3350129, "Name": "召唤心魔", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 3350151, "Name": "释放地板E1（随机节点）", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 3350152, "Name": "释放地板E2（随机节点）", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 3350153, "Name": "灾祸蔓延E1", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 3350154, "Name": "召唤心魔E1", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false }
+  ],
+  "AlertBuffs": []
+}

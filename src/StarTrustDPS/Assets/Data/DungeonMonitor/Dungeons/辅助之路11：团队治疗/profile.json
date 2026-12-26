@@ -1,0 +1,18 @@
+{
+  "Id": "auto_24402",
+  "DungeonName": "辅助之路11：团队治疗",
+  "Name": "辅助之路11：团队治疗 · 巨斧哥布林",
+  "BossName": "巨斧哥布林",
+  "Description": "推荐职责：<style=\"pyro\">辅助</style><br>协助队友击败强大的敌人<br><br><size=22><style=\"tipsYellow\">技巧攻略：注意维持队友血量</style></size> （副本监控 profile 由正式服副本全量解包自动生成：BOSS 1 个、技能池 3 条，其中 DBM 官方显示名 0 条；危险级别/目标/建议/告警 Buff/语音素材待补充）",
+  "GenericWarnClip": "skill_generic",
+  "TeamAlertClip": "team_alert",
+  "BossPhases": [
+    {"BossName": "巨斧哥布林", "SkillIds": [100802, 100803, 100812]}
+  ],
+  "Skills": [
+    { "SkillId": 100812, "Name": "风蚀攻击（重砸）-职业试炼", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 100803, "Name": "巨斧哥布林回旋斩", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 100802, "Name": "巨斧哥布林重斩", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false }
+  ],
+  "AlertBuffs": []
+}

@@ -1,0 +1,17 @@
+{
+  "Id": "auto_21401",
+  "DungeonName": "守护之路11：职责试炼",
+  "Name": "守护之路11：职责试炼 · 战斗机像03型",
+  "BossName": "战斗机像03型",
+  "Description": "推荐职责：<style=\"cryo\">守护</style><br>守护队友击败全部怪物，并尽可能减少队友生命损失<br><br><size=22><style=\"tipsYellow\">技巧攻略：带领怪物走位，应对连续伤害技能</style></size> （副本监控 profile 由正式服副本全量解包自动生成：BOSS 1 个、技能池 2 条，其中 DBM 官方显示名 0 条；危险级别/目标/建议/告警 Buff/语音素材待补充）",
+  "GenericWarnClip": "skill_generic",
+  "TeamAlertClip": "team_alert",
+  "BossPhases": [
+    {"BossName": "战斗机像03型", "SkillIds": [110601, 110607]}
+  ],
+  "Skills": [
+    { "SkillId": 110607, "Name": "Type-Ω主战机-顺劈", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 110601, "Name": "Type-Ω主战机-拳击", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false }
+  ],
+  "AlertBuffs": []
+}

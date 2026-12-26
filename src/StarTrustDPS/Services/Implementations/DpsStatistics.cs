@@ -24,8 +24,14 @@ namespace StarTrustDPS.Services.Implementations
         {
             public string? Name;
             public int ProfessionId;
+            /// <summary>职业来自场景实体实时属性（AttrProfessionId），队友的社交/队伍快照可能还是切职业前的旧值，不能反向覆盖。</summary>
+            public bool ProfessionFromEntity;
+            /// <summary>当前精确流派所属的职业 ID，用于职业变更后判断流派是否已经过期。</summary>
+            public int ExactSchoolProfessionId;
             public int FightPoint;
             public int SeasonStrength;
+            public int RoleLevel;
+            public int SeasonLevel;
             public long DamageNormal, DamageCritical, DamageLucky, DamageCritLucky, DamageHpLessen, TotalDamage;
             public int CountNormal, CountCritical, CountLucky, TotalHitCount;
             public long HealingNormal, HealingCritical, HealingLucky, HealingCritLucky, TotalHealing;
@@ -95,8 +101,26 @@ namespace StarTrustDPS.Services.Implementations
 
         private long _dummyStartMs = -1;
         private long _combatEpoch;
+        private long _lastCombatActivityMs;
         private bool _dummyCompleted;
         private DpsSnapshot? _frozenSnapshot;
+
+        /// <summary>最近一次收到伤害/治疗来源的本机时间戳（Environment.TickCount64），0 表示本轮还没有来源。</summary>
+        public long LastCombatActivityMs
+        {
+            get { lock (_lock) return _lastCombatActivityMs; }
+        }
+
+        /// <summary>当前是否存在任何伤害或治疗统计（用于空闲自动清空前判断，避免空表反复刷新）。</summary>
+        public bool HasCombatData()
+        {
+            lock (_lock)
+            {
+                foreach (var u in _users.Values)
+                    if (u.TotalDamage > 0 || u.TotalHealing > 0) return true;
+                return false;
+            }
+        }
 
         public int DummyTimerSeconds { get; set; } = 180;
         public string? CurrentPlayerUid { get; set; }
@@ -140,15 +164,24 @@ namespace StarTrustDPS.Services.Implementations
         private static void ApplyCacheToUser(UserAgg u, PlayerInfoCacheEntry entry)
         {
             if (!string.IsNullOrWhiteSpace(entry.Name)) u.Name = entry.Name;
-            if (entry.ProfessionId > 0) u.ProfessionId = entry.ProfessionId;
-            if (!string.IsNullOrWhiteSpace(entry.SchoolName))
+            bool temporaryProfession = IsTemporaryProfession(entry.ProfessionId);
+            if (entry.ProfessionId > 0 && !temporaryProfession)
+            {
+                u.ProfessionId = entry.ProfessionId;
+                u.ProfessionFromEntity = entry.ProfessionFromEntity;
+            }
+            if (!temporaryProfession && !string.IsNullOrWhiteSpace(entry.SchoolName))
             {
                 u.SchoolName = entry.SchoolName;
                 u.SchoolId = entry.SchoolId;
                 u.SchoolInferred = entry.SchoolInferred;
+                // 缓存里的精确流派属于缓存记录的职业；若本局实时职业不同，需要丢弃旧职业的流派
+                u.ExactSchoolProfessionId = entry.SchoolInferred ? 0 : entry.ProfessionId;
             }
             if (entry.SeasonStrength > 0) u.SeasonStrength = entry.SeasonStrength;
             if (entry.FightPoint > 0) u.FightPoint = entry.FightPoint;
+            if (entry.RoleLevel > 0) u.RoleLevel = entry.RoleLevel;
+            if (entry.SeasonLevel > 0) u.SeasonLevel = entry.SeasonLevel;
         }
 
         /// <summary>把当前玩家的资料写回持久化缓存（对照参考项目 SavePlayerInfoToFile，改为变化后防抖写盘）。</summary>
@@ -160,11 +193,14 @@ namespace StarTrustDPS.Services.Implementations
                 Uid = uid.ToString(),
                 Name = u.Name,
                 ProfessionId = u.ProfessionId,
+                ProfessionFromEntity = u.ProfessionFromEntity,
                 SchoolName = u.SchoolName,
                 SchoolId = u.SchoolId,
                 SchoolInferred = u.SchoolInferred,
                 SeasonStrength = u.SeasonStrength,
-                FightPoint = u.FightPoint
+                FightPoint = u.FightPoint,
+                RoleLevel = u.RoleLevel,
+                SeasonLevel = u.SeasonLevel
             });
         }
 
@@ -180,7 +216,7 @@ namespace StarTrustDPS.Services.Implementations
                 // 倒计时冻结后仍可能通过 AOI/社交/聊天补到名字，同步修补已冻结快照，避免界面一直显示「玩家 UID」
                 PatchFrozenPlayerLocked(uid, row => row.Name = name);
                 SyncCacheLocked(uid, u);
-                _log.LogInfo($"[DPS] 识别玩家名：{name}（UID {uid}）");
+                _log.LogPacket($"[DPS] 识别玩家名：{name}（UID {uid}）");
             }
         }
 
@@ -207,20 +243,114 @@ namespace StarTrustDPS.Services.Implementations
             }
         }
 
-        public void SetProfession(long uid, int professionId)
+        /// <summary>角色等级与赛季等级来自社交基础资料（basic_data 字段 6/19），队友同样随 SocialData.team_data 下发。</summary>
+        public void SetLevels(long uid, int roleLevel, int seasonLevel)
         {
+            if (roleLevel <= 0 && seasonLevel <= 0) return;
             lock (_lock)
             {
                 var u = GetOrAdd(uid);
+                bool changed = false;
+                if (roleLevel > 0 && u.RoleLevel != roleLevel) { u.RoleLevel = roleLevel; changed = true; }
+                if (seasonLevel > 0 && u.SeasonLevel != seasonLevel) { u.SeasonLevel = seasonLevel; changed = true; }
+                if (!changed) return;
+                PatchFrozenPlayerLocked(uid, row =>
+                {
+                    if (roleLevel > 0) row.RoleLevel = roleLevel;
+                    if (seasonLevel > 0) row.SeasonLevel = seasonLevel;
+                });
+                SyncCacheLocked(uid, u);
+            }
+        }
+
+        /// <summary>
+        /// 14 起为联动/玩具的临时变身形态（14 露西、15 纳兹及后续形态），不是玩家基础职业：
+        /// 变身时场景属性会临时上报这些 ID，若当成职业会顶掉神射手/灵魂乐手等真实职业并显示成未知职业。
+        /// </summary>
+        internal static bool IsTemporaryProfession(int professionId) => professionId >= 14;
+
+        /// <summary>
+        /// 写入职业。fromEntity=true 表示来自场景实体实时属性（AttrProfessionId），优先级高于队伍社交资料：
+        /// 玩家切换职业后，队伍快照里的 profession_data 可能还是旧职业，不能反向覆盖实时职业。
+        /// </summary>
+        public void SetProfession(long uid, int professionId, bool fromEntity = false)
+        {
+            if (professionId <= 0) return;
+            if (IsTemporaryProfession(professionId))
+            {
+                lock (_lock)
+                {
+                    var current = GetOrAdd(uid);
+                    string tempName = _catalog.GetProfessionName(professionId) ?? "未知";
+                    string baseProfession = current.ProfessionId > 0
+                        ? (_catalog.GetProfessionName(current.ProfessionId) ?? current.ProfessionId.ToString())
+                        : "尚未识别";
+                    _log.LogPacket($"[DPS] 忽略临时变身职业：{tempName}（ID {professionId}，UID {uid}，来源={(fromEntity ? "场景实体" : "社交资料")}，保留基础职业 {baseProfession}）");
+                }
+                return;
+            }
+            lock (_lock)
+            {
+                var u = GetOrAdd(uid);
+                if (!fromEntity && u.ProfessionFromEntity && u.ProfessionId != 0 && u.ProfessionId != professionId)
+                {
+                    _log.LogPacket($"[DPS] 忽略过期的社交职业：{professionId}（UID {uid}，当前实时职业 {u.ProfessionId}）");
+                    return;
+                }
+                if (fromEntity) u.ProfessionFromEntity = true;
+                if (u.ProfessionId == professionId)
+                {
+                    if (fromEntity) SyncCacheLocked(uid, u);
+                    return;
+                }
+
+                // 职业变化后，旧职业的流派（无论精确还是推断）都不再可信，清空并留给新职业的 Buff 推断
+                int schoolOwnerProfession = u.SchoolInferred
+                    ? _catalog.GetSchoolProfessionId(u.SchoolId)
+                    : (u.ExactSchoolProfessionId != 0 ? u.ExactSchoolProfessionId : _catalog.GetSchoolProfessionId(u.SchoolId));
+                bool clearSchool = u.SchoolId != 0 && schoolOwnerProfession != professionId;
+                if (clearSchool)
+                {
+                    u.SchoolName = null;
+                    u.SchoolId = 0;
+                    u.SchoolInferred = false;
+                    u.ExactSchoolProfessionId = 0;
+                    u.StageCfgId = 0;
+                    u.SchoolHits.Clear();
+                }
+
                 u.ProfessionId = professionId;
+                if (clearSchool)
+                {
+                    // 用该玩家身上仍在生效的 Buff 立即重建新职业的流派候选（只接受与当前职业匹配的流派）
+                    foreach (var kv in _activeBuffs)
+                    {
+                        if (kv.Key.Uid != uid || kv.Value.BuffId <= 0) continue;
+                        foreach (int sid in _catalog.GetSchoolsByBuff(kv.Value.BuffId))
+                        {
+                            u.SchoolHits.TryGetValue(sid, out int hits);
+                            u.SchoolHits[sid] = hits + 1;
+                        }
+                    }
+                    RecomputeInferredLocked(u, uid);
+                }
                 string? professionName = _catalog.GetProfessionName(professionId);
+                string? schoolName = u.SchoolName;
+                int schoolId = u.SchoolId;
+                bool schoolInferred = u.SchoolInferred;
                 PatchFrozenPlayerLocked(uid, row =>
                 {
                     row.ProfessionId = professionId;
                     row.ProfessionName = professionName;
+                    if (clearSchool)
+                    {
+                        row.SchoolName = schoolName;
+                        row.SchoolId = schoolId;
+                        row.SchoolInferred = schoolInferred;
+                    }
                 });
                 SyncCacheLocked(uid, u);
-                _log.LogDebug($"[DPS] 识别职业：{professionName ?? "未知"}（UID {uid}）");
+                _log.LogPacket($"[DPS] 识别职业：{professionName ?? "未知"}（UID {uid}，来源={(fromEntity ? "场景实体" : "社交资料")}）");
             }
         }
 
@@ -235,14 +365,20 @@ namespace StarTrustDPS.Services.Implementations
             }
         }
 
-        /// <summary>自己的天赋阶段配置 ID（SyncContainerData → profession_list.talent_list[].talent_stage_cfg_id）。</summary>
-        public void SetStageCfgId(long uid, int stageCfgId)
+        /// <summary>天赋阶段配置 ID（自己的 SyncContainerData，或队友社交资料）。sourceProfessionId 用于拦截旧职业的过期流派。</summary>
+        public void SetStageCfgId(long uid, int stageCfgId, int sourceProfessionId = 0)
         {
             var info = _catalog.ResolveStage(stageCfgId);
             lock (_lock)
             {
                 var u = GetOrAdd(uid);
-                if (u.StageCfgId == stageCfgId) return;
+                if (sourceProfessionId != 0 && u.ProfessionId != 0 && sourceProfessionId != u.ProfessionId)
+                {
+                    _log.LogPacket($"[DPS] 忽略过期的流派阶段：{stageCfgId}（来源职业 {sourceProfessionId}，当前职业 {u.ProfessionId}，UID {uid}）");
+                    return;
+                }
+                int ownerProfession = sourceProfessionId != 0 ? sourceProfessionId : u.ProfessionId;
+                if (u.StageCfgId == stageCfgId && u.SchoolId != 0 && u.ExactSchoolProfessionId == ownerProfession) return;
                 u.StageCfgId = stageCfgId;
                 u.StageIsFirst = info?.IsFirstStage ?? false;
                 if (info != null && !info.IsFirstStage)
@@ -250,13 +386,15 @@ namespace StarTrustDPS.Services.Implementations
                     u.SchoolName = info.Name;
                     u.SchoolId = info.SchoolId;
                     u.SchoolInferred = false;
-                    _log.LogInfo($"[DPS] 识别当前流派：{info.Name}（阶段 {stageCfgId}，UID {uid}）");
+                    u.ExactSchoolProfessionId = sourceProfessionId != 0 ? sourceProfessionId : u.ProfessionId;
+                    _log.LogPacket($"[DPS] 识别当前流派：{info.Name}（阶段 {stageCfgId}，UID {uid}）");
                 }
                 else
                 {
                     u.SchoolName = null;
                     u.SchoolInferred = false;
-                    _log.LogInfo($"[DPS] 天赋阶段 {stageCfgId}（职业一阶，未选择流派，UID {uid}）");
+                    u.ExactSchoolProfessionId = 0;
+                    _log.LogPacket($"[DPS] 天赋阶段 {stageCfgId}（职业一阶，未选择流派，UID {uid}）");
                 }
                 string? schoolName = u.SchoolName;
                 int schoolId = u.SchoolId;
@@ -389,6 +527,9 @@ namespace StarTrustDPS.Services.Implementations
             int bestSchool = 0, bestHits = 0, secondHits = 0;
             foreach (var kv in u.SchoolHits)
             {
+                // 已知实时职业时，只允许推断该职业下的流派，避免把旧职业候选算进命中
+                int ownerProfession = _catalog.GetSchoolProfessionId(kv.Key);
+                if (u.ProfessionId > 0 && ownerProfession != 0 && ownerProfession != u.ProfessionId) continue;
                 if (kv.Value > bestHits) { secondHits = bestHits; bestHits = kv.Value; bestSchool = kv.Key; }
                 else if (kv.Value > secondHits) secondHits = kv.Value;
             }
@@ -407,7 +548,7 @@ namespace StarTrustDPS.Services.Implementations
                 row.SchoolInferred = true;
             });
             SyncCacheLocked(uid, u);
-            _log.LogInfo($"[DPS] 推断流派：{name}（UID {uid}，流派天赋 Buff 命中 {bestHits} 次）");
+            _log.LogPacket($"[DPS] 推断流派：{name}（UID {uid}，流派天赋 Buff 命中 {bestHits} 次）");
         }
 
         public string GetDisplayName(long uid)
@@ -424,6 +565,7 @@ namespace StarTrustDPS.Services.Implementations
             {
                 if (_dummyCompleted) return;
 
+                _lastCombatActivityMs = now;
                 if (_dummyStartMs < 0)
                 {
                     _dummyStartMs = now;
@@ -459,6 +601,7 @@ namespace StarTrustDPS.Services.Implementations
             lock (_lock)
             {
                 if (_dummyCompleted) return;
+                _lastCombatActivityMs = now;
                 var u = GetOrAdd(uid);
                 if (u.FirstHealingMs < 0) u.FirstHealingMs = now;
                 u.LastHealingMs = now;
@@ -508,6 +651,7 @@ namespace StarTrustDPS.Services.Implementations
                 _dummyStartMs = -1;
                 _dummyCompleted = false;
                 _frozenSnapshot = null;
+                _lastCombatActivityMs = 0;
                 _combatEpoch++;
             }
             _log.LogInfo("[DPS] 统计数据已清空（伤害/治疗/打桩计时）");
@@ -528,6 +672,7 @@ namespace StarTrustDPS.Services.Implementations
                 _dummyStartMs = -1;
                 _dummyCompleted = false;
                 _frozenSnapshot = null;
+                _lastCombatActivityMs = Environment.TickCount64;
                 _combatEpoch++;
             }
             _log.LogInfo("[DPS] 数据已刷新：清空统计并重新开始计算（保留玩家资料与抓包连接）");
@@ -620,6 +765,8 @@ namespace StarTrustDPS.Services.Implementations
                         SchoolInferred = u.SchoolInferred,
                         SeasonStrength = u.SeasonStrength,
                         FightPoint = u.FightPoint,
+                        RoleLevel = u.RoleLevel,
+                        SeasonLevel = u.SeasonLevel,
                         IsCurrentPlayer = CurrentPlayerUid == kv.Key.ToString(),
                         AvatarPath = _catalog.GetAvatarPath(kv.Key.ToString()),
                         RealTimeDps = rtDps,

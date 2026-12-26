@@ -1,0 +1,31 @@
+{
+  "Id": "auto_1901",
+  "DungeonName": "远天的神槛",
+  "Name": "远天的神槛 · 拉普西斯",
+  "BossName": "拉普西斯",
+  "Description": "跨过这里，冒险者将与幕后黑手进行正面交战，直面旅程中潜藏已久的真正考验。 （副本监控 profile 由正式服副本全量解包自动生成：BOSS 1 个、技能池 16 条，其中 DBM 官方显示名 1 条；危险级别/目标/建议/告警 Buff/语音素材待补充）",
+  "GenericWarnClip": "skill_generic",
+  "TeamAlertClip": "team_alert",
+  "BossPhases": [
+    {"BossName": "拉普西斯", "SkillIds": [3395101, 3395102, 3395103, 3395104, 3395105, 3395106, 3395107, 3395108, 3395110, 3395111, 3395112, 3395114, 3395115, 3395117, 3395119, 3395120]}
+  ],
+  "Skills": [
+    { "SkillId": 3395117, "Name": "召唤化光眷属（剧情本）", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 3395105, "Name": "全屏爆发", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 3395104, "Name": "拉回顺劈", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 3395103, "Name": "金曜神祭", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": true },
+    { "SkillId": 3395102, "Name": "闪现追击", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 3395101, "Name": "光束普攻", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 3395108, "Name": "蓄力爆炸（召唤化光眷属）", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 3395107, "Name": "全场拉回", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 3395106, "Name": "闪现到场中", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 3395110, "Name": "折射光束", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 3395111, "Name": "连续封锁", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 3395112, "Name": "打断（折射光线）", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 3395114, "Name": "打断虚弱", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 3395115, "Name": "召唤化光者（加血）", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 3395119, "Name": "剪刀劈砍", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 3395120, "Name": "召唤化光眷属（锁定玩家）", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false }
+  ],
+  "AlertBuffs": []
+}

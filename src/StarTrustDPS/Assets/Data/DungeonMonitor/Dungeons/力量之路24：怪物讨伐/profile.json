@@ -1,0 +1,17 @@
+{
+  "Id": "auto_22504",
+  "DungeonName": "力量之路24：怪物讨伐",
+  "Name": "力量之路24：怪物讨伐 · 战斗机像03型",
+  "BossName": "战斗机像03型",
+  "Description": "推荐职责：<style=\"pyro\">攻击</style><br>跟随导师共同击败强大的敌人，自身尽可能避免受伤<br><br><size=22><style=\"tipsYellow\">技巧攻略：怪物面前非常危险，尽量站到怪物身后与其作战</style></size> （副本监控 profile 由正式服副本全量解包自动生成：BOSS 1 个、技能池 2 条，其中 DBM 官方显示名 0 条；危险级别/目标/建议/告警 Buff/语音素材待补充）",
+  "GenericWarnClip": "skill_generic",
+  "TeamAlertClip": "team_alert",
+  "BossPhases": [
+    {"BossName": "战斗机像03型", "SkillIds": [110601, 110607]}
+  ],
+  "Skills": [
+    { "SkillId": 110607, "Name": "Type-Ω主战机-顺劈", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 110601, "Name": "Type-Ω主战机-拳击", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false }
+  ],
+  "AlertBuffs": []
+}

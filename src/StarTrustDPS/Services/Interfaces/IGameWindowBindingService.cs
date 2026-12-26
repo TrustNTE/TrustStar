@@ -62,5 +62,8 @@ namespace StarTrustDPS.Services.Interfaces
 
         /// <summary>立即刷新一次窗口状态（绑定后立刻取到矩形）。</summary>
         void Refresh();
+
+        /// <summary>尝试把已绑定的游戏窗口切回前台（必要时恢复最小化），返回最终是否处于前台。</summary>
+        bool ActivateGameWindow();
     }
 }

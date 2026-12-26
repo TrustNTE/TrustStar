@@ -23,6 +23,16 @@ namespace StarTrustDPS.Helpers
             => Binding.DoNothing;
     }
 
+    /// <summary>与 NullOrEmptyToCollapsedConverter 相反：为空时显示（用于图标缺失时的文字占位）。</summary>
+    public sealed class NullOrEmptyToVisibleConverter : IValueConverter
+    {
+        public object Convert(object? value, Type targetType, object? parameter, CultureInfo culture)
+            => value is string s && !string.IsNullOrEmpty(s) ? Visibility.Collapsed : Visibility.Visible;
+
+        public object ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture)
+            => Binding.DoNothing;
+    }
+
     public sealed class InverseBooleanConverter : IValueConverter
     {
         public object Convert(object? value, Type targetType, object? parameter, CultureInfo culture)
@@ -58,30 +68,12 @@ namespace StarTrustDPS.Helpers
         };
     }
 
-    /// <summary>日志行按级别着色：ERROR 红 / WARN 橙 / DEBUG 灰 / TRACE 淡紫青 / INFO 主文字色。</summary>
+    /// <summary>日志行着色：统一走 LogPalette（支持日志设置里的自定义颜色；日志窗口同步生效）。</summary>
     public sealed class LogLevelToBrushConverter : IValueConverter
     {
-        private static readonly SolidColorBrush ErrorBrush = Freeze(Color.FromRgb(0xFF, 0x6B, 0x6B));
-        private static readonly SolidColorBrush WarnBrush = Freeze(Color.FromRgb(0xFF, 0xB4, 0x54));
-        private static readonly SolidColorBrush DebugBrush = Freeze(Color.FromRgb(0x8E, 0x8E, 0xA8));
-        private static readonly SolidColorBrush TraceBrush = Freeze(Color.FromRgb(0x6F, 0xB7, 0xC7));
-        private static readonly SolidColorBrush InfoBrush = Freeze(Color.FromRgb(0xE8, 0xE8, 0xF2));
-
-        private static SolidColorBrush Freeze(Color c)
-        {
-            var b = new SolidColorBrush(c);
-            b.Freeze();
-            return b;
-        }
-
         public object Convert(object? value, Type targetType, object? parameter, CultureInfo culture)
         {
-            string line = value as string ?? string.Empty;
-            if (line.Contains("] [ERROR]", StringComparison.Ordinal)) return ErrorBrush;
-            if (line.Contains("] [WARN]", StringComparison.Ordinal)) return WarnBrush;
-            if (line.Contains("] [DEBUG]", StringComparison.Ordinal)) return DebugBrush;
-            if (line.Contains("] [TRACE]", StringComparison.Ordinal)) return TraceBrush;
-            return InfoBrush;
+            return LogPalette.Pick(value as string ?? string.Empty);
         }
 
         public object ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture)

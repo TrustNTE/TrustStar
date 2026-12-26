@@ -1,0 +1,17 @@
+副本监控 · 「千魂归息之所」豆包音色语音素材
+目录：Assets\Data\DungeonMonitor\Dungeons\千魂归息之所\voice\
+
+文件名 = 同目录上一级 profile.json 里的 VoiceClip / GenericWarnClip / TeamAlertClip（不含扩展名），支持 wav / mp3 / m4a / wma。
+
+skill_6600408.wav   蛮血威压（6600408）                          「蛮血威压，全团掉血，注意治疗！」
+skill_6600406.wav   对T发射刀波（6600406）                        「刀波锁定坦克，坦克注意减伤！」
+skill_6600411.wav   随机目标排火（6600411 / 6600414 / 6600423）   「随机排火点名，被点名的人远离人群！」
+skill_generic.wav   通用技能预警（未配置规则的 DBM 技能）          「注意，敌人准备释放技能！」
+team_alert.wav      队友被点名 / 中告警 Buff                       「注意，有队友被点名了！」
+
+以上 5 段由豆包音色生成（44100Hz / 16bit / 双声道 PCM WAV）。
+更换台词：按同名文件替换即可；删掉某个文件后，对应技能退回用系统 TTS 读 profile.json 里的文字（Announce=true 的技能才会播报）。
+
+以后新增其他副本：在 Assets\Data\DungeonMonitor\Dungeons\ 下新建一个文件夹（名字就是副本名），
+里面放 profile.json（照抄本副本的 profile.json 改 Id / 技能 / AlertBuffs）和 voice\ 语音素材；
+程序启动时自动扫描所有副本文件夹并在「副本监控」页列出，点副本名就能看它的敌人技能与告警 Buff。

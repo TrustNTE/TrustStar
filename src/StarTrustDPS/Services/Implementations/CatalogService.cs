@@ -25,10 +25,13 @@ namespace StarTrustDPS.Services.Implementations
         private readonly Dictionary<int, BuffInfoData> _buffInfo = new();
         private readonly List<BuffInfoData> _watchBuffs = new();
         private readonly Dictionary<int, string> _skillDescriptions = new();
+        /// <summary>伤害事件经常上报技能效果 ID（如 120401、250101），这里映射回所属技能 ID 才能查到名字。</summary>
+        private readonly Dictionary<int, int> _skillEffectToSkill = new();
         private readonly Dictionary<int, (string Name, string Icon)> _professions = new();
         private readonly Dictionary<string, string> _playerIdNames = new();
         private readonly Dictionary<int, SchoolStageInfo> _stages = new();
         private readonly Dictionary<int, string> _schoolNames = new();
+        private readonly Dictionary<int, int> _schoolProfessions = new();
         private readonly Dictionary<int, int[]> _buffSchools = new();
         private readonly Dictionary<int, List<SchoolTalentInfo>> _schoolTalents = new();
         private readonly string _dataDir;
@@ -45,6 +48,7 @@ namespace StarTrustDPS.Services.Implementations
             _talentIconDir = Path.Combine(baseDir, "Assets", "Icons", "Talent");
 
             LoadSkills(log);
+            LoadSkillEffects(log);
             LoadBuffNames(log);
             LoadBuffTable(log);
             LoadBuffWatchlist(log);
@@ -52,13 +56,17 @@ namespace StarTrustDPS.Services.Implementations
             LoadPlayerIdNames();
             LoadSchools(log);
 
-            log.LogInfo($"[CATALOG] 技能名 {_skillNames.Count} 条、Buff名 {_buffNames.Count} 条、Buff全量 {_buffInfo.Count} 条、重点监控 {_watchBuffs.Count} 条、职业 {_professions.Count} 个、玩家ID名 {_playerIdNames.Count} 条、流派 {_schoolNames.Count} 个、阶段 {_stages.Count} 个、天赋 Buff 归属 {_buffSchools.Count} 条");
+            log.LogInfo($"[CATALOG] 技能名 {_skillNames.Count} 条、技能效果关联 {_skillEffectToSkill.Count} 条、Buff名 {_buffNames.Count} 条、Buff全量 {_buffInfo.Count} 条、重点监控 {_watchBuffs.Count} 条、职业 {_professions.Count} 个、玩家ID名 {_playerIdNames.Count} 条、流派 {_schoolNames.Count} 个、阶段 {_stages.Count} 个、天赋 Buff 归属 {_buffSchools.Count} 条");
         }
 
         public string GetSkillName(int skillId)
         {
             if (_skillNames.TryGetValue(skillId, out var name) && !string.IsNullOrWhiteSpace(name))
                 return name;
+            // 伤害事件的 OwnerId 既可能是技能ID，也可能是技能效果ID：效果表里关联回所属技能再查名字
+            if (_skillEffectToSkill.TryGetValue(skillId, out int relatedSkillId) && relatedSkillId != skillId
+                && _skillNames.TryGetValue(relatedSkillId, out var relatedName) && !string.IsNullOrWhiteSpace(relatedName))
+                return relatedName;
             // 部分伤害事件（持续伤害、被动触发）上报的是 BuffID 而非技能ID，用 Buff 映射表兜底
             if (_buffNames.TryGetValue(skillId, out var buffName) && !string.IsNullOrWhiteSpace(buffName))
                 return buffName + "（Buff）";
@@ -132,6 +140,9 @@ namespace StarTrustDPS.Services.Implementations
 
         public string? GetSchoolName(int schoolId)
             => _schoolNames.TryGetValue(schoolId, out var n) ? n : null;
+
+        public int GetSchoolProfessionId(int schoolId)
+            => _schoolProfessions.TryGetValue(schoolId, out var id) ? id : 0;
 
         public IReadOnlyList<SchoolTalentInfo> GetSchoolTalents(int schoolId)
             => _schoolTalents.TryGetValue(schoolId, out var list) ? list : Array.Empty<SchoolTalentInfo>();
@@ -305,6 +316,28 @@ namespace StarTrustDPS.Services.Implementations
             }
         }
 
+        private void LoadSkillEffects(ILogService log)
+        {
+            string path = Path.Combine(_dataDir, "skill_effects.csv");
+            if (!File.Exists(path)) { log.LogWarning($"[CATALOG] 缺少技能效果关联表：{path}"); return; }
+            try
+            {
+                bool header = true;
+                foreach (string line in File.ReadLines(path))
+                {
+                    if (header) { header = false; continue; }
+                    if (string.IsNullOrWhiteSpace(line)) continue;
+                    string[] parts = SplitCsvLine(line);
+                    if (parts.Length < 2 || !int.TryParse(parts[0], out int effectId) || !int.TryParse(parts[1], out int skillId)) continue;
+                    if (effectId > 0 && skillId > 0) _skillEffectToSkill[effectId] = skillId;
+                }
+            }
+            catch (Exception ex)
+            {
+                log.LogWarning($"[CATALOG] 读取 skill_effects.csv 失败：{ex.Message}");
+            }
+        }
+
         private void LoadBuffNames(ILogService log)
         {
             string path = Path.Combine(_dataDir, "buffs.csv");
@@ -379,7 +412,11 @@ namespace StarTrustDPS.Services.Implementations
                     foreach (var prop in schools.EnumerateObject())
                     {
                         if (int.TryParse(prop.Name, out int id) && prop.Value.TryGetProperty("name", out var n))
+                        {
                             _schoolNames[id] = n.GetString() ?? string.Empty;
+                            if (prop.Value.TryGetProperty("professionId", out var pid) && pid.TryGetInt32(out int professionId))
+                                _schoolProfessions[id] = professionId;
+                        }
                     }
                 }
 

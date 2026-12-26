@@ -53,7 +53,8 @@ namespace StarTrustDPS.ViewModels
             string school = p.SchoolName == null ? "—" : (p.SchoolInferred ? p.SchoolName + "（推断）" : p.SchoolName);
             string season = p.SeasonStrength > 0 ? p.SeasonStrength.ToString() : "—";
             string fight = p.FightPoint > 0 ? p.FightPoint.ToString() : "—";
-            return $"职业：{profession} · 流派：{school} · 巡游强度：{season} · 能力评分：{fight} · UID {p.Uid}";
+            string level = RankFormatter.FormatSeasonLevel(p.RoleLevel, p.SeasonLevel);
+            return $"职业：{profession} · 流派：{school} · 赛季等级：{level} · 巡游强度：{season} · 能力评分：{fight} · UID {p.Uid}";
         }
     }
 }

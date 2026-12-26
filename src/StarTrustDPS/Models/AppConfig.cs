@@ -6,35 +6,187 @@ namespace StarTrustDPS.Models
         /// <summary>上次选择的抓包网卡名称（Npcap 设备名）。</summary>
         public string? SelectedDeviceName { get; set; }
 
-        /// <summary>默认更新清单 notice.json 地址（TrustStar 仓库 main 分支）。</summary>
-        public const string DefaultUpdateFeedUrl = "https://raw.githubusercontent.com/TrustNTE/TrustStar/main/notice.json";
-
-        /// <summary>更新清单 notice.json 地址。</summary>
-        public string UpdateFeedUrl { get; set; } = DefaultUpdateFeedUrl;
-
-        /// <summary>启动后自动检查更新。</summary>
-        public bool AutoCheckUpdate { get; set; } = true;
-
-        /// <summary>“跳过版本”：该主程序版本不再提示更新。</summary>
-        public string? SkippedVersion { get; set; }
+        /// <summary>“不再提示”忽略到的版本：远端版本不高于该版本时，启动自动检查不再弹窗。</summary>
+        public string? NotShowNewVersionNoticeEndVersion { get; set; }
 
         /// <summary>打桩计时时长（秒），默认 3 分钟；从出现第一条伤害开始计时。</summary>
         public int DummyTimerSeconds { get; set; } = 180;
 
+        // ───────────── 设置页外观（移植自 TrustSP）─────────────
+
+        /// <summary>软件主题外观：浅色 / 深色 / 跟随系统（默认深色，与旧版一致）。</summary>
+        public string AppTheme { get; set; } = "深色";
+
+        /// <summary>软件界面字体 ID：system / builtin.misans / file.文件名。</summary>
+        public string UiFontId { get; set; } = "builtin.misans";
+
         /// <summary>日志 - DEBUG 级别总闸。</summary>
         public bool EnableDebugLog { get; set; }
 
-        /// <summary>日志 - TRACE 级别总闸（原始报文摘要，默认关）。</summary>
-        public bool EnableTraceLog { get; set; }
+        /// <summary>日志 - 抓包日志总闸（PKT 通道：全部游戏协议报文摘要，默认开）。</summary>
+        public bool EnablePacketLog { get; set; } = true;
 
-        /// <summary>“只看自己”模式：排行榜与统计只展示当前玩家。</summary>
+        // ───────────── 日志（完整复刻自 TrustSP）─────────────
+
+        /// <summary>日志总开关（默认开）。</summary>
+        public bool IsLogEnabled { get; set; } = true;
+
+        /// <summary>开发者模式（日志窗口右上角开关；开启后输出 DEBUG 级日志）。</summary>
+        public bool IsDeveloperMode { get; set; }
+
+        /// <summary>日志默认文本颜色。</summary>
+        public string LogColorDefault { get; set; } = "#00FFFF";
+        /// <summary>日志错误/异常颜色。</summary>
+        public string LogColorError { get; set; } = "#FF5252";
+        /// <summary>日志守护/监管颜色。</summary>
+        public string LogColorGuard { get; set; } = "#FFA940";
+        /// <summary>高频日志颜色。</summary>
+        public string LogColorHighFreq { get; set; } = "#7A828E";
+        /// <summary>鼠标点击日志颜色。</summary>
+        public string LogColorMouse { get; set; } = "#FF00FF";
+        /// <summary>键盘按键日志颜色。</summary>
+        public string LogColorKeyboard { get; set; } = "#00FF00";
+        /// <summary>调试诊断（DEBUG）日志颜色。</summary>
+        public string LogColorDebug { get; set; } = "#8A8F98";
+
+        // ───────────── 游戏内日志遮罩 ─────────────
+
+        /// <summary>是否显示游戏内日志遮罩（默认开启，绑定游戏窗口后自动显示）。</summary>
+        public bool LogMaskEnabled { get; set; } = true;
+
+        /// <summary>日志遮罩背景透明度（0 完全透明 ~ 1 不透明，默认 0.3 即 30%）。</summary>
+        public double LogMaskOpacity { get; set; } = 0.3;
+
+        /// <summary>日志遮罩文字透明度（0.1 ~ 1，默认 1 即 100%）。</summary>
+        public double LogMaskTextOpacity { get; set; } = 1.0;
+
+        /// <summary>日志遮罩显示内容：勾哪些级别显示哪些级别（默认只显示 INFO）。</summary>
+        public bool LogMaskLogInfo { get; set; } = true;
+        public bool LogMaskLogWarn { get; set; }
+        public bool LogMaskLogError { get; set; }
+        public bool LogMaskLogDebug { get; set; }
+        public bool LogMaskLogPacket { get; set; }
+        public bool LogMaskLogCapture { get; set; }
+
+        /// <summary>日志遮罩显示位置：0=左侧（X=43, Y=475） 1=右侧（X=1430, Y=485），默认左侧。</summary>
+        public int LogMaskPosition { get; set; }
+
+        /// <summary>旧版日志遮罩（相对游戏客户区四角定位）配置迁移标记：false 时加载会把位置/拖动偏移重置为新版默认值并置 true。</summary>
+        public bool LogMaskScreenPosition { get; set; }
+
+        /// <summary>日志遮罩 ALT 拖动后的自定义位置 X（屏幕绝对坐标，DIP）；null = 按显示位置预设。</summary>
+        public double? LogMaskCustomX { get; set; }
+
+        /// <summary>日志遮罩 ALT 拖动后的自定义位置 Y（屏幕绝对坐标，DIP）；null = 按显示位置预设。</summary>
+        public double? LogMaskCustomY { get; set; }
+
+        /// <summary>快捷键遮罩提示：在游戏内日志遮罩旁显示一层当前已绑定的快捷键。</summary>
+        public bool HotkeyHintMaskEnabled { get; set; } = true;
+
+        /// <summary>快捷键提示可视行数（超过后循环滚动）。</summary>
+        public int HotkeyHintRowCount { get; set; } = 4;
+
+        /// <summary>快捷键提示滚动速度（像素/秒）。</summary>
+        public int HotkeyHintScrollSpeed { get; set; } = 20;
+
+        /// <summary>“只看自己”模式：伤害排行只展示当前玩家。</summary>
         public bool SelfOnlyMode { get; set; }
+
+        // ───────────── DPS 统计设置 ─────────────
+
+        /// <summary>自动刷新：超过该秒数没有新的伤害/治疗来源就自动清空并重新统计；默认 30 秒，0 表示关闭。</summary>
+        public int DpsIdleResetSeconds { get; set; } = 30;
+
+        /// <summary>换场景自动清空：切换地图/副本/分线（识别到新的场景服）时清空战斗统计并重新计算，默认开启。</summary>
+        public bool DpsResetOnSceneChange { get; set; } = true;
+
+        // ───────────── 伤害排行显示设置 ─────────────
+
+        /// <summary>伤害排行窗口背景透明度：0 完全透明，1 完全不透明，默认 1。</summary>
+        public double RankingBackgroundOpacity { get; set; } = 1.0;
+
+        /// <summary>伤害排行玩家数据透明度：0.1 ~ 1.0，默认 1；只影响玩家行/进度条/空状态/底部提示。</summary>
+        public double RankingDataOpacity { get; set; } = 1.0;
+
+        /// <summary>伤害排行是否显示玩家姓名列。</summary>
+        public bool RankingShowName { get; set; } = true;
+
+        /// <summary>伤害排行是否显示 UID 列。</summary>
+        public bool RankingShowUid { get; set; } = true;
+
+        /// <summary>伤害排行是否显示职业列。</summary>
+        public bool RankingShowProfession { get; set; } = true;
+
+        /// <summary>伤害排行是否显示流派列。</summary>
+        public bool RankingShowSchool { get; set; } = true;
+
+        /// <summary>伤害排行是否显示赛季等级列。</summary>
+        public bool RankingShowSeasonLevel { get; set; } = true;
+
+        /// <summary>伤害排行是否显示巡游强度列。</summary>
+        public bool RankingShowSeasonStrength { get; set; } = true;
+
+        /// <summary>伤害排行是否显示能力评分列。</summary>
+        public bool RankingShowFightPoint { get; set; } = true;
+
+        /// <summary>伤害排行是否显示总伤害列。</summary>
+        public bool RankingShowTotalDamage { get; set; } = true;
+
+        /// <summary>伤害排行是否显示秒伤列。</summary>
+        public bool RankingShowDps { get; set; } = true;
+
+        // 伤害排行各列宽度权重：直接决定列宽和相邻列之间的视觉间隔（星号列按权重分配可用宽度）
+        public const double RankingColumnWeightMin = 0.2;
+        public const double RankingColumnWeightMax = 3.0;
+        public const double DefaultRankingColIndexWeight = 0.45;
+        public const double DefaultRankingColNameWeight = 1.5;
+        public const double DefaultRankingColUidWeight = 0.75;
+        public const double DefaultRankingColProfessionWeight = 0.82;
+        public const double DefaultRankingColSchoolWeight = 1.1;
+        public const double DefaultRankingColSeasonLevelWeight = 0.85;
+        public const double DefaultRankingColSeasonStrengthWeight = 0.85;
+        public const double DefaultRankingColFightPointWeight = 0.85;
+        public const double DefaultRankingColTotalDamageWeight = 1.35;
+        public const double DefaultRankingColDpsWeight = 0.55;
+
+        /// <summary>序号列宽度权重（默认 0.45）。</summary>
+        public double RankingColIndexWeight { get; set; } = DefaultRankingColIndexWeight;
+
+        /// <summary>玩家姓名列宽度权重（默认 1.50）。</summary>
+        public double RankingColNameWeight { get; set; } = DefaultRankingColNameWeight;
+
+        /// <summary>UID 列宽度权重（默认 0.75）。</summary>
+        public double RankingColUidWeight { get; set; } = DefaultRankingColUidWeight;
+
+        /// <summary>职业列宽度权重（默认 0.82）。</summary>
+        public double RankingColProfessionWeight { get; set; } = DefaultRankingColProfessionWeight;
+
+        /// <summary>流派列宽度权重（默认 1.10）。</summary>
+        public double RankingColSchoolWeight { get; set; } = DefaultRankingColSchoolWeight;
+
+        /// <summary>赛季等级列宽度权重（默认 0.85）。</summary>
+        public double RankingColSeasonLevelWeight { get; set; } = DefaultRankingColSeasonLevelWeight;
+
+        /// <summary>巡游强度列宽度权重（默认 0.85）。</summary>
+        public double RankingColSeasonStrengthWeight { get; set; } = DefaultRankingColSeasonStrengthWeight;
+
+        /// <summary>能力评分列宽度权重（默认 0.85）。</summary>
+        public double RankingColFightPointWeight { get; set; } = DefaultRankingColFightPointWeight;
+
+        /// <summary>总伤害列宽度权重（默认 1.35）。</summary>
+        public double RankingColTotalDamageWeight { get; set; } = DefaultRankingColTotalDamageWeight;
+
+        /// <summary>秒伤列宽度权重（默认 0.55）。</summary>
+        public double RankingColDpsWeight { get; set; } = DefaultRankingColDpsWeight;
 
         /// <summary>截图引擎（带编号显示名，默认 ① WGC；见 ScreenCapturer.EngineDisplayNames）。</summary>
         public string CaptureMode { get; set; } = "① WGC";
 
         /// <summary>抓帧间隔（毫秒），默认 50；支持运行中实时修改，最低 10。</summary>
         public int CaptureIntervalMs { get; set; } = 50;
+
+        /// <summary>键鼠驱动方式：物理键鼠 / 通用键鼠 / 后台键鼠（默认通用键鼠）。</summary>
+        public string MouseDriveType { get; set; } = "通用键鼠";
 
         /// <summary>截图引擎卡片是否展开。</summary>
         public bool CaptureCardExpanded { get; set; } = true;
@@ -44,6 +196,20 @@ namespace StarTrustDPS.Models
 
         /// <summary>画中画显示角落：0=左下 1=右下 2=左上 3=右上。</summary>
         public int PipPosition { get; set; } = 1;
+
+        /// <summary>启动截图器时是否同时启用网卡抓包（Npcap），与 TrustSP 的「同时启用抓包工具」一致；默认启用。</summary>
+        public bool StartCaptureWithEngine { get; set; } = true;
+
+        /// <summary>启动程序时是否自动启动截图引擎；默认关闭，需要在设置页手动开启。</summary>
+        public bool AutoStartCaptureOnProgramStart { get; set; } = false;
+
+        // ───────────── 同时启动星痕共鸣 ─────────────
+
+        /// <summary>WeGame 可执行文件路径（wegame.exe）；留空时自动从注册表探测。</summary>
+        public string GamePath { get; set; } = string.Empty;
+
+        /// <summary>启动时，如果《星痕共鸣》未运行，则自动通过 WeGame 打开星痕共鸣页。</summary>
+        public bool StartGameTogether { get; set; } = true;
 
         // ───────────── 软弹弹问答时间 ─────────────
 
@@ -76,5 +242,68 @@ namespace StarTrustDPS.Models
 
         /// <summary>站区稳定时间（毫秒），过滤路过/边界抖动，避免误播报。</summary>
         public int SoftballQuizHoldMs { get; set; } = 350;
+
+        // ───────────── 副本监控（队友列表 + 敌人技能倒计时 两套局部遮罩）─────────────
+
+        /// <summary>在游戏窗口上叠加「副本监控」两套局部遮罩（队友列表区 + 敌人技能倒计时区）。</summary>
+        public bool DungeonMonitorOverlayEnabled { get; set; } = true;
+
+        /// <summary>副本监控语音播报（豆包音色素材，缺失时系统 TTS 兜底）。</summary>
+        public bool DungeonMonitorVoiceEnabled { get; set; } = true;
+
+        /// <summary>豆包音色素材缺失时，是否用系统 TTS 朗读兜底文本（新副本还没做语音素材时有用）。</summary>
+        public bool DungeonMonitorVoiceTtsFallback { get; set; } = true;
+
+        /// <summary>当前使用的副本方案 Id（Assets\Data\DungeonMonitor\Dungeons\&lt;副本名&gt;\profile.json 里的 Id）。</summary>
+        public string DungeonMonitorProfileId { get; set; } = "qianhun_rest";
+
+        /// <summary>队友列表遮罩：玩家名字默认颜色（无告警时），默认白色。</summary>
+        public string DungeonMonitorPlayerNameColor { get; set; } = "#FFFFFF";
+
+        /// <summary>队友列表遮罩：有告警（被点名 / 中关注 Buff）时玩家名字颜色，默认红色。</summary>
+        public string DungeonMonitorAlertNameColor { get; set; } = "#FF5252";
+
+        /// <summary>队友列表遮罩自定义位置 X（相对游戏客户区左上角，DIP）；null = 默认贴客户区右边。</summary>
+        public double? DungeonMonitorTeamOverlayX { get; set; }
+
+        /// <summary>队友列表遮罩自定义位置 Y（相对游戏客户区左上角，DIP）；null = 默认顶部偏移。</summary>
+        public double? DungeonMonitorTeamOverlayY { get; set; }
+
+        /// <summary>敌人技能倒计时遮罩自定义位置 X（相对游戏客户区左上角，DIP）；null = 默认贴客户区右边。</summary>
+        public double? DungeonMonitorEnemyOverlayX { get; set; }
+
+        /// <summary>敌人技能倒计时遮罩自定义位置 Y（相对游戏客户区左上角，DIP）；null = 默认顶部偏移。</summary>
+        public double? DungeonMonitorEnemyOverlayY { get; set; }
+
+        // ───────────── 实时触发（自动剧情 + 不稳定空间）─────────────
+
+        /// <summary>自动剧情：识别到 but_pass.bmp 时按 ESC 跳过对话。</summary>
+        public bool RealtimeAutoStoryEnabled { get; set; } = true;
+
+        /// <summary>不稳定空间实时触发总开关。</summary>
+        public bool RealtimeUnstableSpaceEnabled { get; set; } = true;
+
+        /// <summary>允许进入的不稳定空间副本场景 ID，逗号分隔；数据来自 Assets\Data\RealtimeTriggers\unstable_dungeons.json。</summary>
+        public string RealtimeUnstableDungeonIds { get; set; } = "6024,6225,6424,6519,6529,6548,6568,6595,6618";
+
+        /// <summary>不稳定空间入口触发区中心 X（世界坐标水平面，由坐标.pcapng 标定）。</summary>
+        public double RealtimeEntranceCenterX { get; set; } = -17.055;
+
+        /// <summary>不稳定空间入口触发区中心 Z（世界坐标水平面）。</summary>
+        public double RealtimeEntranceCenterZ { get; set; } = 123.301;
+
+        /// <summary>不稳定空间入口触发半径（XZ 平面，覆盖抓包全部 110 个可触发点并留余量）。</summary>
+        public double RealtimeEntranceRadius { get; set; } = 3.5;
+
+        public const string RealtimeNotForegroundPause = "暂停并等待";
+        public const string RealtimeNotForegroundActivate = "自动切回游戏并继续";
+
+        /// <summary>实时触发需要按键/点击但游戏窗口不在前台时的处理方式：暂停等待（默认）或自动切回游戏窗口。</summary>
+        public string RealtimeNotForegroundAction { get; set; } = RealtimeNotForegroundPause;
+
+        // ───────────── 快捷键（键鼠监听模式）─────────────
+
+        /// <summary>快捷键绑定表：键为功能稳定 ID，值为虚拟键码与修饰键；未绑定的功能不占条目。</summary>
+        public Dictionary<string, StarTrustDPS.Models.Hotkey.HotKeyConfigItem> HotKeySettings { get; set; } = new();
     }
 }

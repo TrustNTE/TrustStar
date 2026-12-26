@@ -1,0 +1,39 @@
+{
+  "Id": "auto_1501",
+  "DungeonName": "岩蛇巢穴",
+  "Name": "岩蛇巢穴 · 阿库菲斯",
+  "BossName": "阿库菲斯",
+  "Description": "岩蛇矿洞 （副本监控 profile 由正式服副本全量解包自动生成：BOSS 1 个、技能池 24 条，其中 DBM 官方显示名 0 条；危险级别/目标/建议/告警 Buff/语音素材待补充）",
+  "GenericWarnClip": "skill_generic",
+  "TeamAlertClip": "team_alert",
+  "BossPhases": [
+    {"BossName": "阿库菲斯", "SkillIds": [3320101, 3320102, 3320103, 3320104, 3320105, 3320106, 3320107, 3320108, 3320109, 3320110, 3320111, 3320112, 3320120, 3320122, 3320124, 3320125, 8035603, 8035606, 8035607, 8035609, 8035610, 8035611, 8035612, 8035613]}
+  ],
+  "Skills": [
+    { "SkillId": 8035603, "Name": "岩蛇-钻出地面（表演1）", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 8035606, "Name": "岩蛇-钻出地面（表演3）", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 8035607, "Name": "岩蛇-钻出地面扫尾（表演4）", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 8035609, "Name": "岩蛇往前跃起", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 8035610, "Name": "岩蛇-钻出地面吼叫（表演5）", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 8035611, "Name": "岩蛇-钻出地面往前窜（表演6）", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 8035612, "Name": "岩蛇-钻出地面插尾（表演5）", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 8035613, "Name": "岩蛇-钻出地面往前窜（表演6）", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 3320101, "Name": "扫尾", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 3320102, "Name": "混乱吐息-右", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 3320103, "Name": "混乱吐息-左", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 3320104, "Name": "啃咬", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 3320105, "Name": "致死-尾刺", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 3320106, "Name": "分摊-地裂", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 3320107, "Name": "腐蚀液体", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 3320108, "Name": "音波震荡", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 3320109, "Name": "红光技-尾扫竖劈", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 3320110, "Name": "转阶段遁地", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 3320120, "Name": "协同技-能量吸收", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 3320122, "Name": "协同技-岩蛇喷吐", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 3320124, "Name": "地震", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 3320125, "Name": "腐蚀毒弹", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 3320111, "Name": "死亡尖啸", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 3320112, "Name": "吸收水晶", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false }
+  ],
+  "AlertBuffs": []
+}

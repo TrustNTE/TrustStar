@@ -1,0 +1,18 @@
+{
+  "Id": "auto_20701",
+  "DungeonName": "守护之路14：团队守护",
+  "Name": "守护之路14：团队守护 · 巫师哥布林",
+  "BossName": "巫师哥布林",
+  "Description": "推荐职责：<style=\"cryo\">守护</style><br>守护队友击杀全部怪物，并尽可能减少队友生命损失<br><br><size=22><style=\"tipsYellow\">技巧攻略：怪物释放点名技能时远离队友，分摊时靠近队友</style></size> （副本监控 profile 由正式服副本全量解包自动生成：BOSS 1 个、技能池 3 条，其中 DBM 官方显示名 0 条；危险级别/目标/建议/告警 Buff/语音素材待补充）",
+  "GenericWarnClip": "skill_generic",
+  "TeamAlertClip": "team_alert",
+  "BossPhases": [
+    {"BossName": "巫师哥布林", "SkillIds": [100515, 100517, 100520]}
+  ],
+  "Skills": [
+    { "SkillId": 100517, "Name": "巫师哥布林分摊陨石-随机-职业试炼", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 100520, "Name": "巫师哥布林拉屎陨石术-职业试炼", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 100515, "Name": "巫师哥布林单体火球术-无硬直-职业试炼", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false }
+  ],
+  "AlertBuffs": []
+}

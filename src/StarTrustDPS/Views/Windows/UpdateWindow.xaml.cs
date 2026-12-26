@@ -1,33 +1,32 @@
 using System.Windows;
 using StarTrustDPS.ViewModels;
+using Wpf.Ui.Controls;
 
 namespace StarTrustDPS.Views.Windows
 {
-    public partial class UpdateWindow : Window
+    /// <summary>更新提示窗口。</summary>
+    public partial class UpdateWindow : FluentWindow
     {
-        private readonly UpdateWindowViewModel _viewModel;
-
         public UpdateWindow(UpdateWindowViewModel viewModel)
         {
             InitializeComponent();
-            _viewModel = viewModel;
             DataContext = viewModel;
-            FontFamily = (System.Windows.Media.FontFamily)Application.Current.FindResource("AppFontRegular");
-            viewModel.RequestClose += OnRequestClose;
-            Loaded += OnLoaded;
+            viewModel.CloseRequested += OnCloseRequested;
+            viewModel.CloseApplicationRequested += OnCloseApplicationRequested;
         }
 
-        private async void OnLoaded(object sender, RoutedEventArgs e)
+        private void OnCloseRequested(object? sender, EventArgs e)
         {
-            Loaded -= OnLoaded;
-            await _viewModel.CheckCommand.ExecuteAsync(null);
+            if (sender is UpdateWindowViewModel vm)
+            {
+                DialogResult = vm.DialogResult;
+            }
         }
 
-        private void OnRequestClose() => Dispatcher.Invoke(Close);
-
-        private void OpenReleasesClick(object sender, RoutedEventArgs e)
+        private void OnCloseApplicationRequested(object? sender, EventArgs e)
         {
-            // 发布页地址由配置里的更新源派生，默认不带外链，仅保留占位。
+            DialogResult = true;
+            Application.Current.Shutdown();
         }
     }
 }

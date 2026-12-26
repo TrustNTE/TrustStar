@@ -1,0 +1,18 @@
+{
+  "Id": "auto_21202",
+  "DungeonName": "守护之路29：团队守护",
+  "Name": "守护之路29：团队守护 · 哥布林王",
+  "BossName": "哥布林王",
+  "Description": "推荐职责：<style=\"cryo\">守护</style><br>守护队友击败全部怪物，并尽可能减少队友生命损失<br><br><size=22><style=\"tipsYellow\">技巧攻略：使用沉默技能打断敌人强力吟唱技能</style></size> （副本监控 profile 由正式服副本全量解包自动生成：BOSS 1 个、技能池 3 条，其中 DBM 官方显示名 0 条；危险级别/目标/建议/告警 Buff/语音素材待补充）",
+  "GenericWarnClip": "skill_generic",
+  "TeamAlertClip": "team_alert",
+  "BossPhases": [
+    {"BossName": "哥布林王", "SkillIds": [2002870, 2002872, 2002873]}
+  ],
+  "Skills": [
+    { "SkillId": 2002870, "Name": "吟唱强化攻击力-职业试炼", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 2002872, "Name": "哥布林王三连击-职业试炼", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 2002873, "Name": "哥布林王前方挥击-职业试炼", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false }
+  ],
+  "AlertBuffs": []
+}

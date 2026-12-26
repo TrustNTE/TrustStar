@@ -4,6 +4,7 @@ using StarTrustDPS.Models;
 using StarTrustDPS.Services.Interfaces;
 using StarTrustDPS.ViewModels;
 using StarTrustDPS.Views.Controls;
+using StarTrustDPS.Views.Pages;
 using StarTrustDPS.Views.Windows;
 using Wpf.Ui;
 
@@ -14,7 +15,7 @@ namespace StarTrustDPS.Services.Implementations
         private readonly IServiceProvider _services;
         private readonly INavigationService _navigationService;
         private LogWindow? _logWindow;
-        private UpdateWindow? _updateWindow;
+        private Action? _onLogWindowClosed;
         private RankingWindow? _rankingWindow;
         private CapturePreviewWindow? _capturePreviewWindow;
         private CapturePipWindow? _capturePipWindow;
@@ -28,28 +29,64 @@ namespace StarTrustDPS.Services.Implementations
             _navigationService = navigationService;
         }
 
-        public void ShowLogWindow()
+        public void ShowLogWindow(Action? onClosed = null)
         {
             if (_logWindow is { IsLoaded: true })
             {
+                // 从仪表盘等其他入口打开时窗口已存在：补登记回调，保证 StartPage 的按钮状态能随窗口关闭复位
+                _onLogWindowClosed = onClosed ?? _onLogWindowClosed;
                 _logWindow.Activate();
                 return;
             }
-            _logWindow = _services.GetRequiredService<LogWindow>();
-            _logWindow.Closed += (_, _) => _logWindow = null;
-            _logWindow.Show();
+            var window = _services.GetRequiredService<LogWindow>();
+            _logWindow = window;
+            _onLogWindowClosed = onClosed;
+            var owner = Application.Current?.MainWindow;
+            if (owner != null && owner != window && owner.IsLoaded)
+                window.Owner = owner;
+            window.Closed += (_, _) =>
+            {
+                if (ReferenceEquals(_logWindow, window)) _logWindow = null;
+                var callback = _onLogWindowClosed;
+                _onLogWindowClosed = null;
+                callback?.Invoke();
+            };
+            window.Show();
+            window.Activate();
         }
 
-        public void ShowUpdateWindow()
+        public void CloseLogWindow()
         {
-            if (_updateWindow is { IsLoaded: true })
+            if (_logWindow is { IsLoaded: true })
+                _logWindow.Close();
+            _logWindow = null;
+        }
+
+        public bool? ShowUpdateWindow(UpdateWindowViewModel viewModel)
+        {
+            var dialog = new UpdateWindow(viewModel);
+            if (Application.Current?.MainWindow is { IsVisible: true } owner && owner.IsLoaded)
             {
-                _updateWindow.Activate();
-                return;
+                dialog.Owner = owner;
+                dialog.WindowStartupLocation = WindowStartupLocation.CenterOwner;
             }
-            _updateWindow = _services.GetRequiredService<UpdateWindow>();
-            _updateWindow.Closed += (_, _) => _updateWindow = null;
-            _updateWindow.Show();
+            return dialog.ShowDialog();
+        }
+
+        public bool ShowMirrorDisclaimerDialog()
+        {
+            var dialog = new MirrorDisclaimerWindow();
+            if (Application.Current?.MainWindow is { IsVisible: true } owner && owner.IsLoaded)
+                dialog.Owner = owner;
+            return dialog.ShowDialog() == true;
+        }
+
+        public string? ShowMirrorCdkInputDialog()
+        {
+            var dialog = new MirrorCdkInputDialog();
+            if (Application.Current?.MainWindow is { IsVisible: true } owner && owner.IsLoaded)
+                dialog.Owner = owner;
+            return dialog.ShowDialog() == true ? dialog.Cdk : null;
         }
 
         public void ShowMainWindow()
@@ -61,7 +98,48 @@ namespace StarTrustDPS.Services.Implementations
             Application.Current.MainWindow.Activate();
         }
 
-        /// <summary>点击统计表玩家名打开独立详细窗口；同一玩家重复点击时复用并激活已有窗口。</summary>
+        public void ShowAboutWindow()
+        {
+            string? version = _services.GetService<IUpdateService>()?.CurrentMainVersion;
+            var dialog = new AboutWindow(version);
+            if (Application.Current?.MainWindow is { IsVisible: true } owner)
+            {
+                dialog.Owner = owner;
+                dialog.WindowStartupLocation = WindowStartupLocation.CenterOwner;
+            }
+            else
+            {
+                dialog.WindowStartupLocation = WindowStartupLocation.CenterScreen;
+            }
+            dialog.ShowDialog();
+        }
+
+        public void ShowDocViewerDialog(string title, string markdown)
+        {
+            var navigator = _services.GetService<IStartPageNavigator>();
+            var dialog = new DocViewerWindow(title, markdown, navigator);
+            if (Application.Current?.MainWindow is { IsVisible: true } owner && owner.IsLoaded)
+            {
+                dialog.Owner = owner;
+                dialog.WindowStartupLocation = WindowStartupLocation.CenterOwner;
+            }
+            else
+            {
+                dialog.WindowStartupLocation = WindowStartupLocation.CenterScreen;
+            }
+            dialog.ShowDialog();
+        }
+
+        public void ShowFontDownloadDialog(FontDownloadWindowViewModel viewModel)
+        {
+            var log = _services.GetService<ILogService>();
+            var dialog = new FontDownloadWindow(viewModel, log);
+            if (Application.Current?.MainWindow is { IsVisible: true } owner && owner.IsLoaded)
+                dialog.Owner = owner;
+            dialog.ShowDialog();
+        }
+
+        /// <summary>点击伤害排行中的玩家名打开独立详细窗口；同一玩家重复点击时复用并激活已有窗口。</summary>
         public void ShowPlayerDetailWindow(PlayerStatData player)
         {
             if (string.IsNullOrEmpty(player.Uid)) return;
@@ -85,6 +163,9 @@ namespace StarTrustDPS.Services.Implementations
         /// <summary>打开独立伤害排行窗口；不设 Owner，作为顶层窗口存在，不改变主窗口当前页面。</summary>
         public void ShowRankingWindow()
         {
+            // 功能入口统一要求截图引擎已启动，未启动时弹引导窗并拦住本次打开
+            if (!EngineGuard.EnsureReady()) return;
+
             if (_rankingWindow is { IsLoaded: true })
             {
                 if (_rankingWindow.WindowState == WindowState.Minimized)
@@ -94,7 +175,8 @@ namespace StarTrustDPS.Services.Implementations
             }
 
             var vm = _services.GetRequiredService<RankingViewModel>();
-            _rankingWindow = new RankingWindow(vm);
+            var config = _services.GetRequiredService<IConfigService>();
+            _rankingWindow = new RankingWindow(vm, config);
             _rankingWindow.Closed += (_, _) => _rankingWindow = null;
             _rankingWindow.Show();
             _rankingWindow.Activate();
@@ -162,6 +244,10 @@ namespace StarTrustDPS.Services.Implementations
 
         public Task ShowPageAsync(Type pageType)
         {
+            // 功能入口统一要求截图引擎已启动，未启动时弹引导窗并拦住本次跳转
+            if (pageType == typeof(DungeonMonitorPage) && !EngineGuard.EnsureReady())
+                return Task.CompletedTask;
+
             _navigationService.Navigate(pageType);
             return Task.CompletedTask;
         }

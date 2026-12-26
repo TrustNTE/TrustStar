@@ -1,0 +1,16 @@
+{
+  "Id": "auto_21303",
+  "DungeonName": "守护之路18：攻防试炼",
+  "Name": "守护之路18：攻防试炼 · 战斗机像03型",
+  "BossName": "战斗机像03型",
+  "Description": "推荐职责：<style=\"cryo\">守护</style><br>抵御怪物攻击并尽可能减少自身生命损失<br><br><size=22><style=\"tipsYellow\">技巧攻略：输出同时注意减伤防护</style></size> （副本监控 profile 由正式服副本全量解包自动生成：BOSS 1 个、技能池 1 条，其中 DBM 官方显示名 0 条；危险级别/目标/建议/告警 Buff/语音素材待补充）",
+  "GenericWarnClip": "skill_generic",
+  "TeamAlertClip": "team_alert",
+  "BossPhases": [
+    {"BossName": "战斗机像03型", "SkillIds": [110640]}
+  ],
+  "Skills": [
+    { "SkillId": 110640, "Name": "战斗机像03型-下砸-职业试炼", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false }
+  ],
+  "AlertBuffs": []
+}

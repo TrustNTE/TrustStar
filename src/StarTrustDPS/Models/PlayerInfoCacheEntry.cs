@@ -10,11 +10,15 @@ namespace StarTrustDPS.Models
         public string Uid { get; set; } = string.Empty;
         public string? Name { get; set; }
         public int ProfessionId { get; set; }
+        /// <summary>职业是否由场景实体实时属性确认过（高于可能滞后的队伍社交快照，跨会话保留优先级）。</summary>
+        public bool ProfessionFromEntity { get; set; }
         public string? SchoolName { get; set; }
         public int SchoolId { get; set; }
         public bool SchoolInferred { get; set; }
         public int SeasonStrength { get; set; }
         public int FightPoint { get; set; }
+        public int RoleLevel { get; set; }
+        public int SeasonLevel { get; set; }
         public long UpdatedAtUtcTicks { get; set; }
 
         public PlayerInfoCacheEntry Clone() => (PlayerInfoCacheEntry)MemberwiseClone();

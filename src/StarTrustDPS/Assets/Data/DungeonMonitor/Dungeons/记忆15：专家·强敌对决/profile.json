@@ -1,0 +1,30 @@
+{
+  "Id": "auto_15504",
+  "DungeonName": "记忆15：专家·强敌对决",
+  "Name": "记忆15：专家·强敌对决 · 超级主战机像99型",
+  "BossName": "超级主战机像99型",
+  "Description": "（副本监控 profile 由正式服副本全量解包自动生成：BOSS 1 个、技能池 15 条，其中 DBM 官方显示名 0 条；危险级别/目标/建议/告警 Buff/语音素材待补充）",
+  "GenericWarnClip": "skill_generic",
+  "TeamAlertClip": "team_alert",
+  "BossPhases": [
+    {"BossName": "超级主战机像99型", "SkillIds": [110701, 110702, 110703, 110704, 110705, 110706, 110709, 110710, 110711, 110712, 110713, 110715, 110716, 110717, 110718]}
+  ],
+  "Skills": [
+    { "SkillId": 110701, "Name": "遗留自动机像-拳击", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 110702, "Name": "遗留自动机像-蓄电", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 110703, "Name": "遗留自动机像-三连击", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 110704, "Name": "遗留自动机像-电磁脉冲", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 110705, "Name": "遗留自动机像-跳跃重砸", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 110706, "Name": "遗留自动机像-溅射激光", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 110709, "Name": "遗留自动机像-过载", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 110710, "Name": "双拳重砸（扩散）", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 110711, "Name": "机车（冲锋）", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 110712, "Name": "下砸", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 110713, "Name": "核心激光", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 110715, "Name": "高跳重砸", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 110716, "Name": "小睡一会", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 110717, "Name": "现实次元机像重置中", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 110718, "Name": "想象次元机像重置中", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false }
+  ],
+  "AlertBuffs": []
+}

@@ -1,6 +1,7 @@
 <UserControl x:Class="StarTrustDPS.Views.Pages.BuffMonitorPage"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
              xmlns:helpers="clr-namespace:StarTrustDPS.Helpers"
              FontFamily="{StaticResource AppFontRegular}">
     <UserControl.Resources>
@@ -39,31 +40,28 @@
         </Style>
     </UserControl.Resources>
 
-    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto" Padding="18,6,18,18">
+    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto" Padding="42,16,42,20">
         <StackPanel MinWidth="920">
             <!-- 标题与摘要 -->
-            <Border Background="{StaticResource AppCardBrush}" BorderBrush="{StaticResource AppCardBorderBrush}"
-                    BorderThickness="1" CornerRadius="12" Padding="16">
-                <Grid>
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="*" />
-                        <ColumnDefinition Width="Auto" />
-                    </Grid.ColumnDefinitions>
-                    <StackPanel>
-                        <TextBlock Text="Buff 监控" Foreground="{StaticResource AppTextPrimaryBrush}" FontSize="22" FontWeight="SemiBold" />
-                        <TextBlock Text="实时监控抓包场景流（BuffEffectSync）里的玩家 Buff：AddTo 从 LogicEffect 解析 BuffID，Remove 按运行时 BuffUuid 关联并结算持续时间。"
-                                   Foreground="{StaticResource AppTextSecondaryBrush}" FontSize="12" Margin="0,6,0,0" TextWrapping="Wrap" />
-                    </StackPanel>
-                    <Border Grid.Column="1" Background="#15151E" BorderBrush="{StaticResource AppCardBorderBrush}"
-                            BorderThickness="1" CornerRadius="10" Padding="12,8" VerticalAlignment="Center" Margin="16,0,0,0">
-                        <TextBlock Text="{Binding SummaryText}" Foreground="{StaticResource AppAccentBrush}" FontSize="12" />
-                    </Border>
-                </Grid>
-            </Border>
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <StackPanel>
+                    <ui:TextBlock FontTypography="Subtitle" Text="Buff 监控" />
+                    <ui:TextBlock FontTypography="Caption" Foreground="{ui:ThemeResource TextFillColorSecondaryBrush}" Margin="0,4,0,0" TextWrapping="Wrap"
+                                  Text="实时监控抓包场景流（BuffEffectSync）里的玩家 Buff：AddTo 从 LogicEffect 解析 BuffID，Remove 按运行时 BuffUuid 关联并结算持续时间。" />
+                </StackPanel>
+                <Border Grid.Column="1" Background="#14FFFFFF" BorderBrush="{DynamicResource CardBorderBrush}"
+                        BorderThickness="1" CornerRadius="10" Padding="12,8" VerticalAlignment="Center" Margin="16,0,0,0">
+                    <TextBlock Text="{Binding SummaryText}" Foreground="{StaticResource AppAccentBrush}" FontSize="12" />
+                </Border>
+            </Grid>
 
             <!-- 筛选栏 -->
-            <Border Background="{StaticResource AppCardBrush}" BorderBrush="{StaticResource AppCardBorderBrush}"
-                    BorderThickness="1" CornerRadius="12" Padding="14,10" Margin="0,12,0,0">
+            <Border Background="{DynamicResource CardBackground}" BorderBrush="{DynamicResource CardBorderBrush}"
+                    BorderThickness="1" CornerRadius="{DynamicResource ControlCornerRadius}" Padding="14,10" Margin="0,12,0,0">
                 <StackPanel Orientation="Horizontal">
                     <TextBlock Text="筛选" Style="{StaticResource HeaderText}" Margin="0,0,8,0" />
                     <TextBox Width="320" Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged}"
@@ -75,8 +73,8 @@
             </Border>
 
             <!-- 重点清单 -->
-            <Border Background="{StaticResource AppCardBrush}" BorderBrush="{StaticResource AppCardBorderBrush}"
-                    BorderThickness="1" CornerRadius="12" Padding="16" Margin="0,12,0,0">
+            <Border Background="{DynamicResource CardBackground}" BorderBrush="{DynamicResource CardBorderBrush}"
+                    BorderThickness="1" CornerRadius="{DynamicResource ControlCornerRadius}" Padding="16" Margin="0,12,0,0">
                 <StackPanel>
                     <Grid Margin="0,0,0,4">
                         <Grid.ColumnDefinitions>
@@ -274,8 +272,8 @@
                     <ColumnDefinition Width="1.4*" />
                 </Grid.ColumnDefinitions>
 
-                <Border Grid.Column="0" Background="{StaticResource AppCardBrush}" BorderBrush="{StaticResource AppCardBorderBrush}"
-                        BorderThickness="1" CornerRadius="12" Padding="16">
+                <Border Grid.Column="0" Background="{DynamicResource CardBackground}" BorderBrush="{DynamicResource CardBorderBrush}"
+                        BorderThickness="1" CornerRadius="{DynamicResource ControlCornerRadius}" Padding="16">
                     <StackPanel>
                         <Grid Margin="0,0,0,8">
                             <Grid.ColumnDefinitions>

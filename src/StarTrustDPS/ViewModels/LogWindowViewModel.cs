@@ -1,46 +1,69 @@
 using System.Collections.ObjectModel;
-using System.Windows;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using StarTrustDPS.Services.Interfaces;
 
 namespace StarTrustDPS.ViewModels
 {
+    /// <summary>日志窗口 ViewModel（完整复刻自 TrustSP）：共享日志集合、一键复制反馈、清空界面。</summary>
     public partial class LogWindowViewModel : ObservableObject, IDisposable
     {
-        private const int MaxLines = 2000;
-        private readonly ILogService _log;
+        private const string DefaultCopyText = "一键复制日志";
+        private const string EmptyLogText = "没有日志可复制";
+        private const string CopySuccessText = "复制成功!";
+        private const int ResetDelayMilliseconds = 1500;
 
-        public ObservableCollection<string> Lines { get; } = new();
+        private readonly IClipboardService _clipboardService;
+        private CancellationTokenSource? _resetCts;
+        private bool _isDisposed;
 
-        [ObservableProperty] private bool _autoScroll = true;
+        /// <summary>与 StartPageViewModel 共享的日志集合（cap 200，主界面用）。</summary>
+        public ObservableCollection<string> Logs { get; }
 
-        public LogWindowViewModel(ILogService log)
+        [ObservableProperty]
+        private string _copyButtonText = DefaultCopyText;
+
+        public LogWindowViewModel(IClipboardService clipboardService, ILogBufferService logBuffer)
         {
-            _log = log;
-            _log.OnLogReceived += OnLogReceived;
-            _log.LogInfo("[LOG] 日志窗口已打开");
+            _clipboardService = clipboardService;
+            Logs = logBuffer.Logs;
         }
 
-        private void OnLogReceived(string line)
+        /// <summary>复制反馈：由窗口在复制完成后调用。copiedLines ≤ 0 显示"没有日志可复制"。</summary>
+        public async void ShowCopyFeedback(int copiedLines)
         {
-            var dispatcher = Application.Current?.Dispatcher;
-            if (dispatcher == null) return;
-            dispatcher.BeginInvoke(new Action(() =>
+            if (_isDisposed) return;
+
+            _resetCts?.Cancel();
+            _resetCts?.Dispose();
+            _resetCts = new CancellationTokenSource();
+            CancellationToken token = _resetCts.Token;
+
+            CopyButtonText = copiedLines > 0 ? CopySuccessText : EmptyLogText;
+
+            try
             {
-                Lines.Add(line);
-                while (Lines.Count > MaxLines) Lines.RemoveAt(0);
-            }));
+                await Task.Delay(ResetDelayMilliseconds, token);
+                CopyButtonText = DefaultCopyText;
+            }
+            catch (OperationCanceledException) { }
         }
 
         [RelayCommand]
         private void Clear()
         {
-            Lines.Clear();
-            int deleted = _log.ClearLogFiles();
-            _log.LogInfo($"[LOG] 日志已清空（删除 {deleted} 个历史日志文件）");
+            if (_isDisposed) return;
+            Logs.Clear();
         }
 
-        public void Dispose() => _log.OnLogReceived -= OnLogReceived;
+        public void Dispose()
+        {
+            if (_isDisposed) return;
+            _isDisposed = true;
+
+            _resetCts?.Cancel();
+            _resetCts?.Dispose();
+            _resetCts = null;
+        }
     }
 }

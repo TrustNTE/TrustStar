@@ -1,0 +1,22 @@
+{
+  "Id": "auto_15505",
+  "DungeonName": "记忆50：专家·强敌对决",
+  "Name": "记忆50：专家·强敌对决 · 首领·雷电食人魔",
+  "BossName": "首领·雷电食人魔",
+  "Description": "（副本监控 profile 由正式服副本全量解包自动生成：BOSS 1 个、技能池 7 条，其中 DBM 官方显示名 0 条；危险级别/目标/建议/告警 Buff/语音素材待补充）",
+  "GenericWarnClip": "skill_generic",
+  "TeamAlertClip": "team_alert",
+  "BossPhases": [
+    {"BossName": "首领·雷电食人魔", "SkillIds": [2002402, 2002403, 2002404, 2002405, 2002406, 2002407, 2002409]}
+  ],
+  "Skills": [
+    { "SkillId": 2002402, "Name": "雷电食人魔重踏", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 2002403, "Name": "雷电食人魔强力挥击", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 2002404, "Name": "雷电食人魔二连挥击", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 2002405, "Name": "雷电食人魔旋转重击", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 2002406, "Name": "雷电食人魔三连击", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 2002407, "Name": "雷电食人魔雷怒", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 2002409, "Name": "雷电食人魔跳劈", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false }
+  ],
+  "AlertBuffs": []
+}

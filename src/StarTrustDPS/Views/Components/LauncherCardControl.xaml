@@ -1,0 +1,40 @@
+<UserControl x:Class="StarTrustDPS.Views.Components.LauncherCardControl"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
+             FontFamily="{StaticResource AppFontRegular}">
+
+    <!-- 同时启动星痕共鸣：UI 与交互移植自 TrustNTE StartPage 的 LauncherCardControl，路径改为通过注册表寻找 WeGame -->
+    <ui:CardExpander Margin="0,0,0,12" ContentPadding="0" Icon="{ui:SymbolIcon LinkSquare24}" IsExpanded="False">
+        <ui:CardExpander.Header>
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <StackPanel Grid.Column="0" VerticalAlignment="Center">
+                    <ui:TextBlock FontTypography="Body" Text="同时启动星痕共鸣"
+                                  Foreground="{ui:ThemeResource TextFillColorPrimaryBrush}" />
+                    <ui:TextBlock FontTypography="Caption" Foreground="{ui:ThemeResource TextFillColorSecondaryBrush}"
+                                  Text="启动时，如果星痕共鸣未运行，则自动通过 WeGame 打开星痕共鸣页" />
+                </StackPanel>
+                <ui:ToggleSwitch Grid.Column="1" Margin="0,0,24,0" IsChecked="{Binding StartGameTogether, Mode=TwoWay}" VerticalAlignment="Center" />
+            </Grid>
+        </ui:CardExpander.Header>
+        <StackPanel>
+            <Separator Margin="-18,0" BorderThickness="0,1,0,0" />
+            <Grid Margin="16">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <ui:TextBox Grid.Column="0" Margin="0,0,10,0"
+                            Text="{Binding GamePath, UpdateSourceTrigger=PropertyChanged}"
+                            PlaceholderText="请点击右侧自动获取或浏览选择 WeGame（wegame.exe），或直接粘贴路径..." />
+                <ui:Button Grid.Column="1" Content="自动获取" Margin="0,0,8,0" Command="{Binding AutoDetectGamePathCommand}" />
+                <ui:Button Grid.Column="2" Content="浏览" Margin="0,0,36,0" Command="{Binding BrowseGamePathCommand}" />
+            </Grid>
+        </StackPanel>
+    </ui:CardExpander>
+</UserControl>

@@ -6,6 +6,7 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <UseWPF>true</UseWPF>
+    <UseWindowsForms>true</UseWindowsForms>
     <LangVersion>latest</LangVersion>
     <AssemblyName>TrustStar-Trust与你同在！</AssemblyName>
     <RootNamespace>StarTrustDPS</RootNamespace>
@@ -18,11 +19,17 @@
     <FileVersion>1.0.0.0</FileVersion>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <DebugType>embedded</DebugType>
-    <NoWarn>$(NoWarn);CA1416</NoWarn>
+    <NoWarn>$(NoWarn);CA1416;WFAC010</NoWarn>
     <!-- 更新器 SHA256：CI 构建期先编更新器（固定版本 0.0.10）、算哈希，再通过 -p:UpdaterSha256=... 注入。
          本地开发不带该参数（留空），运行时跳过更新器哈希校验。 -->
     <UpdaterSha256 Condition="'$(UpdaterSha256)' == ''"></UpdaterSha256>
   </PropertyGroup>
+
+  <!-- UseWindowsForms 只为 MouseKeyHook 提供 WinForms 键值类型；移除它带来的全局 using，避免与 WPF 类型重名。 -->
+  <ItemGroup>
+    <Using Remove="System.Windows.Forms" />
+    <Using Remove="System.Drawing" />
+  </ItemGroup>
 
   <!-- 把 CI 注入的更新器哈希写入程序集元数据，UpdateService 运行时读取。
        仅在非空时生成该特性：本地构建没有这个特性，本身就是「跳过校验」的明确标志。 -->
@@ -45,11 +52,16 @@
   <ItemGroup>
     <PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.2" />
     <PackageReference Include="Google.Protobuf" Version="3.21.9" />
+    <PackageReference Include="Markdig" Version="1.5.1" />
+    <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.4314.35" />
     <PackageReference Include="SharpDX.Direct3D11" Version="4.2.0" />
     <PackageReference Include="OpenCvSharp4.runtime.win" Version="4.13.0.20260627" />
     <PackageReference Include="OpenCvSharp4.Windows" Version="4.13.0.20260627" />
     <PackageReference Include="OpenCvSharp4.Extensions" Version="4.13.0.20260627" />
     <PackageReference Include="Microsoft.Extensions.DependencyInjection" Version="9.0.4" />
+    <!-- OCR 推理（与 TrustSP 同版本，PP-OCR rec ONNX CPU 推理） -->
+    <PackageReference Include="Microsoft.ML.OnnxRuntime.DirectML" Version="1.24.4" />
+    <PackageReference Include="MouseKeyHook" Version="5.7.1" />
     <PackageReference Include="SharpPcap" Version="6.3.1" />
     <PackageReference Include="WPF-UI" Version="4.3.0" />
     <PackageReference Include="WPF-UI.Tray" Version="4.3.0" />
@@ -60,15 +72,29 @@
   <ItemGroup>
     <Resource Include="Assets\titlelogo.ico" />
     <Resource Include="Assets\titlelogo.png" />
+    <Resource Include="Assets\Star01.png" />
+    <Resource Include="Assets\Star02.png" />
+    <Resource Include="Assets\Star03.png" />
+    <Resource Include="Assets\Star04.png" />
     <Resource Include="Assets\Fonts\MiSans-Regular.ttf" />
     <Resource Include="Assets\Fonts\MiSans-Semibold.ttf" />
+    <Resource Include="Views\Windows\Assets\icon_github.png" />
+    <Resource Include="Views\Windows\Assets\icon_baidu.png" />
+    <Resource Include="Views\Windows\Assets\icon_qq.png" />
   </ItemGroup>
 
   <ItemGroup>
     <None Include="Assets\Data\**\*" CopyToOutputDirectory="PreserveNewest" />
+    <!-- 版本活动目录：随程序输出到 UserData\VersionActivities\activities.json -->
+    <None Include="UserData\**\*" CopyToOutputDirectory="PreserveNewest" />
+    <!-- OCR 模型目录（rec.onnx + rec.yml，完整复制自 TrustSP） -->
+    <None Include="Assets\Models\Ocr_Models\**\*" CopyToOutputDirectory="PreserveNewest" />
     <None Include="Assets\Avatars\**\*" CopyToOutputDirectory="PreserveNewest" />
     <None Include="Assets\Icons\**\*.png" CopyToOutputDirectory="PreserveNewest" />
     <None Include="Assets\Profession\**\*.png" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="Assets\RealtimeTriggers\**\*" CopyToOutputDirectory="PreserveNewest" />
+    <!-- 快捷键、键鼠驱动等说明文档（Markdown，由软件内文档阅读器打开） -->
+    <None Include="Assets\Docs\**\*" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
   <!-- 本地构建（未注入 UpdaterSha256）时由本 Target 产出更新器并放进发布目录。

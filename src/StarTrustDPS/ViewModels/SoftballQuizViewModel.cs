@@ -4,6 +4,8 @@ using System.Windows.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using StarTrustDPS.Models;
+using StarTrustDPS.Services;
+using StarTrustDPS.Services.Capture;
 using StarTrustDPS.Services.Implementations;
 using StarTrustDPS.Services.Interfaces;
 using StarTrustDPS.Views.Pages;
@@ -18,7 +20,7 @@ namespace StarTrustDPS.ViewModels
     /// 4) 提供作答区坐标校准与题库重载等操作。
     /// 注意：在 App 启动时即被解析为单例，未打开页面也会持续驱动遮罩与倒计时。
     /// </summary>
-    public partial class SoftballQuizViewModel : ObservableObject, IDisposable
+    public partial class SoftballQuizViewModel : ObservableObject, IDisposable, ICaptureBusinessModule
     {
         private const int MaxEventRows = 40;
         private const int AutoBindIntervalMs = 1500;
@@ -29,6 +31,7 @@ namespace StarTrustDPS.ViewModels
         private readonly IConfigService _config;
         private readonly IWindowService _windowService;
         private readonly IDpsEngine _engine;
+        private readonly CaptureBusinessLifecycleService _lifecycle;
         private readonly ILogService _log;
         private readonly DispatcherTimer _timer;
 
@@ -49,6 +52,56 @@ namespace StarTrustDPS.ViewModels
         /// <summary>遮罩位置下拉框选项：左上 / 中上 / 右上 / 正中 / 左下 / 中下 / 右下。</summary>
         public IReadOnlyList<OverlayAnchorOption> OverlayAnchorOptions { get; } =
             OverlayLayout.AllAnchors.Select(a => new OverlayAnchorOption(a)).ToList();
+
+        // ── 版本活动运行状态 ──
+        /// <summary>版本活动「启动/停止」控制：默认不启动，需用户手动启动且依赖截图引擎；停止后不再显示答题遮罩、不再播报判定语音。</summary>
+        [ObservableProperty] private bool _isActivityRunning;
+
+        public bool StartActivity()
+        {
+            if (!EngineGuard.EnsureReady()) return false;
+            IsActivityRunning = true;
+            OperationMessage = "软弹弹问答时间已启动：抓包识别、游戏遮罩与语音播报已生效";
+            return true;
+        }
+
+        public void StopActivity()
+        {
+            bool wasActive = IsActivityRunning || _previewActive || _overlayShown;
+            IsActivityRunning = false;
+            _previewActive = false;
+            PreviewButtonText = "预览遮罩";
+            if (_overlayShown)
+            {
+                _windowService.HideSoftballQuizOverlay();
+                _overlayShown = false;
+            }
+            try { _voice.Stop(); } catch { }
+            if (wasActive) OperationMessage = "软弹弹问答已停止：已隐藏答题遮罩并暂停判定语音";
+        }
+
+        public string BusinessName => "软弹弹问答";
+
+        /// <summary>截图引擎停止时终止软弹弹问答：关闭活动开关、隐藏遮罩、停止语音并清空当前题目状态。</summary>
+        public bool StopForCaptureEngineStopped()
+        {
+            var dispatcher = Application.Current?.Dispatcher;
+            if (dispatcher != null && !dispatcher.CheckAccess())
+            {
+                if (dispatcher.HasShutdownStarted) return false;
+                return (bool)dispatcher.Invoke(new Func<bool>(StopForCaptureEngineStopped));
+            }
+
+            if (_disposed) return false;
+            bool wasActive = IsActivityRunning || _previewActive || _overlayShown;
+            StopActivity();
+            if (!wasActive) return false;
+
+            _quiz.Reset();
+            OperationMessage = "截图引擎已停止，软弹弹问答已自动终止";
+            _log.LogInfo("[软弹弹问答] 截图引擎已停止，已终止问答业务并隐藏遮罩");
+            return true;
+        }
 
         // ── 标题 / 状态 ──
         [ObservableProperty] private string _headerBadgeText = "题库加载中…";
@@ -106,6 +159,7 @@ namespace StarTrustDPS.ViewModels
             IConfigService config,
             IWindowService windowService,
             IDpsEngine engine,
+            CaptureBusinessLifecycleService lifecycle,
             ILogService log)
         {
             _quiz = quiz;
@@ -115,6 +169,7 @@ namespace StarTrustDPS.ViewModels
             _config = config;
             _windowService = windowService;
             _engine = engine;
+            _lifecycle = lifecycle;
             _log = log;
 
             var cfg = _config.Current;
@@ -154,6 +209,7 @@ namespace StarTrustDPS.ViewModels
             };
             _timer.Tick += OnTimerTick;
             _timer.Start();
+            _lifecycle.Register(this);
         }
 
         // ───────────── 事件订阅（来自后台线程，统一切 UI）─────────────
@@ -168,6 +224,7 @@ namespace StarTrustDPS.ViewModels
 
         private void OnJudgmentEvaluated(SoftballQuizJudgmentEvent e)
         {
+            if (!IsActivityRunning) return;
             // 语音直接在抓包/定时器线程触发：VoiceService 内部会自己切 UI 线程播放文件或在后台线程 TTS
             string voiceText;
             if (_voice.IsEnabled)
@@ -224,7 +281,7 @@ namespace StarTrustDPS.ViewModels
                 OperationMessage = "遮罩预览已自动关闭";
             }
 
-            bool realActive = snapshot.IsActive;
+            bool realActive = snapshot.IsActive && IsActivityRunning;
             bool previewNow = _previewActive && !realActive;
             SoftballQuizSnapshot? overlaySnapshot = null;
             if (realActive) overlaySnapshot = snapshot;
@@ -327,7 +384,7 @@ namespace StarTrustDPS.ViewModels
             IsCapturing = _engine.IsCapturing;
             CaptureStatusText = IsCapturing
                 ? "抓包：运行中（出题 / 公布答案 / 自身坐标均来自当前抓包链路）"
-                : "抓包：未启动 · 请先到「实时统计」页启动抓包";
+                : "抓包：未启动 · 请先到「启动」页点击启动";
         }
 
         private void RefreshWindowState()
@@ -580,9 +637,9 @@ namespace StarTrustDPS.ViewModels
         }
 
         [RelayCommand]
-        private async Task GoCapturePageAsync()
+        private async Task GoStartPageAsync()
         {
-            await _windowService.ShowPageAsync(typeof(DashboardPage));
+            await _windowService.ShowPageAsync(typeof(StartPage));
         }
 
         // ───────────── 开关变更：写配置 ─────────────
@@ -635,6 +692,7 @@ namespace StarTrustDPS.ViewModels
         {
             if (_disposed) return;
             _disposed = true;
+            try { _lifecycle.Unregister(this); } catch { }
             _timer.Stop();
             _timer.Tick -= OnTimerTick;
             _quiz.SnapshotChanged -= OnSnapshotChanged;

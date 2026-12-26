@@ -1,0 +1,22 @@
+{
+  "Id": "auto_15508",
+  "DungeonName": "记忆40：专家·强敌对决",
+  "Name": "记忆40：专家·强敌对决 · 寒霜食人魔",
+  "BossName": "寒霜食人魔",
+  "Description": "（副本监控 profile 由正式服副本全量解包自动生成：BOSS 1 个、技能池 7 条，其中 DBM 官方显示名 0 条；危险级别/目标/建议/告警 Buff/语音素材待补充）",
+  "GenericWarnClip": "skill_generic",
+  "TeamAlertClip": "team_alert",
+  "BossPhases": [
+    {"BossName": "寒霜食人魔", "SkillIds": [1002801, 1002802, 1002803, 1002804, 1002805, 1002807, 1002808]}
+  ],
+  "Skills": [
+    { "SkillId": 1002805, "Name": "寒冰形态", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 1002802, "Name": "红光技-毁天灭地锤", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 1002804, "Name": "冰雾", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 1002807, "Name": "寒霜践踏", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 1002803, "Name": "旋风锤", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 1002808, "Name": "防御形态", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 1002801, "Name": "食人魔三连击", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false }
+  ],
+  "AlertBuffs": []
+}

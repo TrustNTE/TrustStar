@@ -1,0 +1,22 @@
+{
+  "Id": "auto_12050",
+  "DungeonName": "巨型机像讨伐战",
+  "Name": "巨型机像讨伐战 · 班哈尔特巨型机像",
+  "BossName": "班哈尔特巨型机像",
+  "Description": "巨型机像讨伐战 （副本监控 profile 由正式服副本全量解包自动生成：BOSS 1 个、技能池 7 条，其中 DBM 官方显示名 0 条；危险级别/目标/建议/告警 Buff/语音素材待补充）",
+  "GenericWarnClip": "skill_generic",
+  "TeamAlertClip": "team_alert",
+  "BossPhases": [
+    {"BossName": "班哈尔特巨型机像", "SkillIds": [301718, 301730, 301731, 301732, 301733, 301734, 301735]}
+  ],
+  "Skills": [
+    { "SkillId": 301731, "Name": "大机器人受击headbehind", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 301730, "Name": "大机器人受击leg", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 301718, "Name": "大机器人受击Upleft", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 301732, "Name": "大机器人导弹（安德拉讨伐战专用）", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 301733, "Name": "大机器人右手捶地（安德拉讨伐战）", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 301734, "Name": "大机器人左手捶地（安德拉讨伐战）", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 301735, "Name": "大机器人双手捶地（安德拉讨伐战）", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false }
+  ],
+  "AlertBuffs": []
+}

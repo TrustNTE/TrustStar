@@ -1,0 +1,29 @@
+{
+  "Id": "auto_18501",
+  "DungeonName": "记忆8：普通·团队辅助",
+  "Name": "记忆8：普通·团队辅助 · 姆克王/寒霜食人魔",
+  "BossName": "姆克王/寒霜食人魔",
+  "Description": "（副本监控 profile 由正式服副本全量解包自动生成：BOSS 2 个、技能池 13 条，其中 DBM 官方显示名 0 条；危险级别/目标/建议/告警 Buff/语音素材待补充）",
+  "GenericWarnClip": "skill_generic",
+  "TeamAlertClip": "team_alert",
+  "BossPhases": [
+    {"BossName": "姆克王", "SkillIds": [2002701, 2002702, 2002703, 2002705, 2002707, 2002708, 2002711, 2002712]},
+    {"BossName": "寒霜食人魔", "SkillIds": [1002801, 1002803, 1002804, 1002807, 1002809]}
+  ],
+  "Skills": [
+    { "SkillId": 2002702, "Name": "姆克王斜劈", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 2002703, "Name": "姆克王突刺", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 2002705, "Name": "姆克王旋转打击", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 2002708, "Name": "姆克之光", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 2002707, "Name": "姆克王强化", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 2002701, "Name": "姆克王冲锋", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 2002711, "Name": "姆克王旋风哦哟哟旋风（大秘境AI小队用）", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 2002712, "Name": "共鸣-强疗脉冲", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 1002804, "Name": "冰雾", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 1002807, "Name": "寒霜践踏", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 1002803, "Name": "旋风锤", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 1002809, "Name": "寒冰形态（大秘境AI小队用）", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 1002801, "Name": "食人魔三连击", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false }
+  ],
+  "AlertBuffs": []
+}

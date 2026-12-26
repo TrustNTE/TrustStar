@@ -1,0 +1,18 @@
+{
+  "Id": "auto_5812",
+  "DungeonName": "冰之玉响",
+  "Name": "冰之玉响 · ？？？/克劳斯·阿纳托尔·斯特林",
+  "BossName": "？？？/克劳斯·阿纳托尔·斯特林",
+  "Description": "高原支线帮助博伊斯突破幻觉 （副本监控 profile 由正式服副本全量解包自动生成：BOSS 2 个、技能池 2 条，其中 DBM 官方显示名 0 条；危险级别/目标/建议/告警 Buff/语音素材待补充）",
+  "GenericWarnClip": "skill_generic",
+  "TeamAlertClip": "team_alert",
+  "BossPhases": [
+    {"BossName": "？？？", "SkillIds": [101401]},
+    {"BossName": "克劳斯·阿纳托尔·斯特林", "SkillIds": [2900717]}
+  ],
+  "Skills": [
+    { "SkillId": 101401, "Name": "冰龙爪击二连", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 2900717, "Name": "冰龙出场表现-博伊斯父亲用", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false }
+  ],
+  "AlertBuffs": []
+}

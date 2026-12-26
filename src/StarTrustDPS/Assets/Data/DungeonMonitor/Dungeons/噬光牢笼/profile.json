@@ -1,0 +1,33 @@
+{
+  "Id": "auto_6311",
+  "DungeonName": "不稳定空间·噬光牢笼",
+  "Name": "不稳定空间·噬光牢笼 · 噬光者",
+  "BossName": "噬光者",
+  "Description": "噬光者的永夜牢笼。 （副本监控 profile 由正式服副本全量解包自动生成：BOSS 1 个、技能池 18 条，其中 DBM 官方显示名 0 条；危险级别/目标/建议/告警 Buff/语音素材待补充）",
+  "GenericWarnClip": "skill_generic",
+  "TeamAlertClip": "team_alert",
+  "BossPhases": [
+    {"BossName": "噬光者", "SkillIds": [420120, 420121, 420122, 420123, 420124, 420125, 420126, 420127, 420128, 420130, 420131, 420132, 420133, 420135, 420136, 420137, 420138, 420139]}
+  ],
+  "Skills": [
+    { "SkillId": 420120, "Name": "环形点名-协会", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 420121, "Name": "崩解陨星（点1人）-协会", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 420122, "Name": "崩解陨星（点2人）-协会", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 420123, "Name": "召唤偷袭者-协会", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 420124, "Name": "虚蚀兽人锁定火种-协会", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 420125, "Name": "点名崩毁", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 420126, "Name": "爪击二连—协会", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 420127, "Name": "砸地冲击—协会", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 420128, "Name": "爪击三连—协会", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 420130, "Name": "践踏（红光）—协会", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 420131, "Name": "持续攻击火种", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 420133, "Name": "扫射激光（跟踪目标）", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 420132, "Name": "跳跃砸击-表演", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 420135, "Name": "协会boss虚弱", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 420136, "Name": "迅捷顺劈", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 420137, "Name": "虚蚀兽人与裂隙同步点名", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 420138, "Name": "点名引爆", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 420139, "Name": "黑水&钢铁月环", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false }
+  ],
+  "AlertBuffs": []
+}

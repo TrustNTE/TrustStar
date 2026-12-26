@@ -1,0 +1,35 @@
+{
+  "Id": "auto_6591",
+  "DungeonName": "不稳定空间·镜中的审判",
+  "Name": "不稳定空间·镜中的审判 · 反幻想·博伊斯",
+  "BossName": "反幻想·博伊斯",
+  "Description": "本应协助战斗的人形幻想·博伊斯，终在反复唤起中异变为「反幻想」拟态体。令这股破坏力消散的唯一办法，便是将其击溃。 （副本监控 profile 由正式服副本全量解包自动生成：BOSS 1 个、技能池 20 条，其中 DBM 官方显示名 3 条；危险级别/目标/建议/告警 Buff/语音素材待补充）",
+  "GenericWarnClip": "skill_generic",
+  "TeamAlertClip": "team_alert",
+  "BossPhases": [
+    {"BossName": "反幻想·博伊斯", "SkillIds": [3400000, 3400001, 3400002, 3400003, 3400004, 3400005, 3400007, 3400009, 3400010, 3400011, 3400012, 3400013, 3400016, 3400018, 3400019, 3400021, 3400022, 3400023, 3400025, 3400026]}
+  ],
+  "Skills": [
+    { "SkillId": 3400000, "Name": "普攻子弹", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 3400001, "Name": "普攻冰柱", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 3400002, "Name": "追击", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 3400003, "Name": "死刑", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 3400004, "Name": "AOE", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 3400005, "Name": "冰华万象", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": true },
+    { "SkillId": 3400007, "Name": "星轨前后左右刀", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 3400009, "Name": "召唤普通分身", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 3400010, "Name": "分散点名", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 3400011, "Name": "分摊点名", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 3400012, "Name": "二运DD-废弃", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 3400013, "Name": "三连吹风", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 3400016, "Name": "回场中", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 3400018, "Name": "九连环", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 3400019, "Name": "召唤钢铁分身，钢铁是龙卷", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 3400021, "Name": "月环", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 3400022, "Name": "半场刀", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 3400023, "Name": "暴风雪", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": true },
+    { "SkillId": 3400025, "Name": "冰之狂想曲", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": true },
+    { "SkillId": 3400026, "Name": "普通回场中", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false }
+  ],
+  "AlertBuffs": []
+}

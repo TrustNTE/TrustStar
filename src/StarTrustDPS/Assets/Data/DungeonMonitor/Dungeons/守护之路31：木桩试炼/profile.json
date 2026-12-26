@@ -1,0 +1,16 @@
+{
+  "Id": "auto_24650",
+  "DungeonName": "守护之路31：木桩试炼",
+  "Name": "守护之路31：木桩试炼 · 精英守护木桩",
+  "BossName": "精英守护木桩",
+  "Description": "（副本监控 profile 由正式服副本全量解包自动生成：BOSS 1 个、技能池 1 条，其中 DBM 官方显示名 0 条；危险级别/目标/建议/告警 Buff/语音素材待补充）",
+  "GenericWarnClip": "skill_generic",
+  "TeamAlertClip": "team_alert",
+  "BossPhases": [
+    {"BossName": "精英守护木桩", "SkillIds": [12201]}
+  ],
+  "Skills": [
+    { "SkillId": 12201, "Name": "木人普攻", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false }
+  ],
+  "AlertBuffs": []
+}

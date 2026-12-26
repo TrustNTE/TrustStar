@@ -16,8 +16,16 @@ namespace StarTrustDPS.Services.Protocol
         private const long ServiceUuid = 0x0000000063335342L;
         private const long SocialServiceUuid = 0x00000000254c89a3L;
         private const long ChatServiceUuid = 0x0000000009d4a768L;
+        private const long TeamServiceUuid = 0x00000000399fca69L;
         private const int MethodSocialNotify = 1;
         private const int MethodChatNotify = 1;
+
+        private const int MethodTeamNoticeUpdateTeamInfo = 1;
+        private const int MethodTeamNotifyJoinTeam = 3;
+        private const int MethodTeamNotifyLeaveTeam = 4;
+        private const int MethodTeamNoticeDissolve = 13;
+        private const int MethodTeamNotifyActivityState = 14;
+        private const int MethodTeamActivityVoteResult = 17;
         private const int MsgNotify = 2;
         private const int MsgReturn = 3;
         private const int MsgFrameDown = 6;
@@ -33,13 +41,69 @@ namespace StarTrustDPS.Services.Protocol
         private readonly ILogService _log;
         private long _currentUserUuid;
 
+        // 自身场景属性增量累计：服务端可能分多包只带场景名/场景ID/分线中的一部分
+        private readonly object _selfSceneGate = new();
+        private string? _selfSceneName;
+        private int _selfSceneBasicId;
+        private long _selfSceneUuid;
+        private int _selfSceneChannel;
+        private bool _hasSelfSceneName;
+        private bool _hasSelfSceneBasicId;
+        private bool _hasSelfSceneUuid;
+        private bool _hasSelfSceneChannel;
+
+        // Boss 等非玩家实体的读条状态：属性增量只带变化字段，这里按实体 UUID 累积成完整状态再对外发事件
+        private sealed class EnemyEntityState
+        {
+            public int State;
+            public int SkillId;
+            public long SkillBeginTimeMs;
+            public int Combo;
+            public int CastCount;
+            public long TargetUuid;
+            public long Hp;
+            public long MaxHp;
+        }
+        private readonly object _enemyGate = new();
+        private readonly Dictionary<long, EnemyEntityState> _enemyStates = new();
+
         public long CurrentUserUid => _currentUserUuid != 0 ? _currentUserUuid >> 16 : 0;
 
         /// <summary>场景服 0x08 文本消息推送（软弹弹问答出题/公布答案等）。在抓包线程触发。</summary>
         public event Action<ShowMessageEvent>? ShowMessageReceived;
 
+        /// <summary>场景服 0x08 的 BossDeadlySkillCD（DBM 技能倒计时预告）。在抓包线程触发。</summary>
+        public event Action<BossDeadlySkillCdEvent>? BossDeadlySkillCdReceived;
+
+        /// <summary>Boss 等非玩家实体的读条/目标属性更新（已按实体累积成完整状态）。在抓包线程触发。</summary>
+        public event Action<EnemyEntityAttrEvent>? EnemyEntityAttrsReceived;
+
+        /// <summary>玩家 BuffEffectSync 原始条目（含 BuffId）。在抓包线程触发。</summary>
+        public event Action<PlayerBuffEffectEvent>? PlayerBuffEffectReceived;
+
+        /// <summary>敌方实体打向玩家的伤害事件里 owner_id 是 BuffID 的 Debuff 命中信号（如 885031 蛮血威压）。在抓包线程触发。</summary>
+        public event Action<EnemyDebuffAppliedEvent>? EnemyDebuffApplied;
+
+        /// <summary>当前队伍名单快照（社交资料推送的 team_data 整队名单）。在抓包线程触发。</summary>
+        public event Action<TeamRosterUpdatedEvent>? TeamRosterUpdated;
+
         /// <summary>0x2e SyncToMeDeltaInfo 中自身实体的世界坐标（attr 52 / 53）。在抓包线程触发。</summary>
         public event Action<SelfWorldPose>? SelfPoseUpdated;
+
+        /// <summary>自身实体的场景属性变化（attr 340/341/342/343）。在抓包线程触发。</summary>
+        public event Action<SelfSceneInfo>? SelfSceneUpdated;
+
+        /// <summary>TeamNtf 队伍基础信息（队长/队伍 ID/成员数）变化。在抓包线程触发。</summary>
+        public event Action<TeamInfoUpdatedEvent>? TeamInfoUpdated;
+
+        /// <summary>TeamNtf 队伍中其他成员离队。在抓包线程触发。</summary>
+        public event Action<TeamMemberLeftEvent>? TeamMemberLeft;
+
+        /// <summary>TeamNtf 进副本活动状态变化。在抓包线程触发。</summary>
+        public event Action<TeamActivityEvent>? TeamActivityUpdated;
+
+        /// <summary>TeamNtf 队员确认/取消结果。在抓包线程触发。</summary>
+        public event Action<TeamVoteResultEvent>? TeamVoteResultReceived;
 
         public PacketProcessor(DpsStatistics stats, ILogService log)
         {
@@ -53,12 +117,76 @@ namespace StarTrustDPS.Services.Protocol
         {
             _currentUserUuid = 0;
             _stats.CurrentPlayerUid = null;
+            lock (_enemyGate) _enemyStates.Clear();
+            ResetSelfSceneContext();
+        }
+
+        /// <summary>清空已累计的自身场景属性，换场景后等待新场景的首包属性重新建立状态。</summary>
+        public void ResetSelfSceneContext()
+        {
+            lock (_selfSceneGate)
+            {
+                _selfSceneName = null;
+                _selfSceneBasicId = 0;
+                _selfSceneUuid = 0;
+                _selfSceneChannel = 0;
+                _hasSelfSceneName = false;
+                _hasSelfSceneBasicId = false;
+                _hasSelfSceneUuid = false;
+                _hasSelfSceneChannel = false;
+            }
+        }
+
+        private static string ServiceDisplayName(ulong serviceUuid) => serviceUuid switch
+        {
+            (ulong)ServiceUuid => "场景服",
+            (ulong)SocialServiceUuid => "社交服",
+            (ulong)ChatServiceUuid => "聊天服",
+            (ulong)TeamServiceUuid => "队伍服",
+            _ => $"0x{serviceUuid:X16}"
+        };
+
+        private static string MethodDisplayName(ulong serviceUuid, int methodId)
+        {
+            if (serviceUuid == (ulong)ChatServiceUuid) return methodId == MethodChatNotify ? "ChatNotify" : "ChatNtf";
+            if (serviceUuid == (ulong)SocialServiceUuid) return methodId == MethodSocialNotify ? "SocialNotify" : "SocialNtf";
+            if (serviceUuid == (ulong)TeamServiceUuid)
+            {
+                return methodId switch
+                {
+                    MethodTeamNoticeUpdateTeamInfo => "NoticeUpdateTeamInfo",
+                    MethodTeamNotifyJoinTeam => "NotifyJoinTeam",
+                    MethodTeamNotifyLeaveTeam => "NotifyLeaveTeam",
+                    MethodTeamNoticeDissolve => "NoticeTeamDissolve",
+                    MethodTeamNotifyActivityState => "NotifyTeamActivityState",
+                    MethodTeamActivityVoteResult => "TeamActivityVoteResult",
+                    _ => $"TeamNtf"
+                };
+            }
+            return methodId switch
+            {
+                MethodSyncNearEntities => "SyncNearEntities",
+                MethodShowMessage => "ShowMessage",
+                MethodSyncContainerData => "SyncContainerData",
+                MethodSyncContainerDirtyData => "SyncContainerDirtyData",
+                MethodSyncNearDeltaInfo => "SyncNearDeltaInfo",
+                MethodSyncToMeDeltaInfo => "SyncToMeDeltaInfo",
+                _ => "Unknown"
+            };
+        }
+
+        private static string HexPreview(byte[] data, int maxBytes = 32)
+        {
+            if (data == null || data.Length == 0) return string.Empty;
+            int n = Math.Min(maxBytes, data.Length);
+            string hex = Convert.ToHexString(data, 0, n);
+            return data.Length > n ? hex + "..." : hex;
         }
 
         public void ProcessPacket(byte[] packets)
         {
             try { ProcessPacketCore(packets, 0); }
-            catch (Exception ex) { _log.LogDebug($"[PROTO] 解析失败：{ex.Message}"); }
+            catch (Exception ex) { _log.LogPacket($"[PROTO] 解析失败：{ex.Message}"); }
         }
 
         private void ProcessPacketCore(byte[] buf, int depth)
@@ -70,7 +198,7 @@ namespace StarTrustDPS.Services.Protocol
                 uint packetSize = ReadUInt32BE(buf, offset);
                 if (packetSize < 6 || packetSize > (uint)(buf.Length - offset))
                 {
-                    _log.LogDebug($"[PROTO] 无效包长度 {packetSize}，剩余 {buf.Length - offset}");
+                    _log.LogPacket($"无效包长度 {packetSize}，剩余 {buf.Length - offset}");
                     return;
                 }
 
@@ -90,20 +218,27 @@ namespace StarTrustDPS.Services.Protocol
                         cursor += 4; // serverSequenceId
                         if (cursor < frameEnd)
                         {
-                            var nested = buf.AsSpan(cursor, frameEnd - cursor).ToArray();
+                            int nestedRawLen = frameEnd - cursor;
+                            var nested = buf.AsSpan(cursor, nestedRawLen).ToArray();
                             if (isZstd)
                             {
                                 var decompressed = TryDecompress(nested);
-                                if (decompressed == null) break;
+                                if (decompressed == null)
+                                {
+                                    _log.LogPacket($"FrameDown 解压失败 len={nestedRawLen}");
+                                    break;
+                                }
                                 nested = decompressed;
                             }
+                            _log.LogPacket($"RX FrameDown len={packetSize} zstd={isZstd} 内层长度={nested.Length}");
                             ProcessPacketCore(nested, depth + 1);
                         }
                         break;
                     case MsgReturn:
+                        _log.LogPacket($"RX Return len={packetSize}");
                         break;
                     default:
-                        _log.LogDebug($"[PROTO] 忽略消息类型 {msgType}");
+                        _log.LogPacket($"忽略消息类型 {msgType} len={packetSize}");
                         break;
                 }
                 offset = frameEnd;
@@ -112,14 +247,23 @@ namespace StarTrustDPS.Services.Protocol
 
         private void ProcessNotify(byte[] buf, int cursor, int frameEnd, bool isZstd)
         {
-            if (cursor + 16 > frameEnd) return;
+            if (cursor + 16 > frameEnd)
+            {
+                _log.LogPacket($"Notify 头部不足 len={Math.Max(0, frameEnd - cursor)}");
+                return;
+            }
             ulong serviceUuid = ReadUInt64BE(buf, cursor);
             int methodId = (int)ReadUInt32BE(buf, cursor + 12);
             cursor += 16;
 
-            if (serviceUuid != (ulong)ServiceUuid && serviceUuid != (ulong)SocialServiceUuid && serviceUuid != (ulong)ChatServiceUuid)
+            string svcName = ServiceDisplayName(serviceUuid);
+            string methodName = MethodDisplayName(serviceUuid, methodId);
+            int rawLen = frameEnd - cursor;
+
+            if (serviceUuid != (ulong)ServiceUuid && serviceUuid != (ulong)SocialServiceUuid &&
+                serviceUuid != (ulong)ChatServiceUuid && serviceUuid != (ulong)TeamServiceUuid)
             {
-                _log.LogDebug($"[PROTO] 跳过非目标服务 Notify：{serviceUuid:X}");
+                _log.LogPacket($"RX 跳过非目标服务 {svcName} method=0x{methodId:X}({methodName}) len={rawLen}");
                 return;
             }
 
@@ -127,9 +271,16 @@ namespace StarTrustDPS.Services.Protocol
             if (isZstd)
             {
                 var decompressed = TryDecompress(payload);
-                if (decompressed == null) return;
+                if (decompressed == null)
+                {
+                    _log.LogPacket($"RX 解压失败 {svcName} method=0x{methodId:X}({methodName}) len={rawLen}");
+                    return;
+                }
                 payload = decompressed;
             }
+
+            _log.LogPacket($"RX {svcName} method=0x{methodId:X}({methodName}) len={rawLen}" +
+                           (isZstd ? $" 解压后={payload.Length}" : string.Empty));
 
             if (serviceUuid == (ulong)ChatServiceUuid)
             {
@@ -143,6 +294,12 @@ namespace StarTrustDPS.Services.Protocol
                 return;
             }
 
+            if (serviceUuid == (ulong)TeamServiceUuid)
+            {
+                ProcessTeamNotify(methodId, payload);
+                return;
+            }
+
             switch (methodId)
             {
                 case MethodSyncNearEntities: ProcessSyncNearEntities(payload); break;
@@ -151,38 +308,170 @@ namespace StarTrustDPS.Services.Protocol
                 case MethodSyncContainerDirtyData: ProcessSyncContainerDirtyData(payload); break;
                 case MethodSyncNearDeltaInfo: ProcessSyncNearDeltaInfo(payload); break;
                 case MethodSyncToMeDeltaInfo: ProcessSyncToMeDeltaInfo(payload); break;
-                default: _log.LogDebug($"[PROTO] 跳过 Notify methodId={methodId}"); break;
+                default:
+                    _log.LogPacket($"跳过未知 Notify method=0x{methodId:X} len={payload.Length} payload={HexPreview(payload)}");
+                    break;
+            }
+        }
+
+        private void ProcessTeamNotify(int methodId, byte[] payload)
+        {
+            try
+            {
+                switch (methodId)
+                {
+                    case MethodTeamNoticeUpdateTeamInfo:
+                    {
+                        var info = TeamProtoDecoder.DecodeNoticeUpdateTeamInfo(payload);
+                        if (info == null) return;
+                        _log.LogPacket($"[PROTO] TeamInfo(NoticeUpdateTeamInfo) team={info.TeamId} leader={info.LeaderId}");
+                        TeamInfoUpdated?.Invoke(new TeamInfoUpdatedEvent
+                        {
+                            TeamId = info.TeamId,
+                            LeaderId = info.LeaderId,
+                            SelfCharId = CurrentUserUid,
+                            Source = "NoticeUpdateTeamInfo"
+                        });
+                        break;
+                    }
+                    case MethodTeamNotifyJoinTeam:
+                    {
+                        var info = TeamProtoDecoder.DecodeNotifyJoinTeam(payload);
+                        if (info == null) return;
+                        _log.LogPacket($"[PROTO] TeamInfo(NotifyJoinTeam) team={info.TeamId} leader={info.LeaderId}");
+                        TeamInfoUpdated?.Invoke(new TeamInfoUpdatedEvent
+                        {
+                            TeamId = info.TeamId,
+                            LeaderId = info.LeaderId,
+                            SelfCharId = CurrentUserUid,
+                            MemberCount = info.MemberCount,
+                            Source = "NotifyJoinTeam"
+                        });
+                        break;
+                    }
+                    case MethodTeamNotifyLeaveTeam:
+                    {
+                        long charId = TeamProtoDecoder.DecodeNotifyLeaveCharId(payload) ?? 0;
+                        _log.LogPacket($"[PROTO] TeamLeave charId={charId} self={CurrentUserUid}");
+                        if (charId != 0 && charId == CurrentUserUid)
+                        {
+                            TeamInfoUpdated?.Invoke(new TeamInfoUpdatedEvent
+                            {
+                                TeamId = 0,
+                                LeaderId = 0,
+                                SelfCharId = CurrentUserUid,
+                                IsDissolved = true,
+                                Source = "NotifyLeaveTeam"
+                            });
+                        }
+                        else if (charId != 0)
+                        {
+                            TeamMemberLeft?.Invoke(new TeamMemberLeftEvent
+                            {
+                                CharId = charId,
+                                SelfCharId = CurrentUserUid
+                            });
+                        }
+                        break;
+                    }
+                    case MethodTeamNoticeDissolve:
+                        _log.LogPacket("[PROTO] TeamDissolve");
+                        TeamInfoUpdated?.Invoke(new TeamInfoUpdatedEvent
+                        {
+                            SelfCharId = CurrentUserUid,
+                            IsDissolved = true,
+                            Source = "NoticeTeamDissolve"
+                        });
+                        break;
+                    case MethodTeamNotifyActivityState:
+                    {
+                        var activity = TeamProtoDecoder.DecodeNotifyTeamActivityState(payload);
+                        if (activity == null) return;
+                        _log.LogPacket($"[PROTO] TeamActivity state={activity.State} scene={activity.SceneId} creator={activity.CreatorCharId}");
+                        TeamActivityUpdated?.Invoke(new TeamActivityEvent
+                        {
+                            ActivityId = activity.ActivityId,
+                            State = activity.State,
+                            Time = activity.Time,
+                            SceneId = activity.SceneId,
+                            CreatorCharId = activity.CreatorCharId,
+                            AgreeMembers = activity.AgreeMembers.ToArray(),
+                            MemberCharIds = activity.MemberCharIds.ToArray()
+                        });
+                        break;
+                    }
+                    case MethodTeamActivityVoteResult:
+                    {
+                        var result = TeamProtoDecoder.DecodeTeamActivityVoteResult(payload);
+                        if (result == null) return;
+                        _log.LogPacket($"[PROTO] TeamVoteResult code={result.Code} charId={result.CharId}");
+                        TeamVoteResultReceived?.Invoke(new TeamVoteResultEvent
+                        {
+                            Code = result.Code,
+                            CharId = result.CharId
+                        });
+                        break;
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                _log.LogPacket($"[PROTO] TeamNtf method={methodId} 解析异常：{ex.Message}");
             }
         }
 
         private void ProcessShowMessage(byte[] payload)
         {
+            // 0x08 同时承载 DBM 倒计时预告与文本消息：DBM 负载没有 field5 文本，先按 DBM 解，解不出再走文本消息
+            var dbm = DecodeBossDeadlySkillCd(payload);
+            if (dbm != null)
+            {
+                _log.LogPacket($"BossDeadlySkillCD kind={dbm.Kind} skillLevelId={dbm.SkillLevelId} skillId={dbm.SkillId} 持续={dbm.DurationSeconds}s 次数={dbm.ValidCount} serverTime={dbm.ServerTimeMs}");
+                try { BossDeadlySkillCdReceived?.Invoke(dbm); }
+                catch (Exception ex) { _log.LogPacket($"[PROTO] BossDeadlySkillCD 事件处理异常：{ex.Message}"); }
+                return;
+            }
+
             var message = DecodeShowMessage(payload);
-            if (message == null) return;
+            if (message == null)
+            {
+                _log.LogPacket($"ShowMessage 解码失败 len={payload.Length} payload={HexPreview(payload)}");
+                return;
+            }
+            _log.LogPacket($"ShowMessage code={message.Code} msgId={message.MessageId} args=[{string.Join(",", message.Args)}]");
             try { ShowMessageReceived?.Invoke(message); }
-            catch (Exception ex) { _log.LogDebug($"[PROTO] ShowMessage 事件处理异常：{ex.Message}"); }
+            catch (Exception ex) { _log.LogPacket($"[PROTO] ShowMessage 事件处理异常：{ex.Message}"); }
         }
 
         private void ProcessSyncNearDeltaInfo(byte[] payload)
         {
-            var deltas = DecodeSyncNearDeltaInfo(payload);
-            foreach (var delta in deltas) ProcessAoiSyncDelta(delta);
+            List<AoiSyncDelta> deltas;
+            try { deltas = DecodeSyncNearDeltaInfo(payload); }
+            catch (Exception ex) { _log.LogPacket($"[PROTO] SyncNearDeltaInfo 外层解析失败：{ex.Message}"); return; }
+            _log.LogPacket($"SyncNearDeltaInfo deltas={deltas.Count}");
+            foreach (var delta in deltas)
+            {
+                try { ProcessAoiSyncDelta(delta); }
+                catch (Exception ex) { _log.LogPacket($"[PROTO] 单条 delta 处理失败：{ex.Message}"); }
+            }
         }
 
         private void ProcessSyncToMeDeltaInfo(byte[] payload)
         {
             var info = DecodeSyncToMeDeltaInfo(payload);
+            _log.LogPacket($"SyncToMeDeltaInfo entityUid={info.Uuid >> 16} baseDelta={(info.BaseDelta != null ? $"attrs={info.BaseDelta.Attrs?.Attrs.Count ?? 0}" : "无")}");
             if (info.Uuid != 0 && info.Uuid != _currentUserUuid)
             {
                 _currentUserUuid = info.Uuid;
                 string uid = (_currentUserUuid >> 16).ToString();
                 _stats.CurrentPlayerUid = uid;
-                _log.LogInfo($"[DPS] 识别当前玩家 UID：{uid}");
+                _log.LogPacket($"识别当前玩家 UID：{uid}");
             }
             if (info.BaseDelta != null)
             {
                 ProcessAoiSyncDelta(info.BaseDelta);
                 ExtractSelfPose(info.BaseDelta);
+                ExtractSelfSceneFromAttrs(info.BaseDelta.Attrs);
             }
         }
 
@@ -209,21 +498,129 @@ namespace StarTrustDPS.Services.Protocol
             bool hasForward = forwardAttr != null &&
                               TryDecodeAttrFloat3(forwardAttr.RawData, out fx, out fy, out fz);
 
+            _log.LogPacket($"自身坐标 X={x:F1} Y={y:F1} Z={z:F1}" + (hasForward ? $" 朝向=({fx:F1},{fy:F1},{fz:F1})" : string.Empty));
             var pose = new SelfWorldPose(x, y, z, hasForward, fx, fy, fz);
             try { SelfPoseUpdated?.Invoke(pose); }
-            catch (Exception ex) { _log.LogDebug($"[PROTO] SelfPose 事件处理异常：{ex.Message}"); }
+            catch (Exception ex) { _log.LogPacket($"[PROTO] SelfPose 事件处理异常：{ex.Message}"); }
+        }
+
+        /// <summary>
+        /// 从自身属性集合里提取场景属性（attr 340 场景名 / 341 场景基础 ID / 342 场景实例 UUID / 343 分线）。
+        /// 服务端按增量下发，可能一次只带其中一个，需与之前累计值合并后再对外通知。
+        /// </summary>
+        private void ExtractSelfSceneFromAttrs(AttrCollection? attrs)
+        {
+            if (attrs == null || attrs.Attrs.Count == 0) return;
+
+            string? sceneName = null;
+            int sceneBasicId = 0;
+            long sceneUuid = 0;
+            int sceneChannel = 0;
+            bool gotName = false, gotBasicId = false, gotUuid = false, gotChannel = false;
+
+            foreach (var attr in attrs.Attrs)
+            {
+                if (attr.RawData == null || attr.RawData.Length == 0) continue;
+                switch (attr.Id)
+                {
+                    case AttrSceneName:
+                        string? name = DecodeAttrString(attr.RawData)?.Trim().TrimEnd('\0').Trim();
+                        if (!string.IsNullOrWhiteSpace(name))
+                        {
+                            sceneName = name;
+                            gotName = true;
+                        }
+                        break;
+                    case AttrSceneBasicId:
+                        int basicId = DecodeAttrInt32(attr.RawData);
+                        if (basicId > 0)
+                        {
+                            sceneBasicId = basicId;
+                            gotBasicId = true;
+                        }
+                        break;
+                    case AttrSceneUuid:
+                        long uuid = DecodeAttrInt64(attr.RawData);
+                        if (uuid != 0)
+                        {
+                            sceneUuid = uuid;
+                            gotUuid = true;
+                        }
+                        break;
+                    case AttrSceneChannel:
+                        int channel = DecodeAttrInt32(attr.RawData);
+                        if (channel >= 0)
+                        {
+                            sceneChannel = channel;
+                            gotChannel = true;
+                        }
+                        break;
+                }
+            }
+
+            if (!gotName && !gotBasicId && !gotUuid && !gotChannel) return;
+
+            SelfSceneInfo info;
+            lock (_selfSceneGate)
+            {
+                bool changed = false;
+                if (gotName && (!_hasSelfSceneName || !string.Equals(_selfSceneName, sceneName, StringComparison.Ordinal)))
+                {
+                    _selfSceneName = sceneName;
+                    _hasSelfSceneName = true;
+                    changed = true;
+                }
+                if (gotBasicId && (!_hasSelfSceneBasicId || _selfSceneBasicId != sceneBasicId))
+                {
+                    _selfSceneBasicId = sceneBasicId;
+                    _hasSelfSceneBasicId = true;
+                    changed = true;
+                }
+                if (gotUuid && (!_hasSelfSceneUuid || _selfSceneUuid != sceneUuid))
+                {
+                    _selfSceneUuid = sceneUuid;
+                    _hasSelfSceneUuid = true;
+                    changed = true;
+                }
+                if (gotChannel && (!_hasSelfSceneChannel || _selfSceneChannel != sceneChannel))
+                {
+                    _selfSceneChannel = sceneChannel;
+                    _hasSelfSceneChannel = true;
+                    changed = true;
+                }
+                // 同一份属性被 0x2e 与 0x2d 两条路径各读一次时不重复对外发通知
+                if (!changed) return;
+
+                info = new SelfSceneInfo(
+                    _selfSceneName,
+                    _selfSceneBasicId,
+                    _selfSceneUuid,
+                    _selfSceneChannel,
+                    _hasSelfSceneName,
+                    _hasSelfSceneBasicId,
+                    _hasSelfSceneUuid,
+                    _hasSelfSceneChannel);
+            }
+
+            _log.LogPacket($"自身场景属性：name={info.RawSceneName ?? "-"} id={info.SceneBasicId} uuid={info.SceneUuid} channel={info.Channel}");
+            try { SelfSceneUpdated?.Invoke(info); }
+            catch (Exception ex) { _log.LogPacket($"[PROTO] SelfScene 事件处理异常：{ex.Message}"); }
         }
 
         private void ProcessAoiSyncDelta(AoiSyncDelta delta)
         {
             if (delta.Uuid == 0) return;
+            // 自身场景属性偶尔会跟在 0x2d / 0x06 的自身实体里，统一在这里兜底提取
+            if (_currentUserUuid != 0 && delta.Uuid == _currentUserUuid)
+                ExtractSelfSceneFromAttrs(delta.Attrs);
             bool isTargetPlayer = IsUuidPlayer(delta.Uuid);
             long targetUid = delta.Uuid >> 16;
 
             // AOI 增量里的 Attrs 同样会携带 AttrName 等玩家属性，之前漏解析导致部分玩家一直显示「玩家 UID」
             if (isTargetPlayer) ApplyPlayerAttrs(targetUid, delta.Attrs);
+            else ApplyEnemyAttrs(delta.Uuid, delta.Attrs);
 
-            // 场景流 field10 = BuffEffectSync：AddTo 携带 BuffID，Remove 只有运行时 BuffUuid，由 DpsStatistics 按 Uuid 关联
+            // 场景流 field11 = BuffEffectSync：AddTo 携带 BuffID，Remove 只有运行时 BuffUuid，由 DpsStatistics 按 Uuid 关联
             foreach (var buff in delta.Buffs)
             {
                 long hostUuid = buff.HostUuid != 0 ? buff.HostUuid : delta.Uuid;
@@ -231,6 +628,18 @@ namespace StarTrustDPS.Services.Protocol
                 long hostUid = hostUuid >> 16;
                 _stats.ApplyBuffEffect(hostUid, buff.Type, buff.BuffUuid, buff.BuffId);
                 if (buff.BuffId > 0) _stats.AddBuffHint(hostUid, buff.BuffId);
+                try
+                {
+                    PlayerBuffEffectReceived?.Invoke(new PlayerBuffEffectEvent
+                    {
+                        HostUid = hostUid,
+                        Type = buff.Type,
+                        BuffUuid = buff.BuffUuid,
+                        BuffId = buff.BuffId,
+                        TriggerTime = buff.TriggerTime
+                    });
+                }
+                catch (Exception ex) { _log.LogPacket($"[PROTO] BuffEffect 事件处理异常：{ex.Message}"); }
             }
 
             var skillEffect = delta.SkillEffects;
@@ -263,6 +672,21 @@ namespace StarTrustDPS.Services.Protocol
                     else
                     {
                         _stats.AddTakenDamage(targetUid, damage);
+                        // 敌方实体（Boss/召唤体）打向玩家的伤害里，owner_id 是 BuffID 的就是给这名玩家上的 Debuff（普通技能伤害 owner_id 是技能 ID）
+                        if (!isAttackerPlayer)
+                        {
+                            try
+                            {
+                                EnemyDebuffApplied?.Invoke(new EnemyDebuffAppliedEvent
+                                {
+                                    TargetUid = targetUid,
+                                    TargetUuid = delta.Uuid,
+                                    AttackerUuid = attackerUuid,
+                                    BuffId = skillId
+                                });
+                            }
+                            catch (Exception ex) { _log.LogPacket($"[PROTO] 敌方 Debuff 事件处理异常：{ex.Message}"); }
+                        }
                     }
                 }
                 else
@@ -271,18 +695,109 @@ namespace StarTrustDPS.Services.Protocol
                         _stats.AddDamage(attackerUid, skillId, damage, isCrit, isLucky, hpLessen);
                 }
 
-                _log.LogTrace($"[DPS-TRACE] src={attackerUid} tgt={targetUid} skill={skillId} {(isHeal ? "Heal" : "Damage")} value={damage} crit={isCrit} lucky={isLucky} hpLessen={hpLessen}");
+                _log.LogPacket($"{(isHeal ? "治疗" : "伤害")} src={attackerUid} tgt={targetUid} skill={skillId} value={damage} crit={isCrit} lucky={isLucky} hpLessen={hpLessen}");
             }
         }
 
         private void ProcessSyncNearEntities(byte[] payload)
         {
-            foreach (var entity in DecodeSyncNearEntities(payload))
+            var entities = DecodeSyncNearEntities(payload);
+            _log.LogPacket($"SyncNearEntities entities={entities.Count}");
+            foreach (var entity in entities)
             {
-                if (entity.EntType != EEntityTypeEntChar || entity.Uuid == 0) continue;
-                long playerUid = entity.Uuid >> 16;
-                ApplyPlayerAttrs(playerUid, entity.Attrs);
+                if (entity.Uuid == 0) continue;
+                if (entity.EntType == EEntityTypeEntChar)
+                {
+                    long playerUid = entity.Uuid >> 16;
+                    ApplyPlayerAttrs(playerUid, entity.Attrs);
+                    if (_currentUserUuid != 0 && entity.Uuid == _currentUserUuid)
+                        ExtractSelfSceneFromAttrs(entity.Attrs);
+                }
+                else
+                {
+                    // 非角色实体（Boss / 召唤体）：读条状态、当前目标等属性从这里也下发
+                    ApplyEnemyAttrs(entity.Uuid, entity.Attrs);
+                }
             }
+        }
+
+        /// <summary>
+        /// 把非玩家实体（Boss 等）的读条/目标属性累积到实体状态里；只要本次增量带了任意一个读条相关属性就对外发一次完整状态。
+        /// </summary>
+        private void ApplyEnemyAttrs(long entityUuid, AttrCollection? attrs)
+        {
+            if (attrs == null || attrs.Attrs.Count == 0) return;
+
+            EnemyEntityAttrEvent? snapshot = null;
+            lock (_enemyGate)
+            {
+                bool any = false;
+                EnemyEntityState? st = null;
+                foreach (var attr in attrs.Attrs)
+                {
+                    if (attr.RawData == null || attr.RawData.Length == 0) continue;
+                    switch (attr.Id)
+                    {
+                        case AttrEntityState:
+                            st ??= GetEnemyState(entityUuid);
+                            st.State = DecodeAttrInt32(attr.RawData); any = true; break;
+                        case AttrCastSkillId:
+                            st ??= GetEnemyState(entityUuid);
+                            st.SkillId = DecodeAttrInt32(attr.RawData); any = true; break;
+                        case AttrCastBeginTimeMs:
+                            st ??= GetEnemyState(entityUuid);
+                            st.SkillBeginTimeMs = DecodeAttrInt64(attr.RawData); any = true; break;
+                        case AttrCastCombo:
+                            st ??= GetEnemyState(entityUuid);
+                            st.Combo = DecodeAttrInt32(attr.RawData); any = true; break;
+                        case AttrCastCount:
+                            st ??= GetEnemyState(entityUuid);
+                            st.CastCount = DecodeAttrInt32(attr.RawData); any = true; break;
+                        case AttrTargetUuid:
+                        case AttrTargetUuidEx1:
+                        case AttrTargetUuidEx2:
+                            st ??= GetEnemyState(entityUuid);
+                            long targetUuid = DecodeAttrInt64(attr.RawData);
+                            if (targetUuid != 0) st.TargetUuid = targetUuid;
+                            any = true; break;
+                        case AttrHp:
+                            st ??= GetEnemyState(entityUuid);
+                            st.Hp = DecodeAttrInt64(attr.RawData); any = true; break;
+                        case AttrMaxHp:
+                            st ??= GetEnemyState(entityUuid);
+                            st.MaxHp = DecodeAttrInt64(attr.RawData); any = true; break;
+                    }
+                }
+                if (!any || st == null) return;
+                snapshot = new EnemyEntityAttrEvent
+                {
+                    Uuid = entityUuid,
+                    State = st.State,
+                    SkillId = st.SkillId,
+                    SkillBeginTimeMs = st.SkillBeginTimeMs,
+                    Combo = st.Combo,
+                    CastCount = st.CastCount,
+                    TargetUuid = st.TargetUuid,
+                    Hp = st.Hp,
+                    MaxHp = st.MaxHp
+                };
+            }
+
+            if (snapshot != null)
+            {
+                try { EnemyEntityAttrsReceived?.Invoke(snapshot); }
+                catch (Exception ex) { _log.LogPacket($"[PROTO] EnemyEntityAttrs 事件处理异常：{ex.Message}"); }
+            }
+        }
+
+        private EnemyEntityState GetEnemyState(long uuid)
+        {
+            if (!_enemyStates.TryGetValue(uuid, out var st))
+            {
+                st = new EnemyEntityState();
+                _enemyStates[uuid] = st;
+            }
+            return st;
         }
 
         /// <summary>把玩家属性集合（SyncNearEntities 与 AoiSyncDelta.Attrs 共用）写入统计层。</summary>
@@ -300,7 +815,8 @@ namespace StarTrustDPS.Services.Protocol
                         break;
                     case AttrProfessionId:
                         int professionId = DecodeAttrInt32(attr.RawData);
-                        if (professionId != 0) _stats.SetProfession(playerUid, professionId);
+                        // 场景实体属性是当前实时职业，优先级高于可能滞后的队伍社交快照
+                        if (professionId != 0) _stats.SetProfession(playerUid, professionId, fromEntity: true);
                         break;
                     case AttrFightPoint:
                         int fightPoint = DecodeAttrInt32(attr.RawData);
@@ -318,9 +834,12 @@ namespace StarTrustDPS.Services.Protocol
         {
             var info = DecodeSyncContainerData(payload);
             if (info == null || info.CharId == 0) return;
+            _log.LogPacket($"SyncContainerData charId={info.CharId} name={info.Name ?? "-"} profession={info.CurProfessionId} fightPoint={(info.HasFightPoint ? info.FightPoint.ToString() : "-")} stage={info.StageCfgId}");
             if (!string.IsNullOrEmpty(info.Name)) _stats.SetName(info.CharId, info.Name);
             if (info.HasFightPoint) _stats.SetFightPoint(info.CharId, info.FightPoint);
-            if (info.HasStageCfgId) _stats.SetStageCfgId(info.CharId, info.StageCfgId);
+            // 自己的 profession_list.cur_profession_id 是实时职业，作为权威来源
+            if (info.CurProfessionId != 0) _stats.SetProfession(info.CharId, info.CurProfessionId, fromEntity: true);
+            if (info.HasStageCfgId) _stats.SetStageCfgId(info.CharId, info.StageCfgId, info.CurProfessionId);
         }
 
         /// <summary>社交资料推送：一次补齐自己以及队伍列表里全部队友的名字、职业、流派阶段、巡游强度、能力评分。</summary>
@@ -335,17 +854,41 @@ namespace StarTrustDPS.Services.Protocol
                 if (member.CharId == info.CharId) continue;
                 ApplySocialDataInfo(member);
             }
+
+            // team_data 是整队最新名单：每包整包覆盖下发，队伍增减/换人后的下一次推送即反映变化
+            if (info.HasTeamData) RaiseTeamRoster(info);
+        }
+
+        private void RaiseTeamRoster(SocialDataInfo info)
+        {
+            var members = new List<TeamRosterMember>(info.TeamMembers.Count + 1);
+            var seen = new HashSet<long>();
+            foreach (var member in info.TeamMembers)
+            {
+                if (member.CharId == 0 || !seen.Add(member.CharId)) continue;
+                members.Add(new TeamRosterMember { Uid = member.CharId, Name = member.Name ?? string.Empty });
+            }
+            // 队伍 map 里没有自己（或不在队伍里）时把自己补进来：单人时名单就是自己一行
+            if (info.CharId != 0 && seen.Add(info.CharId))
+                members.Add(new TeamRosterMember { Uid = info.CharId, Name = info.Name ?? string.Empty });
+
+            var evt = new TeamRosterUpdatedEvent { SelfUid = info.CharId, Members = members };
+            try { TeamRosterUpdated?.Invoke(evt); }
+            catch (Exception ex) { _log.LogPacket($"[PROTO] TeamRoster 事件处理异常：{ex.Message}"); }
         }
 
         private void ApplySocialDataInfo(SocialDataInfo info)
         {
             if (info.CharId == 0) return;
             if (!string.IsNullOrEmpty(info.Name)) _stats.SetName(info.CharId, info.Name);
+            if (info.HasRoleLevel || info.HasSeasonLevel)
+                _stats.SetLevels(info.CharId, info.HasRoleLevel ? info.RoleLevel : 0, info.HasSeasonLevel ? info.SeasonLevel : 0);
             if (info.ProfessionId != 0) _stats.SetProfession(info.CharId, info.ProfessionId);
-            if (info.HasStageCfgId) _stats.SetStageCfgId(info.CharId, info.StageCfgId);
+            // 队伍社交快照里的阶段可能停留在切职业前；必须带上来源职业，避免把旧流派盖到实时职业上
+            if (info.HasStageCfgId) _stats.SetStageCfgId(info.CharId, info.StageCfgId, info.ProfessionId);
             if (info.HasFightPoint) _stats.SetFightPoint(info.CharId, info.FightPoint);
             if (info.HasSeasonStrength) _stats.SetSeasonStrength(info.CharId, info.SeasonStrength);
-            _log.LogDebug($"[DPS] 社交资料：{info.Name ?? "?"}（UID {info.CharId}）职业={info.ProfessionId} 阶段={info.StageCfgId} 巡游强度={info.SeasonStrength} 能力评分={info.FightPoint}");
+            _log.LogPacket($"社交资料：{info.Name ?? "?"}（UID {info.CharId}）等级={info.RoleLevel}(+{info.SeasonLevel}) 职业={info.ProfessionId} 阶段={info.StageCfgId} 巡游强度={info.SeasonStrength} 能力评分={info.FightPoint}");
         }
 
         /// <summary>
@@ -356,6 +899,7 @@ namespace StarTrustDPS.Services.Protocol
         {
             var sender = DecodeChatSenderInfo(payload);
             if (sender == null) return;
+            _log.LogPacket($"聊天发送者 uid={sender.Uid} name={sender.Name}");
             _stats.SetName(sender.Uid, sender.Name);
         }
 

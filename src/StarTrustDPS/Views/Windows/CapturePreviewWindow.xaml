@@ -11,7 +11,7 @@
                  Icon="/Assets/titlelogo.png"
                  FontFamily="{StaticResource AppFontRegular}"
                  Background="{StaticResource AppBackgroundBrush}">
-    <Grid Background="#121218">
+    <Grid>
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
@@ -32,7 +32,7 @@
                     <TextBlock Text="等待启动截图引擎" FontSize="18" FontWeight="SemiBold"
                                Foreground="{StaticResource AppTextPrimaryBrush}"
                                HorizontalAlignment="Center" Margin="0,0,0,10" />
-                    <TextBlock Text="请前往【设置】页面，在截图引擎卡片点击【启动】"
+                    <TextBlock Text="请前往【启动】页面，在截图器卡片点击【启动】"
                                FontSize="13" Foreground="{StaticResource AppTextSecondaryBrush}"
                                HorizontalAlignment="Center" />
                 </StackPanel>

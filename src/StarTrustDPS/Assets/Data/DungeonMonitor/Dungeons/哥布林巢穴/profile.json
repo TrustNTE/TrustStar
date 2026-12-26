@@ -1,0 +1,34 @@
+{
+  "Id": "auto_6005",
+  "DungeonName": "不稳定空间·哥布林巢穴",
+  "Name": "不稳定空间·哥布林巢穴 · 修洛巴罗特",
+  "BossName": "修洛巴罗特",
+  "Description": "哥布林群居的巢穴，帮助卡尼曼部落铲除这些害人的哥布林吧！ （副本监控 profile 由正式服副本全量解包自动生成：BOSS 1 个、技能池 19 条，其中 DBM 官方显示名 2 条；危险级别/目标/建议/告警 Buff/语音素材待补充）",
+  "GenericWarnClip": "skill_generic",
+  "TeamAlertClip": "team_alert",
+  "BossPhases": [
+    {"BossName": "修洛巴罗特", "SkillIds": [4001001, 4001002, 4001005, 4001006, 4001007, 4001008, 4001009, 4001010, 4001011, 4001013, 4001014, 4001015, 4001017, 4001019, 4001030, 4001031, 4001032, 4001033, 4001034]}
+  ],
+  "Skills": [
+    { "SkillId": 4001001, "Name": "夺命三连", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 4001002, "Name": "迅捷前挥", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 4001011, "Name": "终焉迸发", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 4001005, "Name": "无敌毁灭击（红光）", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 4001006, "Name": "毁灭龙卷", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 4001007, "Name": "电光火石", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": true },
+    { "SkillId": 4001008, "Name": "排兵布阵（盾卫护我！）", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 4001009, "Name": "排兵布阵（法守结阵！）", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 4001010, "Name": "排兵布阵（箭兵在哪？）", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 4001013, "Name": "终焉迸发(可打断）", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 4001015, "Name": "龙卷裹挟", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 4001014, "Name": "跳跃砸击-表演", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 4001017, "Name": "虚弱", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 4001019, "Name": "致命雷暴", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 4001030, "Name": "雷电迸发", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 4001031, "Name": "随机龙卷", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 4001032, "Name": "盾卫冲锋", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": true },
+    { "SkillId": 4001033, "Name": "雷电迸发(转场）", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 4001034, "Name": "电光火石（中国足球）", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false }
+  ],
+  "AlertBuffs": []
+}

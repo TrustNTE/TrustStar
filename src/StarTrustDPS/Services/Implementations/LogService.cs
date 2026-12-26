@@ -6,16 +6,21 @@ using StarTrustDPS.Services.Interfaces;
 namespace StarTrustDPS.Services.Implementations
 {
     /// <summary>
-    /// 日志服务：INFO / DEBUG / TRACE / WARN / ERROR 分级；DEBUG、TRACE 各自有总闸。
-    /// 连发折叠（2 秒内相同级别+消息只落第一条，收尾补 ×N）避免高频日志刷屏；文件按 20MB/14 份轮转。
+    /// 日志服务（完整复刻自 TrustSP）：
+    /// INFO / DEBUG / TRACE / WARN / ERROR / CAPTURE 分级；DEBUG、TRACE 各自有总闸；
+    /// 2 秒连发折叠 + 3 秒巡检补「（连续 ×N）」；C:\Users\xxx 隐私脱敏；
+    /// 文件按 Log_yyyyMMdd_HHmmss.txt 命名、20MB / 14 份轮转。
     /// </summary>
     public sealed class LogService : ILogService
     {
         public event Action<string>? OnLogReceived;
 
         public bool IsEnabled { get; set; } = true;
+
+        /// <summary>开发者模式总闸：由日志窗口开关推送，App 启动时按配置初始化。</summary>
         public bool VerboseEnabled { get; set; }
-        public bool TraceEnabled { get; set; }
+        /// <summary>抓包日志总闸：由配置 EnablePacketLog 初始化，默认开启。</summary>
+        public bool PacketEnabled { get; set; } = true;
 
         private readonly string _logDir;
         private readonly ConcurrentQueue<string> _fileQueue = new();
@@ -23,44 +28,65 @@ namespace StarTrustDPS.Services.Implementations
         private const long MaxFileSize = 20 * 1024 * 1024;
         private const int MaxFileCount = 14;
 
+        // 连发折叠：2 秒内连续相同的（级别+消息）只打第一条，收尾补 ×N 统计
         private const int RepeatWindowSeconds = 2;
         private readonly object _dedupeLock = new();
         private string? _lastKey;
-        private string _lastMessage = string.Empty;
+        private string _lastMessage = "";
         private string _lastLevel = "INFO";
         private int _repeatCount;
         private DateTime _lastRepeatUtc;
 
+        // 隐私脱敏：C:\Users\ 用户名打码
         private static readonly Regex UserPathRegex = new(@"C:\\Users\\[^\\]+", RegexOptions.IgnoreCase | RegexOptions.Compiled);
 
         public LogService()
         {
             _logDir = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "Logs");
             if (!Directory.Exists(_logDir)) Directory.CreateDirectory(_logDir);
-            _ = Task.Run(ProcessFileQueueAsync);
+            Task.Run(ProcessFileQueueAsync);
         }
 
-        public void LogInfo(string message) => WriteLog("INFO", message, true);
-        public void LogWarning(string message) => WriteLog("WARN", message, true);
-        public void LogError(string message) => WriteLog("ERROR", message, true);
+        public void Log(string message) => LogInfo(message);
 
+        // 开发者模式开关驱动（原 Debugger.IsAttached 门控已弃用——玩家双击 exe 也必须能开）
         public void LogDebug(string message)
         {
             if (!VerboseEnabled) return;
             WriteLog("DEBUG", message, true);
         }
 
-        /// <summary>TRACE 通道：逐包报告，绕过连发折叠，避免与 INFO 的折叠状态机互相干扰。</summary>
-        public void LogTrace(string message)
+        public void LogInfo(string message) => WriteLog("INFO", message, true);
+        public void LogWarning(string message) => WriteLog("WARN", message, true);
+        public void LogError(string message) => WriteLog("ERROR", message, true);
+
+        /// <summary>
+        /// 抓包 PKT 通道：承载全部游戏协议报文摘要与解析诊断，独立总闸 PacketEnabled（默认开）。
+        /// 直接走 Emit 绕过连发折叠——逐包日志不能被 2 秒 ×N 合并，也不污染 INFO 的折叠状态机。
+        /// </summary>
+        public void LogPacket(string message)
         {
-            if (!IsEnabled || !TraceEnabled) return;
-            Emit("TRACE", UserPathRegex.Replace(message, @"C:\Users\***"), true);
+            if (!IsEnabled || !PacketEnabled) return;
+            string safeMessage = UserPathRegex.Replace(message, @"C:\Users\***");
+            Emit("PKT", safeMessage, true);
+        }
+
+        /// <summary>
+        /// 截图诊断通道：不受 VerboseEnabled / PacketEnabled 门控，玩家双击 exe 也能看到。
+        /// 与 TRACE 同理直接走 Emit 绕过连发折叠——不污染 INFO 的折叠状态机。
+        /// </summary>
+        public void LogCapture(string message)
+        {
+            if (!IsEnabled) return;
+            Emit("CAPTURE", UserPathRegex.Replace(message, @"C:\Users\***"), true);
         }
 
         private void WriteLog(string level, string message, bool pushToUi)
         {
             if (!IsEnabled) return;
+            // 1. 隐私脱敏
             string safeMessage = UserPathRegex.Replace(message, @"C:\Users\***");
+            // 2. 连发折叠（锁内只做纯判定，不做 IO/事件回调，防重入死锁）
             string? pendingSummary = null;
             string summaryLevel = "INFO";
             bool suppressed = false;
@@ -101,6 +127,7 @@ namespace StarTrustDPS.Services.Implementations
                 OnLogReceived?.Invoke($"[{DateTime.Now:HH:mm:ss.fff}] [{level}] {safeMessage}");
         }
 
+        // 3 秒巡检：连发停止后兜底补 ×N（级别必须在锁内捕获，防止结算期被新话题覆盖）
         private void FlushExpiredRepeat()
         {
             string? summary = null;
@@ -131,6 +158,12 @@ namespace StarTrustDPS.Services.Implementations
             }
         }
 
+        /// <summary>
+        /// 清空产出的日志文件。与后台写文件线程共用 _fileLock：删除期间不会有并发写入，
+        /// 先从队列里丢弃尚未落盘的行，再删文件，避免旧日志被回写进新文件。
+        /// 连发折叠状态一并重置，防止清空后补出一条 ×N 摘要。
+        /// 写文件走 GetCurrentLogFile()，删完下一批日志会自动新建一份空文件。
+        /// </summary>
         public int ClearLogFiles()
         {
             lock (_fileLock)
@@ -139,7 +172,7 @@ namespace StarTrustDPS.Services.Implementations
                 lock (_dedupeLock)
                 {
                     _lastKey = null;
-                    _lastMessage = string.Empty;
+                    _lastMessage = "";
                     _lastLevel = "INFO";
                     _repeatCount = 0;
                     _lastRepeatUtc = DateTime.UtcNow;
@@ -148,7 +181,8 @@ namespace StarTrustDPS.Services.Implementations
                 int deleted = 0;
                 foreach (string file in Directory.GetFiles(_logDir, "Log_*.txt"))
                 {
-                    try { File.Delete(file); deleted++; } catch { }
+                    File.Delete(file);
+                    deleted++;
                 }
                 return deleted;
             }
@@ -164,8 +198,10 @@ namespace StarTrustDPS.Services.Implementations
             lock (_fileLock)
             {
                 string currentFile = GetCurrentLogFile();
-                using var sw = new StreamWriter(currentFile, true);
-                while (_fileQueue.TryDequeue(out var line)) sw.WriteLine(line);
+                using (var sw = new StreamWriter(currentFile, true))
+                {
+                    while (_fileQueue.TryDequeue(out var line)) sw.WriteLine(line);
+                }
             }
         }
 
@@ -189,7 +225,7 @@ namespace StarTrustDPS.Services.Implementations
                 var allFiles = Directory.GetFiles(_logDir, "Log_*.txt").OrderByDescending(f => f).ToList();
                 if (allFiles.Count > MaxFileCount)
                     for (int i = MaxFileCount; i < allFiles.Count; i++)
-                        try { File.Delete(allFiles[i]); } catch { }
+                        File.Delete(allFiles[i]);
             }
             catch { }
         }

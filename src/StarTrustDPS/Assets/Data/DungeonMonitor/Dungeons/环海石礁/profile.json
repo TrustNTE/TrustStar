@@ -1,0 +1,39 @@
+{
+  "Id": "auto_5900",
+  "DungeonName": "环海石礁",
+  "Name": "环海石礁 · 深海娜宝",
+  "BossName": "深海娜宝",
+  "Description": "探索失落的海底遗迹，对抗凶险的环境，调查神秘乐曲的来源！ （副本监控 profile 由正式服副本全量解包自动生成：BOSS 1 个、技能池 24 条，其中 DBM 官方显示名 0 条；危险级别/目标/建议/告警 Buff/语音素材待补充）",
+  "GenericWarnClip": "skill_generic",
+  "TeamAlertClip": "team_alert",
+  "BossPhases": [
+    {"BossName": "深海娜宝", "SkillIds": [3340201, 3340202, 3340203, 3340204, 3340205, 3340206, 3340207, 3340208, 3340209, 3340210, 3340215, 3340218, 3340224, 3340225, 3340226, 3340229, 3340232, 3340239, 3340240, 3340241, 3340242, 3340246, 3340250, 3340251]}
+  ],
+  "Skills": [
+    { "SkillId": 3340201, "Name": "娜宝向前跳", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 3340202, "Name": "娜宝向后跳", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 3340203, "Name": "娜宝向左跳", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 3340204, "Name": "娜宝向右跳", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 3340205, "Name": "潜水娜宝普攻", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 3340206, "Name": "潜水娜宝普攻头槌", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 3340207, "Name": "潜水娜宝压团血", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 3340208, "Name": "潜水娜宝追击位移", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 3340209, "Name": "潜水娜宝致死", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 3340210, "Name": "潜水娜宝双元素AOE（首次释放）", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 3340215, "Name": "潜水娜宝寒浪交响", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 3340218, "Name": "潜水娜宝砸音响", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 3340224, "Name": "潜水娜宝绝赞演奏（首次释放）", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 3340225, "Name": "潜水娜宝摧毁音响", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 3340226, "Name": "潜水娜宝绝赞演奏（转阶段）", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 3340229, "Name": "Rock☆Rock★UntlDeath！", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 3340232, "Name": "潜水娜宝转阶段待机（暂时作废）", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 3340239, "Name": "潜水娜宝顺劈", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 3340240, "Name": "潜水娜宝虚弱", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 3340241, "Name": "潜水娜宝解除虚弱", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 3340242, "Name": "潜水娜宝P3阶段表演", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 3340246, "Name": "Rock☆Rock★UntlDeath！（大师）", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 3340250, "Name": "潜水娜宝P3持续aoe", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 3340251, "Name": "潜水娜宝P3跳舞", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false }
+  ],
+  "AlertBuffs": []
+}

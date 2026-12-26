@@ -93,6 +93,55 @@
                 </StackPanel>
             </Grid>
 
+            <!-- 抓包引擎（同时启用抓包工具）：与 TrustSP 一致放在「启动」下面选择；启动截图器时顺带开启网卡抓包 -->
+            <Separator Margin="-18,0" BorderThickness="0,1,0,0" />
+            <Grid Margin="16">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <StackPanel Grid.Column="0" VerticalAlignment="Center">
+                    <ui:TextBlock FontTypography="Body" Text="抓包引擎（同时启用抓包工具）"
+                                  Foreground="{ui:ThemeResource TextFillColorPrimaryBrush}" />
+                </StackPanel>
+                <StackPanel Grid.Column="1" Orientation="Horizontal" Margin="0,0,36,0" VerticalAlignment="Center">
+                    <ComboBox Width="260" ItemsSource="{Binding Devices}" SelectedItem="{Binding SelectedDevice}"
+                              DisplayMemberPath="Description" VerticalAlignment="Center"
+                              ToolTip="抓包网卡（Npcap）；无可用网卡时请确认已安装 Npcap 并以管理员身份运行" />
+                    <ui:Button Command="{Binding RefreshDevicesCommand}" ToolTip="刷新网卡" Margin="8,0,12,0" VerticalAlignment="Center">
+                        <ui:Button.Icon>
+                            <ui:SymbolIcon Symbol="ArrowSync24" />
+                        </ui:Button.Icon>
+                    </ui:Button>
+                    <ComboBox Width="180" ItemsSource="{Binding CaptureWithEngineOptions}"
+                              SelectedItem="{Binding SelectedCaptureWithEngine, Mode=TwoWay}" VerticalAlignment="Center" />
+                </StackPanel>
+            </Grid>
+
+            <!-- 键鼠驱动：物理键鼠 / 通用键鼠 / 后台键鼠，实时触发按选择执行 -->
+            <Separator Margin="-18,0" BorderThickness="0,1,0,0" />
+            <Grid Margin="16">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <StackPanel Grid.Column="0" VerticalAlignment="Center">
+                    <ui:TextBlock FontTypography="Body" Text="键鼠驱动"
+                                  Foreground="{ui:ThemeResource TextFillColorPrimaryBrush}" />
+                    <ui:TextBlock FontTypography="Caption"
+                                  Foreground="{ui:ThemeResource TextFillColorSecondaryBrush}"
+                                  Text="实时触发使用的键鼠驱动方式，切换后立即生效" />
+                </StackPanel>
+                <StackPanel Grid.Column="1" Orientation="Horizontal" Margin="0,0,36,0" VerticalAlignment="Center">
+                    <ui:HyperlinkButton Content="文档" Command="{Binding ShowMouseDriveHelpCommand}"
+                                        Icon="{ui:SymbolIcon BookQuestionMark24}" Margin="0,0,16,0"
+                                        ToolTip="点击查看键鼠驱动方式说明" />
+                    <ComboBox Width="180" ItemsSource="{Binding MouseDriveTypes}"
+                              SelectedItem="{Binding SelectedMouseDrive, Mode=TwoWay}" VerticalAlignment="Center"
+                              ToolTip="物理键鼠：需游戏前台；通用键鼠：默认，前后台均可用；后台键鼠：纯窗口消息" />
+                </StackPanel>
+            </Grid>
+
             <!-- 截图画面预览：画中画开关 / 打开预览 / 文档 / 显示位置 -->
             <Separator Margin="-18,0" BorderThickness="0,1,0,0" />
             <Grid Margin="16">
@@ -137,11 +186,13 @@
                 </Grid>
             </Grid>
 
-            <!-- 状态栏：运行状态 / 抓到帧尺寸 / 未找到游戏窗口提示 -->
+            <!-- 状态栏：运行状态 / 抓到帧尺寸 / 抓包状态 / 未找到游戏窗口提示 -->
             <Separator Margin="-18,0" BorderThickness="0,1,0,0" />
             <StackPanel Orientation="Horizontal" Margin="16,8,16,10">
                 <TextBlock Text="状态：" Foreground="{ui:ThemeResource TextFillColorSecondaryBrush}" FontSize="12" />
                 <TextBlock Text="{Binding StatusText}" Foreground="{ui:ThemeResource TextFillColorPrimaryBrush}" FontSize="12" />
+                <TextBlock Text="    抓包：" Foreground="{ui:ThemeResource TextFillColorSecondaryBrush}" FontSize="12" />
+                <TextBlock Text="{Binding CaptureStatusText}" Foreground="{ui:ThemeResource TextFillColorPrimaryBrush}" FontSize="12" />
             </StackPanel>
         </StackPanel>
     </ui:CardExpander>

@@ -3,24 +3,25 @@ using System.IO;
 using System.Net.Http;
 using System.Reflection;
 using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
+using StarTrustDPS.Helpers;
 using StarTrustDPS.Models;
 using StarTrustDPS.Services.Interfaces;
-using StarTrustDPS.Shared.Updating;
 
 namespace StarTrustDPS.Services.Implementations
 {
-    /// <summary>
-    /// 自动更新服务（固定引导器模型，参考 TrustNTE）：
-    /// 主程序只负责检查 notice.json 并用 HMAC 签名令牌唤起同目录的 StarTrustDPS.update.exe，由更新器整包替换主程序。
-    /// 更新器是稳定引导器，永不自我更新（版本固定 0.0.10）：CI 构建期先编更新器、算哈希，
-    /// 再通过 -p:UpdaterSha256 注入主程序程序集元数据；发布版主程序启动更新器前强制校验其 SHA256（fail-closed）。
-    /// 本地开发构建没有注入该元数据（GetPinnedUpdaterHash 返回 null），跳过校验便于调试。
-    /// </summary>
+    /// <summary>更新服务：notice.json 灰度发布 + 文件级增量清单字段 + Mirror酱 + 固定引导器更新器。</summary>
     public sealed class UpdateService : IUpdateService
     {
+        private const string NoticeUrl = "https://raw.githubusercontent.com/TrustNTE/TrustStar/main/notice.json";
         private const string UpdaterExeName = "StarTrustDPS.update.exe";
-        private static readonly HttpClient Http = new() { Timeout = TimeSpan.FromSeconds(30) };
 
+        // Mirror酱：一期只支持全量 ZIP（os=win / arch 留空 / channel=stable）
+        private const string MirrorApiUrl =
+            "https://mirrorchyan.com/api/resources/TrustStar/latest?current_version=&os=win&arch=&channel=stable&user_agent=TrustStar&cdk={0}";
+
+        private readonly HttpClient _httpClient;
         private readonly ILogService _log;
         private readonly IConfigService _config;
 
@@ -33,29 +34,12 @@ namespace StarTrustDPS.Services.Implementations
             _config = config;
             CurrentMainVersion = ReadVersion(typeof(UpdateService).Assembly.GetName().Version);
             UpdaterExePath = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, UpdaterExeName);
+            _httpClient = new HttpClient { Timeout = TimeSpan.FromSeconds(10) };
+            _httpClient.DefaultRequestHeaders.Add("User-Agent", "TrustStar-Updater");
         }
 
-        private static string ReadVersion(Version? v) => v == null ? "0.0.0" : $"{v.Major}.{v.Minor}.{v.Build}";
+        private static string ReadVersion(Version? v) => v == null ? "0.0.1" : $"{v.Major}.{v.Minor}.{v.Build}";
 
-        private static string NormalizeVersion(string v)
-        {
-            v = v.Trim().TrimStart('v', 'V');
-            int dash = v.IndexOfAny(new[] { '-', '+' });
-            if (dash > 0) v = v.Substring(0, dash);
-            var parts = v.Split('.');
-            return parts.Length >= 3 ? string.Join('.', parts.Take(3)) : v;
-        }
-
-        private static bool IsNewer(string? latest, string? current)
-        {
-            if (string.IsNullOrWhiteSpace(latest)) return false;
-            if (string.IsNullOrWhiteSpace(current)) return true;
-            return Version.TryParse(NormalizeVersion(latest), out var lv)
-                   && Version.TryParse(NormalizeVersion(current), out var cv)
-                   && lv > cv;
-        }
-
-        /// <summary>读取 CI 构建期注入的更新器 SHA256；本地开发构建没有该特性，返回 null 表示跳过校验。</summary>
         private static string? GetPinnedUpdaterHash()
         {
             var attr = typeof(UpdateService).Assembly
@@ -64,93 +48,192 @@ namespace StarTrustDPS.Services.Implementations
             return string.IsNullOrWhiteSpace(attr?.Value) ? null : attr!.Value;
         }
 
-        public async Task<UpdateCheckResult> CheckAsync(CancellationToken ct = default)
+        public async Task<UpdateCheckResult> CheckUpdateAsync(UpdateOption option)
         {
-            string feedUrl = _config.Current.UpdateFeedUrl;
-            var baseResult = new UpdateCheckResult { CurrentMainVersion = CurrentMainVersion };
-
             try
             {
-                if (!Uri.TryCreate(feedUrl, UriKind.Absolute, out _))
-                    return new UpdateCheckResult
-                    {
-                        Success = false, Error = "更新地址无效，请在设置中填写 notice.json 地址。",
-                        CurrentMainVersion = CurrentMainVersion
-                    };
+                var (remoteVersion, releaseNote, downloadUrl, sha256, manifestUrl, manifestSha256) =
+                    await GetLatestVersionInfoAsync(option);
+                string currentVersion = CurrentMainVersion;
 
-                _log.LogInfo($"[UPDATE] 检查更新：{feedUrl}");
-                using var resp = await Http.GetAsync(feedUrl, ct);
-                if (!resp.IsSuccessStatusCode)
+                if (string.IsNullOrEmpty(remoteVersion))
                 {
-                    string err = $"更新服务器返回 HTTP {(int)resp.StatusCode}";
-                    _log.LogWarning($"[UPDATE] {err}");
                     return new UpdateCheckResult
                     {
-                        Success = false, Error = err, CurrentMainVersion = CurrentMainVersion
+                        CurrentVersion = currentVersion,
+                        Option = option,
+                        NeedPrompt = false,
+                        ShowUpToDateMessage = option.Trigger == UpdateTrigger.Manual
                     };
                 }
 
-                string json = await resp.Content.ReadAsStringAsync(ct);
-                var manifest = NoticeManifest.Parse(json);
-                if (manifest == null || string.IsNullOrWhiteSpace(manifest.Version))
+                if (!VersionHelper.IsNewVersion(remoteVersion, currentVersion))
+                {
                     return new UpdateCheckResult
                     {
-                        Success = false, Error = "更新清单格式错误。", CurrentMainVersion = CurrentMainVersion
+                        RemoteVersion = remoteVersion,
+                        CurrentVersion = currentVersion,
+                        ReleaseNote = releaseNote ?? string.Empty,
+                        DownloadUrl = downloadUrl,
+                        Sha256 = sha256,
+                        ManifestUrl = manifestUrl,
+                        ManifestSha256 = manifestSha256,
+                        Option = option,
+                        NeedPrompt = false,
+                        ShowUpToDateMessage = option.Trigger == UpdateTrigger.Manual
                     };
+                }
 
-                string mainUrl = manifest.MainDownloadUrl ?? string.Empty;
-                string mainSha = manifest.MainSha256 ?? string.Empty;
-                bool mainValid = UpdateToken.IsAllowedUrl(mainUrl) && UpdateToken.IsValidSha256(mainSha);
-                bool hasMain = mainValid && IsNewer(manifest.Version, CurrentMainVersion);
-
-                _log.LogInfo($"[UPDATE] 主程序：{CurrentMainVersion} → {manifest.Version}（{(hasMain ? "可更新" : "已是最新")}）");
+                bool needPrompt = true;
+                if (option.Trigger == UpdateTrigger.Auto)
+                {
+                    string? ignoredEnd = _config.Current.NotShowNewVersionNoticeEndVersion;
+                    if (!string.IsNullOrEmpty(ignoredEnd)
+                        && !VersionHelper.IsNewVersion(remoteVersion, ignoredEnd))
+                    {
+                        needPrompt = false;
+                    }
+                }
 
                 return new UpdateCheckResult
                 {
-                    Success = true,
-                    CurrentMainVersion = CurrentMainVersion,
-                    LatestMainVersion = manifest.Version,
-                    MainDownloadUrl = mainUrl,
-                    MainSha256 = mainSha,
-                    ReleaseNote = manifest.ReleaseNote ?? string.Empty,
-                    HasMainUpdate = hasMain
+                    RemoteVersion = remoteVersion,
+                    CurrentVersion = currentVersion,
+                    ReleaseNote = releaseNote ?? string.Empty,
+                    DownloadUrl = downloadUrl,
+                    Sha256 = sha256,
+                    ManifestUrl = manifestUrl,
+                    ManifestSha256 = manifestSha256,
+                    Option = option,
+                    NeedPrompt = needPrompt,
+                    ShowUpToDateMessage = false
                 };
             }
-            catch (Exception ex)
+            catch (TaskCanceledException)
             {
-                _log.LogWarning($"[UPDATE] 检查更新失败：{ex.Message}");
-                return new UpdateCheckResult
-                {
-                    Success = false, Error = ex.Message, CurrentMainVersion = CurrentMainVersion
-                };
+                throw new TimeoutException("连接更新服务器超时，请检查网络连接。");
             }
         }
 
-        public Task LaunchMainUpdaterAsync(UpdateCheckResult result, CancellationToken ct = default)
+        private async Task<(string? version, string? releaseNote, string? downloadUrl, string? sha256, string? manifestUrl, string? manifestSha256)>
+            GetLatestVersionInfoAsync(UpdateOption option)
         {
-            if (!result.HasMainUpdate || string.IsNullOrWhiteSpace(result.MainDownloadUrl))
-                throw new InvalidOperationException("没有可用的主程序更新。");
-            if (!File.Exists(UpdaterExePath))
-                throw new FileNotFoundException("更新程序不存在，请重新下载完整安装包。", UpdaterExePath);
+            try
+            {
+                _log.LogInfo($"[UPDATE] 检查更新：{NoticeUrl}");
+                var response = await _httpClient.GetStringAsync(NoticeUrl);
+                using var doc = JsonDocument.Parse(response);
+                var root = doc.RootElement;
 
-            // 只有发布构建（CI 注入了 UpdaterSha256）才做更新器哈希校验，失败即拒绝启动（fail-closed）。
+                int gray = root.TryGetProperty("gray", out var grayProp) && grayProp.ValueKind == JsonValueKind.Number
+                    ? grayProp.GetInt32()
+                    : 100;
+                if (gray < 100)
+                {
+                    string deviceId = DeviceIdHelper.GetDeviceId();
+                    var hash = MD5.HashData(Encoding.UTF8.GetBytes(deviceId));
+                    var bucket = BitConverter.ToUInt32(hash, 0) % 100;
+                    if (bucket >= gray)
+                    {
+                        _log.LogInfo($"[UPDATE] 灰度发布未命中（gray={gray}），本次不提示更新。");
+                        return (null, null, null, null, null, null);
+                    }
+                }
+
+                string version = root.GetProperty("version").GetString() ?? "";
+                string releaseNote = "";
+                if (root.TryGetProperty("release_note", out var noteProp))
+                    releaseNote = noteProp.GetString() ?? "";
+
+                string? downloadUrl = null;
+                if (root.TryGetProperty("download_url_template", out var urlProp))
+                    downloadUrl = urlProp.GetString()?.Replace("{version}", version);
+
+                string? sha256 = null;
+                if (root.TryGetProperty("sha256", out var shaProp)
+                    && shaProp.ValueKind == JsonValueKind.Object
+                    && shaProp.TryGetProperty(version, out var versionSha))
+                {
+                    sha256 = versionSha.GetString();
+                }
+
+                // 文件级增量清单：模板 + 该版本清单哈希；无清单时回退整包下载
+                string? manifestUrl = null;
+                if (root.TryGetProperty("manifest_url_template", out var manifestUrlProp))
+                    manifestUrl = manifestUrlProp.GetString()?.Replace("{version}", version);
+                string? manifestSha256 = null;
+                if (root.TryGetProperty("manifest_sha256", out var manifestShaProp)
+                    && manifestShaProp.ValueKind == JsonValueKind.Object
+                    && manifestShaProp.TryGetProperty(version, out var manifestVersionSha))
+                {
+                    manifestSha256 = manifestVersionSha.GetString();
+                }
+
+                return (version, releaseNote, downloadUrl, sha256, manifestUrl, manifestSha256);
+            }
+            catch (TaskCanceledException)
+            {
+                throw new TimeoutException("连接更新服务器超时，请检查网络连接。");
+            }
+        }
+
+        // Mirror酱在 HTTP 403 / 404 等状态下也会返回 JSON 错误体（code=7001~7005 等），
+        // 不能直接 GetStringAsync，必须先 GetAsync 再 ReadAsStringAsync。
+        public async Task<MirrorChyanResponse> CheckMirrorAsync(string cdk)
+        {
+            string url = string.Format(MirrorApiUrl, Uri.EscapeDataString(cdk));
+            try
+            {
+                using var resp = await _httpClient.GetAsync(url);
+                string body = await resp.Content.ReadAsStringAsync();
+
+                MirrorChyanResponse? parsed;
+                try
+                {
+                    parsed = JsonSerializer.Deserialize<MirrorChyanResponse>(body,
+                        new JsonSerializerOptions { PropertyNameCaseInsensitive = true });
+                }
+                catch (JsonException)
+                {
+                    throw new Exception($"Mirror酱 返回数据无法解析 (HTTP {(int)resp.StatusCode})。");
+                }
+
+                return parsed ?? throw new Exception("Mirror酱 返回空数据。");
+            }
+            catch (TaskCanceledException)
+            {
+                throw new TimeoutException("连接 Mirror酱 服务器超时，请检查网络连接。");
+            }
+        }
+
+        public bool TryLaunchUpdater(string baseArgs, out string? error)
+        {
+            error = null;
+            if (!File.Exists(UpdaterExePath))
+            {
+                error = "更新程序不存在，请重新下载完整安装包。";
+                return false;
+            }
+
+            // 只有发布构建（CI 注入了 UpdaterSha256）才做更新器哈希校验；本地开发构建跳过
             string? pinned = GetPinnedUpdaterHash();
-            if (pinned != null)
+            if (pinned is not null)
             {
                 try
                 {
+                    using var sha = SHA256.Create();
                     using var fs = File.OpenRead(UpdaterExePath);
-                    string actual = Convert.ToHexString(SHA256.HashData(fs));
+                    string actual = Convert.ToHexString(sha.ComputeHash(fs));
                     if (!string.Equals(actual, pinned, StringComparison.OrdinalIgnoreCase))
-                        throw new InvalidOperationException("更新程序校验失败，请重新下载完整安装包。");
-                }
-                catch (InvalidOperationException)
-                {
-                    throw;
+                    {
+                        error = "更新程序校验失败，请重新下载完整安装包。";
+                        return false;
+                    }
                 }
                 catch (Exception ex)
                 {
-                    throw new InvalidOperationException($"无法校验更新程序：{ex.Message}", ex);
+                    error = $"无法校验更新程序：{ex.Message}";
+                    return false;
                 }
             }
             else
@@ -158,36 +241,28 @@ namespace StarTrustDPS.Services.Implementations
                 _log.LogInfo("[UPDATE] 本地开发构建未注入 UpdaterSha256，跳过更新器哈希校验。");
             }
 
-            string token = UpdateToken.Create(
-                result.LatestMainVersion ?? string.Empty,
-                result.MainDownloadUrl!,
-                result.MainSha256!,
-                TimeSpan.FromMinutes(30));
-
-            string args = $"--manifest={token} --restart-from-pid={Environment.ProcessId}";
-            _log.LogInfo($"[UPDATE] 启动更新器更新主程序：{result.CurrentMainVersion} → {result.LatestMainVersion}");
+            string fullArgs = $"{baseArgs} --restart-from-pid={Environment.ProcessId}";
             try
             {
-                var psi = new ProcessStartInfo
+                var psi = new ProcessStartInfo(UpdaterExePath, fullArgs)
                 {
-                    FileName = UpdaterExePath,
-                    Arguments = args,
                     UseShellExecute = false,
                     WorkingDirectory = AppDomain.CurrentDomain.BaseDirectory
                 };
                 using var proc = Process.Start(psi);
                 if (proc == null || proc.HasExited)
-                    throw new InvalidOperationException("更新程序启动失败！");
-            }
-            catch (InvalidOperationException)
-            {
-                throw;
+                {
+                    error = "更新程序启动失败！";
+                    return false;
+                }
+                _log.LogInfo($"[UPDATE] 已启动更新器：{baseArgs}");
+                return true;
             }
             catch (Exception ex)
             {
-                throw new InvalidOperationException($"启动更新程序失败：{ex.Message}", ex);
+                error = $"启动更新程序失败：{ex.Message}";
+                return false;
             }
-            return Task.CompletedTask;
         }
     }
 }

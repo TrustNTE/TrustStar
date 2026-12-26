@@ -8,7 +8,7 @@ on:
       version:
         description: '版本号（不带 v，如 0.0.11；手动触发只打包，不创建 Release、不改 notice.json）'
         required: false
-        default: '0.0.10'
+        default: '0.0.11'
       release_note:
         description: '更新说明（写入 notice.json 的 release_note，留空使用默认文案）'
         required: false
@@ -112,9 +112,14 @@ jobs:
             Copy-Item -Destination "publish" -Force
           # 清理 pdb 与本机运行残留（config.json / Logs 不能进更新包）
           Get-ChildItem publish -Recurse -File -Include *.pdb | Remove-Item -Force
-          foreach ($junk in @("publish\config.json", "publish\Logs", "publish\updater_publish")) {
+          foreach ($junk in @("publish\config.json", "publish\Logs", "publish\updater_publish", "publish\StarTrustDPS.update.exe.new")) {
             if (Test-Path $junk) { Remove-Item $junk -Recurse -Force }
           }
+          # 更新器运行时无法覆盖自身：每次都随更新包附带一份 .new，
+          # 主程序启动时比对内容，不同则替换更新器、相同则保留，保证老用户能平滑换到新更新器。
+          # setup.iss 已排除 .new，不会装进安装目录的安装包主体里。
+          Copy-Item "publish\StarTrustDPS.update.exe" "publish\StarTrustDPS.update.exe.new" -Force
+          Write-Host "已附加 StarTrustDPS.update.exe.new"
           Write-Host "publish 目录："
           Get-ChildItem publish -Force | ForEach-Object { Write-Host ("  {0}" -f $_.Name) }
 
@@ -128,6 +133,8 @@ jobs:
           $core = $v.Split('-')[0]
           $updater = Resolve-Path "publish\StarTrustDPS.update.exe" -ErrorAction SilentlyContinue
           if (-not $updater) { throw "发布目录缺少更新器 StarTrustDPS.update.exe，自动更新将失效" }
+          $pending = Resolve-Path "publish\StarTrustDPS.update.exe.new" -ErrorAction SilentlyContinue
+          if (-not $pending) { throw "发布目录缺少 StarTrustDPS.update.exe.new，修复旧更新器的能力将失效" }
           $mains = @(Get-ChildItem publish -Filter *.exe -File | Where-Object { $_.Name -ne 'StarTrustDPS.update.exe' })
           if ($mains.Count -ne 1) { throw "publish\ 下应恰好有 1 个主程序 exe，实际 $($mains.Count) 个" }
           $main = $mains[0]
@@ -152,6 +159,8 @@ jobs:
           if ($injected -ne $actual) {
             throw "哈希不一致！注入值与实际更新器文件不匹配，自动更新会失效"
           }
+          $pendingHash = (Get-FileHash $pending.Path -Algorithm SHA256).Hash.ToLowerInvariant()
+          if ($pendingHash -ne $actual) { throw "StarTrustDPS.update.exe.new 与更新器内容不一致" }
 
           # 主程序是单文件发布：检查打包进单文件 exe 的中间程序集 DLL 是否包含注入的哈希值。
           # 不能搜 key 名 "UpdaterSha256"——UpdateService.cs 的读取代码里就有该字符串字面量，搜 key 永远为真。
@@ -165,7 +174,7 @@ jobs:
           }
           Write-Host "✓ 哈希注入一致（$($mainDll.Name)）"
 
-      - name: 打更新包 zip 并生成 SHA256
+      - name: 打更新包 zip 并计算 SHA256
         id: zip
         shell: pwsh
         env:
@@ -175,7 +184,6 @@ jobs:
           if (Test-Path $zip) { Remove-Item $zip -Force }
           Compress-Archive -Path publish/* -DestinationPath $zip -CompressionLevel Optimal
           $sha = (Get-FileHash $zip -Algorithm SHA256).Hash.ToLowerInvariant()
-          "$sha  $zip" | Out-File -FilePath "$zip.sha256" -Encoding ascii
           "zip_name=$zip" >> $env:GITHUB_OUTPUT
           "zip_sha256=$sha" >> $env:GITHUB_OUTPUT
           Write-Host "$zip  SHA256=$sha"
@@ -183,7 +191,7 @@ jobs:
       - name: 安装 Inno Setup
         run: choco install innosetup -y --no-progress
 
-      - name: 编译安装包 exe 并生成 SHA256
+      - name: 编译安装包 exe
         id: installer
         shell: pwsh
         env:
@@ -198,11 +206,8 @@ jobs:
           if (-not (Test-Path $built)) { throw "找不到安装包产物：$built" }
           $name = "TrustStar-setup-$env:RELEASE_TAG.exe"
           Move-Item $built "installer\$name" -Force
-          $sha = (Get-FileHash "installer\$name" -Algorithm SHA256).Hash.ToLowerInvariant()
-          "$sha  $name" | Out-File -FilePath "installer\$name.sha256" -Encoding ascii
           "installer_name=$name" >> $env:GITHUB_OUTPUT
-          "installer_sha256=$sha" >> $env:GITHUB_OUTPUT
-          Write-Host "$name  SHA256=$sha"
+          Write-Host "$name  已生成"
 
       - name: 生成 notice.json
         id: notice
@@ -217,6 +222,12 @@ jobs:
           $note = ($env:RELEASE_NOTE ?? '').Trim()
           if ([string]::IsNullOrWhiteSpace($note)) { $note = "版本 $env:RELEASE_TAG 更新" }
           $shaMap = [ordered]@{}
+          if (Test-Path notice.json) {
+            $old = Get-Content notice.json -Raw -Encoding UTF8 | ConvertFrom-Json
+            if ($old.sha256) {
+              foreach ($p in $old.sha256.PSObject.Properties) { $shaMap[$p.Name] = $p.Value }
+            }
+          }
           $shaMap[$env:APP_VERSION] = $env:ZIP_SHA256
           $notice = [ordered]@{
             version               = $env:APP_VERSION
@@ -227,7 +238,7 @@ jobs:
           $notice | ConvertTo-Json -Depth 5 | Set-Content -Path notice.json -Encoding utf8
           Get-Content notice.json
 
-      - name: 创建 Release 并上传更新包 zip、安装包 exe 等产物
+      - name: 创建 Release 并上传更新包 zip 与安装包 exe
         if: ${{ github.event_name == 'push' }}
         uses: softprops/action-gh-release@v2
         with:
@@ -236,9 +247,7 @@ jobs:
           generate_release_notes: true
           files: |
             ${{ steps.zip.outputs.zip_name }}
-            ${{ steps.zip.outputs.zip_name }}.sha256
             installer/${{ steps.installer.outputs.installer_name }}
-            installer/${{ steps.installer.outputs.installer_name }}.sha256
 
       - name: 提交 notice.json 到 main（自动更新源）
         if: ${{ github.event_name == 'push' }}
@@ -259,6 +268,4 @@ jobs:
           name: TrustStar-${{ steps.version.outputs.tag }}
           path: |
             ${{ steps.zip.outputs.zip_name }}
-            ${{ steps.zip.outputs.zip_name }}.sha256
             installer/${{ steps.installer.outputs.installer_name }}
-            installer/${{ steps.installer.outputs.installer_name }}.sha256

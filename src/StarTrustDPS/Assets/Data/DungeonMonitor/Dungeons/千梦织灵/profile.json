@@ -1,0 +1,43 @@
+{
+  "Id": "auto_6665",
+  "DungeonName": "千梦织灵",
+  "Name": "千梦织灵 · 主宰·梦魇兽/主宰·凶猛金牙/主宰·翡翠角羊",
+  "BossName": "主宰·梦魇兽/主宰·凶猛金牙/主宰·翡翠角羊",
+  "Description": "休闲活动 （副本监控 profile 由正式服副本全量解包自动生成：BOSS 3 个、技能池 26 条，其中 DBM 官方显示名 0 条；危险级别/目标/建议/告警 Buff/语音素材待补充）",
+  "GenericWarnClip": "skill_generic",
+  "TeamAlertClip": "team_alert",
+  "BossPhases": [
+    {"BossName": "主宰·梦魇兽", "SkillIds": [1700704, 1700711, 1700850, 1700852, 1700853, 1700854, 1700855, 1700856]},
+    {"BossName": "主宰·凶猛金牙", "SkillIds": [1700101, 1700102, 1700103, 1700104, 1700105, 1700106, 1700107, 1700108, 1700109]},
+    {"BossName": "主宰·翡翠角羊", "SkillIds": [920101, 920102, 920103, 920104, 920105, 920106, 920107, 920108, 920109]}
+  ],
+  "Skills": [
+    { "SkillId": 1700704, "Name": "赤玉地狐-点名地火", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 1700850, "Name": "赤玉地狐-狐阵冲锋1", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 1700852, "Name": "赤玉地狐-压团血", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 1700853, "Name": "赤玉地狐-半场攻击", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 1700854, "Name": "赤玉地狐-远程攻击", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 1700855, "Name": "赤玉地狐-普攻1", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 1700711, "Name": "地狐-吼叫（强制战损）", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 1700856, "Name": "赤玉地狐-普攻2", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 1700109, "Name": "野猪王-召唤雷球", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 1700108, "Name": "野猪王-远程AOE", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 1700103, "Name": "野猪王-踩地板", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 1700102, "Name": "野猪王-蓄力普攻3连", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 1700107, "Name": "野猪王-远程攻击", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 1700101, "Name": "野猪王-普攻1", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 1700105, "Name": "野猪王-普攻2右侧攻击", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 1700104, "Name": "野猪王-召唤小猪", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 1700106, "Name": "野猪王-普攻3左侧攻击", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 920107, "Name": "翡翠角羊-召唤小怪", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 920106, "Name": "翡翠角羊-连踩地板", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 920105, "Name": "翡翠角羊-蓄力轰拳", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 920104, "Name": "翡翠角羊-压团血", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 920108, "Name": "翡翠角羊-普攻2", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 920102, "Name": "翡翠角羊-冲锋", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 920109, "Name": "翡翠角羊-踩地（强制战损）", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 920101, "Name": "翡翠角羊-普攻1", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 920103, "Name": "翡翠角羊-远程攻击", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false }
+  ],
+  "AlertBuffs": []
+}

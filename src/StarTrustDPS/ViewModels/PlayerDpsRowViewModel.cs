@@ -43,6 +43,7 @@ namespace StarTrustDPS.ViewModels
         /// <summary>流派：自己的精确流派或「xx流（推断）」；未识别为 "—"。</summary>
         [ObservableProperty] private string _schoolText = "—";
         [ObservableProperty] private string _seasonStrengthText = "—";
+        [ObservableProperty] private string _seasonLevelText = "—";
         [ObservableProperty] private string _fightPointText = "—";
         [ObservableProperty] private string? _avatarPath;
         [ObservableProperty] private string _avatarInitial = "?";
@@ -87,14 +88,16 @@ namespace StarTrustDPS.ViewModels
             PlayerIconPath = catalog?.GetSchoolIcon(p.SchoolId, p.ProfessionId);
             SchoolText = p.SchoolName == null ? "—" : (p.SchoolInferred ? p.SchoolName + "（推断）" : p.SchoolName);
             SeasonStrengthText = p.SeasonStrength > 0 ? p.SeasonStrength.ToString() : "—";
+            SeasonLevelText = RankFormatter.FormatSeasonLevel(p.RoleLevel, p.SeasonLevel);
             FightPointText = p.FightPoint > 0 ? p.FightPoint.ToString() : "—";
 
             NameSpecText = SchoolText == "—" ? rawName : $"{rawName} - {SchoolText}";
             var metaParts = new List<string> { ProfessionText };
+            if (p.RoleLevel > 0) metaParts.Add($"赛季等级 {SeasonLevelText}");
             if (p.SeasonStrength > 0) metaParts.Add($"巡游强度 {p.SeasonStrength}");
             if (p.FightPoint > 0) metaParts.Add($"能力评分 {p.FightPoint}");
             MetaText = string.Join(" · ", metaParts);
-            ToolTipText = $"UID {p.Uid} · {ProfessionText}\n流派：{SchoolText} · 巡游强度：{SeasonStrengthText} · 能力评分：{FightPointText}\n点击打开独立详细伤害窗口";
+            ToolTipText = $"UID {p.Uid} · {ProfessionText}\n流派：{SchoolText} · 赛季等级：{SeasonLevelText} · 巡游强度：{SeasonStrengthText} · 能力评分：{FightPointText}\n点击打开独立详细伤害窗口";
             TotalDamageCompactText = RankFormatter.FormatCompactUpper(p.TotalDamage);
             RealtimeDpsCompactText = RankFormatter.FormatCompactPlain(p.RealTimeDps);
             AvatarPath = p.AvatarPath;

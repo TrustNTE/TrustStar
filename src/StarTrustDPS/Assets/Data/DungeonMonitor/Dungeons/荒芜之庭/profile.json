@@ -1,0 +1,33 @@
+{
+  "Id": "auto_6610",
+  "DungeonName": "荒芜之庭",
+  "Name": "荒芜之庭 · 薇尔达",
+  "BossName": "薇尔达",
+  "Description": "荒芜之庭 （副本监控 profile 由正式服副本全量解包自动生成：BOSS 1 个、技能池 18 条，其中 DBM 官方显示名 3 条；危险级别/目标/建议/告警 Buff/语音素材待补充）",
+  "GenericWarnClip": "skill_generic",
+  "TeamAlertClip": "team_alert",
+  "BossPhases": [
+    {"BossName": "薇尔达", "SkillIds": [470101, 470102, 470103, 470104, 470105, 470106, 470108, 470111, 470114, 470115, 470116, 470117, 470118, 470119, 470123, 470124, 470125, 470132]}
+  ],
+  "Skills": [
+    { "SkillId": 470101, "Name": "薇尔达挥砍二连", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 470102, "Name": "薇尔达魔法二连", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 470103, "Name": "薇尔达普攻射击", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 470104, "Name": "薇尔达压团血", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 470105, "Name": "薇尔达追击位移", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 470106, "Name": "薇尔达致死", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 470108, "Name": "薇尔达分摊", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 470111, "Name": "薇尔达连环远近圈", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 470114, "Name": "伴生暗灵", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": true },
+    { "SkillId": 470115, "Name": "薇尔达点名虚痕（普困）", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 470116, "Name": "薇尔达虚痕扩散波（普困）", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 470117, "Name": "薇尔达AOE启动虚痕", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 470118, "Name": "薇尔达虚痕扩散波（大师）", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 470119, "Name": "赫鲁加之影", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": true },
+    { "SkillId": 470123, "Name": "薇尔达分摊接分散", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 470124, "Name": "薇尔达P2阶段技能（狂暴）", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 470125, "Name": "薇尔达点名虚痕（大师）", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 470132, "Name": "虚痕剥解", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": true }
+  ],
+  "AlertBuffs": []
+}

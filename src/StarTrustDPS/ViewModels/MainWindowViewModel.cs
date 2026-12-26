@@ -1,5 +1,6 @@
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using StarTrustDPS.Models;
 using StarTrustDPS.Services.Interfaces;
 
 namespace StarTrustDPS.ViewModels
@@ -9,32 +10,39 @@ namespace StarTrustDPS.ViewModels
         private readonly IUpdateService _update;
         private readonly IConfigService _config;
         private readonly ILogService _log;
+        private readonly IDialogService _dialog;
         private readonly IWindowService _windows;
+        private bool _isTrayUpdateChecking;
 
         [ObservableProperty] private string _versionText;
 
-        public MainWindowViewModel(IUpdateService update, IConfigService config, ILogService log, IWindowService windows)
+        public MainWindowViewModel(
+            IUpdateService update,
+            IConfigService config,
+            ILogService log,
+            IDialogService dialog,
+            IWindowService windows)
         {
             _update = update;
             _config = config;
             _log = log;
+            _dialog = dialog;
             _windows = windows;
             _versionText = $"v{update.CurrentMainVersion}";
         }
 
-        /// <summary>主窗口加载后调用：延迟 3 秒自动检查更新（可关）。</summary>
+        /// <summary>主窗口加载后调用：延迟 3 秒自动检查更新。</summary>
         public async Task RunStartupTasksAsync()
         {
             await Task.Delay(3000);
             try
             {
-                if (!_config.Current.AutoCheckUpdate) return;
-                var result = await _update.CheckAsync();
-                if (!result.Success) return;
+                var result = await _update.CheckUpdateAsync(
+                    new UpdateOption { Trigger = UpdateTrigger.Auto, Channel = UpdateChannel.Stable });
+                if (!result.NeedPrompt) return;
 
-                bool mainNotify = result.HasMainUpdate && result.LatestMainVersion != _config.Current.SkippedVersion;
-                if (mainNotify)
-                    _windows.ShowUpdateWindow();
+                var vm = new UpdateWindowViewModel(result, _update, _config, _log, _dialog, _windows);
+                _windows.ShowUpdateWindow(vm);
             }
             catch (Exception ex)
             {
@@ -42,8 +50,36 @@ namespace StarTrustDPS.ViewModels
             }
         }
 
+        /// <summary>从系统托盘手动检查更新。</summary>
         [RelayCommand]
-        private void CheckUpdateFromTray() => _windows.ShowUpdateWindow();
+        private async Task CheckUpdateFromTrayAsync()
+        {
+            if (_isTrayUpdateChecking) return;
+            _isTrayUpdateChecking = true;
+            try
+            {
+                var result = await _update.CheckUpdateAsync(
+                    new UpdateOption { Trigger = UpdateTrigger.Manual, Channel = UpdateChannel.Stable });
+
+                if (result.NeedPrompt)
+                {
+                    var vm = new UpdateWindowViewModel(result, _update, _config, _log, _dialog, _windows);
+                    _windows.ShowUpdateWindow(vm);
+                }
+                else if (result.ShowUpToDateMessage)
+                {
+                    _dialog.ShowInfo("检查更新", $"当前已是最新版本！({result.CurrentVersion})");
+                }
+            }
+            catch (Exception ex)
+            {
+                _dialog.ShowError("检查更新失败", ex.Message);
+            }
+            finally
+            {
+                _isTrayUpdateChecking = false;
+            }
+        }
 
         /// <summary>左侧「伤害排行」：直接打开独立弹窗，不切换主窗口内容页。</summary>
         [RelayCommand]

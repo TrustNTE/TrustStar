@@ -1,0 +1,64 @@
+{
+  "currentSeason": "S5",
+  "seasons": [
+    {
+      "id": "S5",
+      "dungeons": [
+        { "profileId": "qianhun_rest", "name": "千魂归息之所", "tag": "团队副本" },
+        { "profileId": "auto_6011", "name": "卡尼曼试炼", "tag": "不稳定空间" },
+        { "profileId": "auto_6211", "name": "衰败深处", "tag": "不稳定空间" },
+        { "profileId": "auto_6041", "name": "无音之都", "tag": "不稳定空间" },
+        { "profileId": "auto_5910", "name": "诅咒的煌墓", "tag": "不稳定空间" },
+        { "profileId": "auto_6521", "name": "机化处理所", "tag": "不稳定空间" },
+        { "profileId": "auto_5901", "name": "隐雾猎场", "tag": "不稳定空间" },
+        { "profileId": "auto_5900", "name": "环海石礁", "tag": "不稳定空间" },
+        { "profileId": "auto_6591", "name": "镜中的审判", "tag": "不稳定空间" },
+        { "profileId": "auto_6610", "name": "荒芜之庭", "tag": "不稳定空间" }
+      ]
+    },
+    {
+      "id": "S4",
+      "dungeons": [
+        { "profileId": "auto_1201", "name": "不稳定空间·弥妄·巨龙爪痕", "tag": "不稳定空间" },
+        { "profileId": "auto_1301", "name": "不稳定空间·弥妄·黯影堡垒", "tag": "不稳定空间" },
+        { "profileId": "auto_1711", "name": "不稳定空间·弥妄·流月之野", "tag": "不稳定空间" },
+        { "profileId": "auto_1901", "name": "不稳定空间·远天的神槛", "tag": "不稳定空间" },
+        { "profileId": "auto_6591", "name": "不稳定空间·镜中的审判", "tag": "不稳定空间" },
+        { "profileId": "auto_6610", "name": "不稳定空间·荒芜之庭", "tag": "不稳定空间" }
+      ]
+    },
+    {
+      "id": "S3",
+      "dungeons": [
+        { "profileId": "auto_1101", "name": "不稳定空间·蚀·巨塔遗迹", "tag": "不稳定空间" },
+        { "profileId": "auto_1611", "name": "不稳定空间·蚀·蒂娜精神之界", "tag": "不稳定空间" },
+        { "profileId": "auto_5910", "name": "不稳定空间·诅咒的煌墓", "tag": "不稳定空间" },
+        { "profileId": "auto_6521", "name": "不稳定空间·机化处理所", "tag": "不稳定空间" },
+        { "profileId": "auto_5901", "name": "不稳定空间·隐雾猎场", "tag": "不稳定空间" },
+        { "profileId": "auto_5900", "name": "不稳定空间·环海石礁", "tag": "不稳定空间" }
+      ]
+    },
+    {
+      "id": "S2",
+      "dungeons": [
+        { "profileId": "auto_1401", "name": "不稳定空间·幻华流月之野", "tag": "不稳定空间" },
+        { "profileId": "auto_1501", "name": "不稳定空间·岩蛇巢穴", "tag": "不稳定空间" },
+        { "profileId": "auto_6111", "name": "不稳定空间·荒灵祭所", "tag": "不稳定空间" },
+        { "profileId": "auto_6211", "name": "不稳定空间·衰败深处", "tag": "不稳定空间" },
+        { "profileId": "auto_6311", "name": "不稳定空间·噬光牢笼", "tag": "不稳定空间" },
+        { "profileId": "auto_6041", "name": "不稳定空间·无音之都", "tag": "不稳定空间" }
+      ]
+    },
+    {
+      "id": "S1",
+      "dungeons": [
+        { "profileId": "auto_1001", "name": "不稳定空间·蒂娜·精神之界", "tag": "不稳定空间" },
+        { "profileId": "auto_1101", "name": "不稳定空间·巨塔遗迹", "tag": "不稳定空间" },
+        { "profileId": "auto_1201", "name": "不稳定空间·巨龙爪痕", "tag": "不稳定空间" },
+        { "profileId": "auto_1301", "name": "不稳定空间·黯影堡垒", "tag": "不稳定空间" },
+        { "profileId": "auto_6005", "name": "不稳定空间·哥布林巢穴", "tag": "不稳定空间" },
+        { "profileId": "auto_6011", "name": "不稳定空间·卡尼曼试炼", "tag": "不稳定空间" }
+      ]
+    }
+  ]
+}

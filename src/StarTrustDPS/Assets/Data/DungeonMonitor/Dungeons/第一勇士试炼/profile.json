@@ -1,0 +1,19 @@
+{
+  "Id": "auto_5403",
+  "DungeonName": "第一勇士试炼",
+  "Name": "第一勇士试炼 · 狂啸之狮",
+  "BossName": "狂啸之狮",
+  "Description": "（副本监控 profile 由正式服副本全量解包自动生成：BOSS 1 个、技能池 4 条，其中 DBM 官方显示名 0 条；危险级别/目标/建议/告警 Buff/语音素材待补充）",
+  "GenericWarnClip": "skill_generic",
+  "TeamAlertClip": "team_alert",
+  "BossPhases": [
+    {"BossName": "狂啸之狮", "SkillIds": [5403301, 5403302, 5403303, 5403304]}
+  ],
+  "Skills": [
+    { "SkillId": 5403301, "Name": "勇士横挥二连", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 5403302, "Name": "索命冲锋", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 5403303, "Name": "勇士跳砸", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 5403304, "Name": "勇士红光技", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false }
+  ],
+  "AlertBuffs": []
+}

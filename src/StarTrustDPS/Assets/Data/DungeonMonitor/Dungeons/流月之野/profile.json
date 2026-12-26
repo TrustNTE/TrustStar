@@ -1,0 +1,30 @@
+{
+  "Id": "auto_1711",
+  "DungeonName": "不稳定空间·弥妄·流月之野",
+  "Name": "不稳定空间·弥妄·流月之野 · 幻祸娜宝",
+  "BossName": "幻祸娜宝",
+  "Description": "受弥妄介质侵扰，未知机体调查仪出现了流月之野的时空乱流，冒险者们将再度踏入那些曾被记录的特殊空间，完成这场故障的矫正。 （副本监控 profile 由正式服副本全量解包自动生成：BOSS 1 个、技能池 15 条，其中 DBM 官方显示名 0 条；危险级别/目标/建议/告警 Buff/语音素材待补充）",
+  "GenericWarnClip": "skill_generic",
+  "TeamAlertClip": "team_alert",
+  "BossPhases": [
+    {"BossName": "幻祸娜宝", "SkillIds": [3340101, 3340102, 3340103, 3340104, 3340105, 3340106, 3340107, 3340108, 3340110, 3340120, 3340121, 3340122, 3340124, 3340130, 3340131]}
+  ],
+  "Skills": [
+    { "SkillId": 3340101, "Name": "幻祸娜宝-太刀乱砍", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 3340102, "Name": "幻祸娜宝-弓箭直射", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 3340103, "Name": "普攻-连拳", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 3340104, "Name": "幻术喷雾", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 3340105, "Name": "娜宝飞扑", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 3340106, "Name": "幻祸娜宝-旗枪下砸", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 3340107, "Name": "幻祸娜宝-吉他连弹", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 3340108, "Name": "幻祸娜宝-抱头蹲防", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 3340110, "Name": "幻祸娜宝-娜宝炸弹术", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 3340130, "Name": "机制技能-捉迷藏", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 3340131, "Name": "机制技能-幻术分身", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 3340120, "Name": "S4幻祸娜宝-居合斩", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 3340122, "Name": "S4幻祸娜宝-吉他连弹", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 3340124, "Name": "S4幻祸娜宝-召唤分身", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 3340121, "Name": "S4幻祸娜宝-勇气风环", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false }
+  ],
+  "AlertBuffs": []
+}

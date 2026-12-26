@@ -150,6 +150,8 @@ namespace StarTrustDPS.Services.Implementations
                            || entry.ProfessionId > 0
                            || entry.SeasonStrength > 0
                            || entry.FightPoint > 0
+                           || entry.RoleLevel > 0
+                           || entry.SeasonLevel > 0
                            || !string.IsNullOrWhiteSpace(entry.SchoolName);
             if (!hasData) return;
 

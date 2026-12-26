@@ -1,0 +1,27 @@
+{
+  "Id": "auto_7075",
+  "DungeonName": "亚人生态问答",
+  "Name": "亚人生态问答 · 首领·哥布林王",
+  "BossName": "首领·哥布林王",
+  "Description": "亚人生态问答 （副本监控 profile 由正式服副本全量解包自动生成：BOSS 1 个、技能池 12 条，其中 DBM 官方显示名 0 条；危险级别/目标/建议/告警 Buff/语音素材待补充）",
+  "GenericWarnClip": "skill_generic",
+  "TeamAlertClip": "team_alert",
+  "BossPhases": [
+    {"BossName": "首领·哥布林王", "SkillIds": [2002203, 2002205, 2002301, 2002802, 2002803, 2002804, 2002805, 2002806, 2002807, 2002808, 2002809, 2002810]}
+  ],
+  "Skills": [
+    { "SkillId": 2002808, "Name": "哥布林王冰火系魔法", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 2002809, "Name": "哥布林王风雷交加", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 2002807, "Name": "哥布林王大魔法（雷）", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 2002806, "Name": "哥布林王大魔法（风）", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 2002803, "Name": "哥布林王倒勾后撤", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 2002804, "Name": "哥布林王旋转打击", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 2002805, "Name": "哥布林王跳跃砸击", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 2002802, "Name": "哥布林王前方挥击", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 2002205, "Name": "风吼", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 2002203, "Name": "风屏障召唤", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 2002301, "Name": "藤蔓缠绕", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 2002810, "Name": "哥布林王风球喷吐", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false }
+  ],
+  "AlertBuffs": []
+}

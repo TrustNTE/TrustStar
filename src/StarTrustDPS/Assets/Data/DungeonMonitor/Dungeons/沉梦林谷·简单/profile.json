@@ -1,0 +1,42 @@
+{
+  "Id": "auto_9202",
+  "DungeonName": "沉梦林谷·简单",
+  "Name": "沉梦林谷·简单 · 沉眠学者/首领·炎角/首领·哥布林欺诈师/首领·多戈尔曼",
+  "BossName": "沉眠学者/首领·炎角/首领·哥布林欺诈师/首领·多戈尔曼",
+  "Description": "<color=#f04f84>推荐「幻梦强度」达到1810</color><br><i><style=\"text_third_gray\">林谷的神秘力量为不同的职责提供额外的能力：<br>守护：职业技能造成伤害时附加一次防御力%+生命值%固定伤害<br>辅助：释放非伤害型技能时，对周围造成一次范围伤害<br>攻击：梦境伤害+10%</style></i><br>为应对高原“幻祸”，人们提取幻幻花能量，创造了可进入的幻境试验场——沉梦林谷。然而，幻境力量难以完全掌控，其中的一切都成为了无法预判的变数。<br><br>工匠们在入口处锻造抵御装置，冒险者们则深入探寻秘密。有人因此迷失，沉溺梦境。这里既是充满诱惑的探险之地，也承载着让高原重归宁静的希望。 （副本监控 profile 由正式服副本全量解包自动生成：BOSS 4 个、技能池 24 条，其中 DBM 官方显示名 0 条；危险级别/目标/建议/告警 Buff/语音素材待补充）",
+  "GenericWarnClip": "skill_generic",
+  "TeamAlertClip": "team_alert",
+  "BossPhases": [
+    {"BossName": "沉眠学者", "SkillIds": [1011213, 3360101, 3360102, 3360103, 3360104, 3360105, 3360106, 3360107, 3360108, 3360109, 3360110, 3360111, 3360112, 3360113, 3360114, 3360151]},
+    {"BossName": "首领·炎角", "SkillIds": [1102121, 1102122, 1102123]},
+    {"BossName": "首领·哥布林欺诈师", "SkillIds": [1101212, 1101213]},
+    {"BossName": "首领·多戈尔曼", "SkillIds": [1004825, 1004826, 1004827]}
+  ],
+  "Skills": [
+    { "SkillId": 3360110, "Name": "团灭读条", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 3360109, "Name": "X激光平a", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 3360108, "Name": "全体跟踪爆炸", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 3360107, "Name": "全体旋转激光", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 3360106, "Name": "头前连炸1", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 3360105, "Name": "钢铁月环", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 3360104, "Name": "召唤多重旋转激光", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 3360103, "Name": "召唤粉色陨石", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 3360102, "Name": "12连发", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 3360101, "Name": "测试草稿", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 3360151, "Name": "斜射激光旋转", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 1011213, "Name": "卷心菜法师普攻-英雄本", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 3360111, "Name": "粉色闪现", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 3360112, "Name": "炼金术士", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 3360113, "Name": "猎奇连击", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 3360114, "Name": "5个电风扇", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 1102123, "Name": "炎角-愤怒践踏", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 1102122, "Name": "炎角-普攻三连", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 1102121, "Name": "炎角-普攻", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 1101213, "Name": "全局爆炸", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 1101212, "Name": "召唤暴击球", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 1004825, "Name": "肉鸽大秘境六连砸地", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 1004826, "Name": "肉鸽大秘境肉山右三连勾拳", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 1004827, "Name": "肉鸽大秘境肉山左勾拳平a", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false }
+  ],
+  "AlertBuffs": []
+}

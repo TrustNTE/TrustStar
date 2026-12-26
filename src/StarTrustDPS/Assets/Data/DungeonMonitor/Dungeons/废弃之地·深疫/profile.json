@@ -1,0 +1,38 @@
+{
+  "Id": "auto_8054",
+  "DungeonName": "废弃之地·深疫",
+  "Name": "废弃之地·深疫 · 恶疫之鳞",
+  "BossName": "恶疫之鳞",
+  "Description": "废弃之地 （副本监控 profile 由正式服副本全量解包自动生成：BOSS 1 个、技能池 23 条，其中 DBM 官方显示名 0 条；危险级别/目标/建议/告警 Buff/语音素材待补充）",
+  "GenericWarnClip": "skill_generic",
+  "TeamAlertClip": "team_alert",
+  "BossPhases": [
+    {"BossName": "恶疫之鳞", "SkillIds": [140129, 140139, 140140, 6920001, 6920002, 6920003, 6920004, 6920005, 6920006, 6920007, 6920008, 6920009, 6920010, 6920011, 6920012, 6920013, 6920014, 6920015, 6920016, 6920017, 6920018, 6920019, 6920020]}
+  ],
+  "Skills": [
+    { "SkillId": 6920001, "Name": "毒沼龙-普攻2连-3.8s", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 6920002, "Name": "毒沼龙-回旋击（红光技）-4.1s", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 6920003, "Name": "毒沼龙-传毒（分散）-2.9s-10米半径点1个", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 6920004, "Name": "毒沼龙-毒爪飞刃-4.5s", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 6920005, "Name": "毒沼龙-跳砸-4.4s", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 6920006, "Name": "毒沼龙-毒雾弥漫（场景压缩）-2.77s", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 6920007, "Name": "毒沼龙-毒珠爆破（转火）-5s", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 6920008, "Name": "毒沼龙-转阶段被击中进虚弱-16s", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 6920009, "Name": "毒沼龙-坠石（持续走位）-5s", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 6920010, "Name": "毒沼龙-飞天环绕下砸-8.17s", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 6920011, "Name": "毒沼龙-进战表演-3s", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 6920012, "Name": "毒沼龙-喷毒气-4.63s", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 6920013, "Name": "毒沼龙-传毒（分散）-2.9s-二阶段-10米半径点两个", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 6920014, "Name": "毒沼龙-毒珠爆破（转火）-5s-二阶段", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 6920015, "Name": "毒沼龙-坠石（持续走位）-5s-二阶段", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 6920016, "Name": "毒沼龙-转阶段被击中进虚弱-16s", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 6920017, "Name": "毒沼龙-毒雾弥漫（场景压缩）-2.77s-二阶段", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 6920018, "Name": "毒沼龙-毒雾飘动（场景压缩）-2.77s-三阶段", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 6920019, "Name": "毒沼龙-传毒（分散）-2.9s-三阶段-6米半径4个", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 6920020, "Name": "毒沼龙-毒珠爆破（转火）-5s-三阶段", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 140129, "Name": "转向", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 140140, "Name": "巨龙原地转向", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
+    { "SkillId": 140139, "Name": "巨龙前跳砸地（不带后摇）", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false }
+  ],
+  "AlertBuffs": []
+}

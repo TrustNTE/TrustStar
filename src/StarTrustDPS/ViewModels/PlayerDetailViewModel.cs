@@ -25,6 +25,7 @@ namespace StarTrustDPS.ViewModels
         [ObservableProperty] private string _uidText = "—";
         [ObservableProperty] private string _metaText = string.Empty;
         [ObservableProperty] private string _seasonStrengthText = "—";
+        [ObservableProperty] private string _seasonLevelText = "—";
         [ObservableProperty] private string _fightPointText = "—";
         [ObservableProperty] private string _rankText = "#—";
         [ObservableProperty] private string _totalDamageText = "0";
@@ -79,7 +80,8 @@ namespace StarTrustDPS.ViewModels
             ProfessionText = string.IsNullOrWhiteSpace(p.ProfessionName) ? "未知职业" : p.ProfessionName!;
             SchoolText = p.SchoolName == null ? "—" : (p.SchoolInferred ? p.SchoolName + "（推断）" : p.SchoolName);
             UidText = p.Uid;
-            MetaText = $"职业：{ProfessionText} · 流派：{SchoolText} · UID {p.Uid}";
+            SeasonLevelText = RankFormatter.FormatSeasonLevel(p.RoleLevel, p.SeasonLevel);
+            MetaText = $"职业：{ProfessionText} · 流派：{SchoolText} · 赛季等级：{SeasonLevelText} · UID {p.Uid}";
             SeasonStrengthText = p.SeasonStrength > 0 ? p.SeasonStrength.ToString() : "—";
             FightPointText = p.FightPoint > 0 ? p.FightPoint.ToString() : "—";
             RankText = p.Rank > 0 ? $"#{p.Rank}" : "#—";

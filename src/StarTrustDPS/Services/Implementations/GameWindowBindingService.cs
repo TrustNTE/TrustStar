@@ -44,7 +44,12 @@ namespace StarTrustDPS.Services.Implementations
 
         public bool IsGameForeground
         {
-            get { lock (_gate) return _handle != IntPtr.Zero && _bounds.IsForeground; }
+            get
+            {
+                IntPtr hwnd;
+                lock (_gate) hwnd = _handle;
+                return hwnd != IntPtr.Zero && GameWindowFinder.IsForeground(hwnd);
+            }
         }
 
         public string WindowTitle
@@ -127,6 +132,39 @@ namespace StarTrustDPS.Services.Implementations
         }
 
         public void Refresh() => PollOnce();
+
+        public bool ActivateGameWindow()
+        {
+            IntPtr hwnd = Handle;
+            if (hwnd == IntPtr.Zero || !GameWindowFinder.IsWindowAlive(hwnd)) return false;
+            if (GameWindowFinder.IsForeground(hwnd)) return true;
+
+            if (IsIconic(hwnd)) ShowWindow(hwnd, SwRestore);
+            else ShowWindow(hwnd, SwShow);
+
+            IntPtr foreground = GameWindowFinder.GetForegroundWindow();
+            uint foregroundThread = foreground != IntPtr.Zero ? GetWindowThreadProcessId(foreground, out _) : 0;
+            uint currentThread = GetCurrentThreadId();
+            bool attached = foregroundThread != 0 && foregroundThread != currentThread
+                && AttachThreadInput(currentThread, foregroundThread, true);
+            try
+            {
+                BringWindowToTop(hwnd);
+                SetForegroundWindow(hwnd);
+                SetActiveWindow(hwnd);
+                SetFocus(hwnd);
+            }
+            finally
+            {
+                if (attached) AttachThreadInput(currentThread, foregroundThread, false);
+            }
+
+            for (int i = 0; i < 15 && !GameWindowFinder.IsForeground(hwnd); i++)
+                Thread.Sleep(20);
+
+            Refresh();
+            return GameWindowFinder.IsForeground(hwnd);
+        }
 
         private void PollOnce()
         {
@@ -219,5 +257,16 @@ namespace StarTrustDPS.Services.Implementations
         [DllImport("user32.dll")] private static extern bool IsIconic(IntPtr hWnd);
         [DllImport("user32.dll")] private static extern uint GetDpiForWindow(IntPtr hWnd);
         [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern int GetWindowText(IntPtr hWnd, StringBuilder sb, int maxCount);
+        [DllImport("user32.dll")] private static extern bool ShowWindow(IntPtr hWnd, int nCmdShow);
+        [DllImport("user32.dll")] private static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint processId);
+        [DllImport("user32.dll")] private static extern bool AttachThreadInput(uint idAttach, uint idAttachTo, bool fAttach);
+        [DllImport("user32.dll")] private static extern bool BringWindowToTop(IntPtr hWnd);
+        [DllImport("user32.dll")] private static extern bool SetForegroundWindow(IntPtr hWnd);
+        [DllImport("user32.dll")] private static extern IntPtr SetActiveWindow(IntPtr hWnd);
+        [DllImport("user32.dll")] private static extern IntPtr SetFocus(IntPtr hWnd);
+        [DllImport("kernel32.dll")] private static extern uint GetCurrentThreadId();
+
+        private const int SwShow = 5;
+        private const int SwRestore = 9;
     }
 }

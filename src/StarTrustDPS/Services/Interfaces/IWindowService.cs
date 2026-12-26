@@ -5,9 +5,18 @@ namespace StarTrustDPS.Services.Interfaces
 {
     public interface IWindowService
     {
-        void ShowLogWindow();
-        void ShowUpdateWindow();
+        void ShowLogWindow(Action? onClosed = null);
+        void CloseLogWindow();
+        bool? ShowUpdateWindow(ViewModels.UpdateWindowViewModel viewModel);
+        bool ShowMirrorDisclaimerDialog();
+        string? ShowMirrorCdkInputDialog();
         void ShowMainWindow();
+
+        /// <summary>打开「关于 StarTrustDPS」窗口（移植自 TrustSP 设置页）。</summary>
+        void ShowAboutWindow();
+
+        /// <summary>打开字体包下载进度窗口（移植自 TrustSP 设置页）。</summary>
+        void ShowFontDownloadDialog(ViewModels.FontDownloadWindowViewModel viewModel);
         void ShowPlayerDetailWindow(PlayerStatData player);
         void ShowRankingWindow();
         void ShowCapturePreviewWindow(ViewModels.CaptureEngineViewModel viewModel);
@@ -28,6 +37,9 @@ namespace StarTrustDPS.Services.Interfaces
         void RefreshSoftballQuizOverlay();
 
         Task ShowPageAsync(Type pageType);
+
+        /// <summary>用软件内文档阅读器打开 Markdown 说明文档。</summary>
+        void ShowDocViewerDialog(string title, string markdown);
     }
 
     public interface IDialogService
@@ -35,5 +47,8 @@ namespace StarTrustDPS.Services.Interfaces
         bool Confirm(string title, string message);
         void ShowInfo(string title, string message);
         void ShowError(string title, string message);
+
+        /// <summary>弹出取色对话框，返回 #RRGGBB；用户取消时返回 null。</summary>
+        string? PickColor(string currentHex);
     }
 }
