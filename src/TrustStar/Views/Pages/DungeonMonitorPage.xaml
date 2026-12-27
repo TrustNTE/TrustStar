@@ -1,0 +1,524 @@
+<UserControl x:Class="TrustStar.Views.Pages.DungeonMonitorPage"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
+             mc:Ignorable="d"
+             d:DesignHeight="900" d:DesignWidth="1280"
+             FontFamily="{StaticResource AppFontRegular}"
+             Foreground="{ui:ThemeResource TextFillColorPrimaryBrush}">
+    <UserControl.Resources>
+        <BooleanToVisibilityConverter x:Key="BoolToVis" />
+        <Style x:Key="SectionTitle" TargetType="TextBlock">
+            <Setter Property="Foreground" Value="{ui:ThemeResource TextFillColorPrimaryBrush}" />
+            <Setter Property="FontSize" Value="15" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="Margin" Value="0,0,0,10" />
+        </Style>
+        <Style x:Key="HintText" TargetType="TextBlock">
+            <Setter Property="Foreground" Value="{ui:ThemeResource TextFillColorSecondaryBrush}" />
+            <Setter Property="FontSize" Value="12" />
+        </Style>
+        <Style x:Key="BodyText" TargetType="TextBlock">
+            <Setter Property="Foreground" Value="{StaticResource AppTextPrimaryBrush}" />
+            <Setter Property="FontSize" Value="13" />
+        </Style>
+        <Style x:Key="SeverityBadgeBorder" TargetType="Border">
+            <Setter Property="CornerRadius" Value="4" />
+            <Setter Property="Padding" Value="6,1" />
+            <Setter Property="HorizontalAlignment" Value="Left" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+            <Setter Property="Background" Value="#2A60CDFF" />
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding Severity}" Value="Warning">
+                    <Setter Property="Background" Value="#33FFA940" />
+                </DataTrigger>
+                <DataTrigger Binding="{Binding Severity}" Value="Deadly">
+                    <Setter Property="Background" Value="#40FF5252" />
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
+        <Style x:Key="SeverityBadgeText" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="11.5" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="Text" Value="普通" />
+            <Setter Property="Foreground" Value="#8AB4F8" />
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding Severity}" Value="Warning">
+                    <Setter Property="Text" Value="注意" />
+                    <Setter Property="Foreground" Value="#FFD166" />
+                </DataTrigger>
+                <DataTrigger Binding="{Binding Severity}" Value="Deadly">
+                    <Setter Property="Text" Value="团灭级" />
+                    <Setter Property="Foreground" Value="#FF6B6B" />
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
+
+        <!-- 左侧赛季分类按钮：高亮式 RadioButton -->
+        <Style x:Key="CategoryRadio" TargetType="RadioButton">
+            <Setter Property="FontSize" Value="14" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="HorizontalContentAlignment" Value="Left" />
+            <Setter Property="Padding" Value="12,9" />
+            <Setter Property="Margin" Value="0,0,0,2" />
+            <Setter Property="Foreground" Value="{DynamicResource TextFillColorPrimaryBrush}" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="RadioButton">
+                        <Border x:Name="Root" Background="Transparent" CornerRadius="6" Padding="{TemplateBinding Padding}">
+                            <ContentPresenter VerticalAlignment="Center" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Root" Property="Background" Value="{DynamicResource SubtleFillColorSecondaryBrush}" />
+                            </Trigger>
+                            <Trigger Property="IsChecked" Value="True">
+                                <Setter TargetName="Root" Property="Background" Value="{DynamicResource SubtleFillColorTertiaryBrush}" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- 副本卡片展开后的详情（技能规则 + 告警 Buff + 实时快照）：懒加载模板，折叠的卡片不会实例化它。
+             所有副本卡片如果全都把详情挂进可视树，首次布局会很久，所以只对当前展开的那张卡片套用。 -->
+        <DataTemplate x:Key="DungeonCardDetailTemplate">
+            <StackPanel>
+                <!-- 敌人技能规则（该副本） -->
+                <Separator Margin="-18,0" BorderThickness="0,1,0,0" />
+                <Grid Margin="16,12">
+                    <StackPanel>
+                        <TextBlock Style="{StaticResource SectionTitle}" Text="敌人技能规则（哪些技能会导致团灭）" />
+                        <TextBlock Text="{Binding Description}" Style="{StaticResource HintText}" TextWrapping="Wrap" />
+                        <ItemsControl ItemsSource="{Binding SkillRules}" Margin="0,10,0,0">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <Grid Margin="0,2">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="70" />
+                                            <ColumnDefinition Width="86" />
+                                            <ColumnDefinition Width="220" />
+                                            <ColumnDefinition Width="*" />
+                                        </Grid.ColumnDefinitions>
+                                        <Border Grid.Column="0" Style="{StaticResource SeverityBadgeBorder}">
+                                            <TextBlock Style="{StaticResource SeverityBadgeText}" />
+                                        </Border>
+                                        <TextBlock Grid.Column="1" Text="{Binding SkillId}" Style="{StaticResource HintText}" VerticalAlignment="Center" />
+                                        <TextBlock Grid.Column="2" Text="{Binding Name}" Style="{StaticResource BodyText}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                                        <StackPanel Grid.Column="3" Orientation="Horizontal" VerticalAlignment="Center">
+                                            <TextBlock Text="{Binding TargetHint}" Style="{StaticResource HintText}" Margin="0,0,10,0" />
+                                            <TextBlock Text="{Binding Advice}" Style="{StaticResource HintText}" TextTrimming="CharacterEllipsis" />
+                                        </StackPanel>
+                                    </Grid>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </StackPanel>
+                </Grid>
+
+                <!-- 告警 Buff 列表（该副本专属） -->
+                <Separator Margin="-18,0" BorderThickness="0,1,0,0" />
+                <Grid Margin="16,12">
+                    <StackPanel>
+                        <TextBlock Style="{StaticResource SectionTitle}" Text="队友告警 Buff 列表（中招 / 被点名会在队友列表标红并播报）" />
+                        <ItemsControl ItemsSource="{Binding AlertBuffRules}" Margin="0,2,0,0">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <Grid Margin="0,2">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="70" />
+                                            <ColumnDefinition Width="86" />
+                                            <ColumnDefinition Width="220" />
+                                            <ColumnDefinition Width="*" />
+                                        </Grid.ColumnDefinitions>
+                                        <Border Grid.Column="0" Style="{StaticResource SeverityBadgeBorder}">
+                                            <TextBlock Style="{StaticResource SeverityBadgeText}" />
+                                        </Border>
+                                        <TextBlock Grid.Column="1" Text="{Binding BuffId}" Style="{StaticResource HintText}" VerticalAlignment="Center" />
+                                        <TextBlock Grid.Column="2" Text="{Binding Name}" Style="{StaticResource BodyText}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                                        <TextBlock Grid.Column="3" Text="{Binding VoiceHint}" Style="{StaticResource HintText}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                                    </Grid>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </StackPanel>
+                </Grid>
+
+                <!-- 实时快照（全局抓包数据，绑定回父 VM） -->
+                <Separator Margin="-18,0" BorderThickness="0,1,0,0" />
+                <Grid Margin="16,12" DataContext="{Binding DataContext, RelativeSource={RelativeSource AncestorType=UserControl}}">
+                    <StackPanel>
+                        <TextBlock Style="{StaticResource SectionTitle}" Text="实时快照（抓包）" />
+                        <TextBlock Text="{Binding SummaryText}" Style="{StaticResource HintText}" TextWrapping="Wrap" Margin="0,0,0,8" />
+
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="{Binding EnemyOverlay.BossNameText}" Style="{StaticResource BodyText}" FontWeight="SemiBold" />
+                            <TextBlock Text="{Binding EnemyOverlay.BossTargetText}" Style="{StaticResource HintText}" Margin="12,1,0,0" />
+                        </StackPanel>
+                        <ItemsControl ItemsSource="{Binding EnemyOverlay.Rows}" Margin="0,6,0,0">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <Border Background="#14FFFFFF" BorderBrush="#22FFFFFF" BorderThickness="1" CornerRadius="8" Padding="10,6" Margin="0,3">
+                                        <Grid>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="Auto" />
+                                            </Grid.ColumnDefinitions>
+                                            <StackPanel Grid.Column="0">
+                                                <TextBlock Text="{Binding Name}" Style="{StaticResource BodyText}" FontWeight="SemiBold" />
+                                                <TextBlock Text="{Binding DetailText}" Style="{StaticResource HintText}" TextWrapping="Wrap" Margin="0,2,0,0" />
+                                            </StackPanel>
+                                            <TextBlock Grid.Column="1" Text="{Binding CountdownText}" Style="{StaticResource BodyText}"
+                                                       FontSize="20" FontWeight="Bold" FontFamily="Consolas" VerticalAlignment="Center" Margin="12,0,0,0" />
+                                        </Grid>
+                                    </Border>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                        <Border Background="#1E2A3A" CornerRadius="6" Padding="10,4" Margin="0,4,0,0"
+                                Visibility="{Binding EnemyOverlay.HasCurrentCast, Converter={StaticResource BoolToVis}}">
+                            <TextBlock Text="{Binding EnemyOverlay.CurrentCastText}" Foreground="#FFD166" FontSize="12.5" />
+                        </Border>
+
+                        <TextBlock Text="{Binding TeamOverlay.HeaderText}" Style="{StaticResource HintText}" Margin="0,12,0,6" />
+                        <ItemsControl ItemsSource="{Binding TeamOverlay.Rows}">
+                            <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate>
+                                    <WrapPanel Orientation="Horizontal" ItemWidth="190" />
+                                </ItemsPanelTemplate>
+                            </ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <Border CornerRadius="5" Padding="4,2" Margin="0,1,6,1" Background="{Binding RowBackground}">
+                                        <StackPanel Orientation="Horizontal">
+                                            <Ellipse Width="6" Height="6" Fill="{Binding DotBrush}" Margin="0,0,6,0" VerticalAlignment="Center" />
+                                            <TextBlock Text="{Binding Name}" Foreground="{Binding NameBrush}" FontSize="13.5" FontWeight="{Binding NameFontWeight}" />
+                                            <TextBlock Text="{Binding AlertText}" Foreground="{Binding AlertBrush}" FontSize="12" Margin="6,1,0,0"
+                                                       Visibility="{Binding HasAlert, Converter={StaticResource BoolToVis}}" />
+                                        </StackPanel>
+                                    </Border>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </StackPanel>
+                </Grid>
+            </StackPanel>
+        </DataTemplate>
+    </UserControl.Resources>
+
+    <Grid Margin="24,18,24,12">
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="210" />
+            <ColumnDefinition Width="*" />
+        </Grid.ColumnDefinitions>
+
+        <!-- ══════════ 左栏：分类导航（我的副本 → 我的收藏 / 我的喜欢，下面从 S5 到 S1 各赛季） ══════════ -->
+        <ScrollViewer Grid.Column="0" VerticalScrollBarVisibility="Auto" Margin="0,0,20,0">
+            <StackPanel>
+                <Expander IsExpanded="True" Margin="0,0,0,6">
+                    <Expander.Header>
+                        <StackPanel Orientation="Horizontal">
+                            <ui:SymbolIcon Symbol="Person24" Margin="0,0,8,0" />
+                            <TextBlock Text="我的副本" FontWeight="SemiBold" />
+                        </StackPanel>
+                    </Expander.Header>
+                    <StackPanel Margin="14,4,0,0">
+                        <RadioButton Style="{StaticResource CategoryRadio}" GroupName="DungeonMonitorCategory" IsChecked="{Binding IsCategoryFavorites, Mode=OneWay}"
+                                     Command="{Binding SelectCategoryCommand}" CommandParameter="Favorites">
+                            <StackPanel Orientation="Horizontal">
+                                <ui:SymbolIcon Symbol="Star24" Margin="0,0,8,0" />
+                                <TextBlock Text="我的收藏" VerticalAlignment="Center" />
+                            </StackPanel>
+                        </RadioButton>
+                        <RadioButton Style="{StaticResource CategoryRadio}" GroupName="DungeonMonitorCategory" IsChecked="{Binding IsCategoryLikes, Mode=OneWay}"
+                                     Command="{Binding SelectCategoryCommand}" CommandParameter="Likes">
+                            <StackPanel Orientation="Horizontal">
+                                <ui:SymbolIcon Symbol="Heart24" Margin="0,0,8,0" />
+                                <TextBlock Text="我的喜欢" VerticalAlignment="Center" />
+                            </StackPanel>
+                        </RadioButton>
+                    </StackPanel>
+                </Expander>
+
+                <RadioButton Style="{StaticResource CategoryRadio}" GroupName="DungeonMonitorCategory" IsChecked="{Binding IsSeasonS5, Mode=OneWay}"
+                             Command="{Binding SelectCategoryCommand}" CommandParameter="S5">
+                    <StackPanel Orientation="Horizontal">
+                        <ui:SymbolIcon Symbol="Rocket24" Margin="0,0,8,0" />
+                        <TextBlock Text="S5 赛季" VerticalAlignment="Center" />
+                    </StackPanel>
+                </RadioButton>
+                <RadioButton Style="{StaticResource CategoryRadio}" GroupName="DungeonMonitorCategory" IsChecked="{Binding IsSeasonS4, Mode=OneWay}"
+                             Command="{Binding SelectCategoryCommand}" CommandParameter="S4">
+                    <StackPanel Orientation="Horizontal">
+                        <ui:SymbolIcon Symbol="AppsList24" Margin="0,0,8,0" />
+                        <TextBlock Text="S4 赛季" VerticalAlignment="Center" />
+                    </StackPanel>
+                </RadioButton>
+                <RadioButton Style="{StaticResource CategoryRadio}" GroupName="DungeonMonitorCategory" IsChecked="{Binding IsSeasonS3, Mode=OneWay}"
+                             Command="{Binding SelectCategoryCommand}" CommandParameter="S3">
+                    <StackPanel Orientation="Horizontal">
+                        <ui:SymbolIcon Symbol="AppsList24" Margin="0,0,8,0" />
+                        <TextBlock Text="S3 赛季" VerticalAlignment="Center" />
+                    </StackPanel>
+                </RadioButton>
+                <RadioButton Style="{StaticResource CategoryRadio}" GroupName="DungeonMonitorCategory" IsChecked="{Binding IsSeasonS2, Mode=OneWay}"
+                             Command="{Binding SelectCategoryCommand}" CommandParameter="S2">
+                    <StackPanel Orientation="Horizontal">
+                        <ui:SymbolIcon Symbol="AppsList24" Margin="0,0,8,0" />
+                        <TextBlock Text="S2 赛季" VerticalAlignment="Center" />
+                    </StackPanel>
+                </RadioButton>
+                <RadioButton Style="{StaticResource CategoryRadio}" GroupName="DungeonMonitorCategory" IsChecked="{Binding IsSeasonS1, Mode=OneWay}"
+                             Command="{Binding SelectCategoryCommand}" CommandParameter="S1">
+                    <StackPanel Orientation="Horizontal">
+                        <ui:SymbolIcon Symbol="History24" Margin="0,0,8,0" />
+                        <TextBlock Text="S1 赛季" VerticalAlignment="Center" />
+                    </StackPanel>
+                </RadioButton>
+            </StackPanel>
+        </ScrollViewer>
+
+        <!-- ══════════ 右侧：标题 + 遮罩设置 + 搜索框 + 副本卡片列表 ══════════ -->
+        <Grid Grid.Column="1">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="*" />
+            </Grid.RowDefinitions>
+
+            <!-- 顶栏：大标题 + 遮罩与语音播报按钮 + 搜索框 -->
+            <Grid Grid.Row="0" Margin="0,0,0,14">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                    <TextBlock Text="副本监控" FontSize="20" FontWeight="Bold" VerticalAlignment="Center" />
+                    <TextBlock Text="{Binding DungeonCountText}" FontSize="12" Margin="12,4,0,0" VerticalAlignment="Center"
+                               Foreground="{ui:ThemeResource TextFillColorSecondaryBrush}" />
+                </StackPanel>
+                <ui:Button Grid.Column="1" VerticalAlignment="Center" Margin="16,0,0,0" Height="34" MinHeight="34"
+                           Command="{Binding ToggleSettingsCommand}" ToolTip="展开 / 收起遮罩与语音播报设置">
+                    <StackPanel Orientation="Horizontal">
+                        <ui:SymbolIcon Symbol="Settings24" Margin="0,0,6,0" />
+                        <TextBlock Text="遮罩与语音播报" VerticalAlignment="Center" />
+                    </StackPanel>
+                </ui:Button>
+                <ui:TextBox Grid.Column="2" Width="320" Height="34" VerticalAlignment="Center" Margin="12,0,0,0"
+                            PlaceholderText="搜索副本名称 / BOSS 名 / 技能名 / 关键词"
+                            Text="{Binding DungeonSearchText, UpdateSourceTrigger=PropertyChanged}" />
+            </Grid>
+
+            <!-- 全局遮罩 / 语音开关（任何副本都通用）：由顶栏按钮展开，收起时整行隐藏 -->
+            <ui:CardExpander Grid.Row="1" Margin="0,0,0,10" ContentPadding="0" Icon="{ui:SymbolIcon Settings24}"
+                             IsExpanded="{Binding IsSettingsOpen, Mode=TwoWay}"
+                             Visibility="{Binding IsSettingsOpen, Converter={StaticResource BoolToVis}}">
+                <ui:CardExpander.Header>
+                    <StackPanel Margin="0,0,8,0">
+                        <ui:TextBlock FontTypography="Body" FontWeight="SemiBold" Foreground="{ui:ThemeResource TextFillColorPrimaryBrush}" Text="遮罩与语音播报" />
+                        <ui:TextBlock FontTypography="Caption" Margin="0,2,0,0" TextTrimming="CharacterEllipsis"
+                                      Foreground="{ui:ThemeResource TextFillColorSecondaryBrush}" Text="{Binding OptionsSubtitleText}" />
+                    </StackPanel>
+                </ui:CardExpander.Header>
+                <StackPanel>
+                    <Separator Margin="-18,0" BorderThickness="0,1,0,0" />
+                    <Grid Margin="16,12">
+                        <StackPanel>
+                            <StackPanel Orientation="Horizontal">
+                                <CheckBox Content="启用遮罩（队友列表 + 敌人技能倒计时）" IsChecked="{Binding OverlayEnabled}" />
+                                <CheckBox Content="语音播报（豆包音色）" IsChecked="{Binding VoiceEnabled}" Margin="18,0,0,0" />
+                            </StackPanel>
+                            <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
+                                <Button Content="{Binding PreviewButtonText}" Command="{Binding TogglePreviewCommand}" Padding="16,6" />
+                                <Button Content="重置遮罩位置（回到贴右）" Command="{Binding ResetOverlayPositionsCommand}" Padding="16,6" Margin="8,0,0,0" />
+                                <Button Content="清空当前状态" Command="{Binding ClearStateCommand}" Padding="16,6" Margin="8,0,0,0" />
+                            </StackPanel>
+                        </StackPanel>
+                    </Grid>
+                    <Separator Margin="-18,0" BorderThickness="0,1,0,0" />
+                    <Grid Margin="16,10">
+                        <StackPanel>
+                            <TextBlock Text="{Binding LastVoiceText}" Style="{StaticResource HintText}" TextWrapping="Wrap" />
+                            <TextBlock Style="{StaticResource HintText}" Margin="0,3,0,0" TextWrapping="Wrap"
+                                       Text="点「预览遮罩」用示例数据看 20 秒遮罩效果（此时按住 ALT + 左键拖动遮罩验证位置）。玩家名字颜色与告警颜色在「设置 → 副本监控」里自定义（默认白色 / 告警红色）。" />
+                        </StackPanel>
+                    </Grid>
+                </StackPanel>
+            </ui:CardExpander>
+
+            <!-- 副本卡片列表：用 ListBox 开启容器虚拟化，只实例化当前可见的几张卡片；详情折叠时不生成控件 -->
+            <ListBox Grid.Row="2" ItemsSource="{Binding VisibleDungeons}" SelectionMode="Single"
+                     Background="Transparent" BorderThickness="0" BorderBrush="Transparent"
+                     ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                     VirtualizingPanel.IsVirtualizing="True"
+                     VirtualizingPanel.VirtualizationMode="Recycling"
+                     VirtualizingPanel.ScrollUnit="Pixel">
+                <ListBox.Template>
+                    <ControlTemplate TargetType="ListBox">
+                        <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False">
+                            <ItemsPresenter />
+                        </ScrollViewer>
+                    </ControlTemplate>
+                </ListBox.Template>
+                <ListBox.ItemContainerStyle>
+                    <Style TargetType="ListBoxItem">
+                        <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                        <Setter Property="Padding" Value="0" />
+                        <Setter Property="Margin" Value="0" />
+                        <Setter Property="Template">
+                            <Setter.Value>
+                                <ControlTemplate TargetType="ListBoxItem">
+                                    <ContentPresenter />
+                                </ControlTemplate>
+                            </Setter.Value>
+                        </Setter>
+                    </Style>
+                </ListBox.ItemContainerStyle>
+
+                <ListBox.ItemTemplate>
+                    <DataTemplate>
+                        <!-- 行内展开：头部为副本信息行，展开区为该副本的技能规则 / 告警 Buff / 实时快照 -->
+                        <ui:CardExpander Margin="0,0,0,10" ContentPadding="0"
+                                         IsExpanded="{Binding IsExpanded, Mode=TwoWay}">
+                            <ui:CardExpander.Header>
+                                <Grid Margin="0,2">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+
+                                    <StackPanel Grid.Column="0" VerticalAlignment="Center">
+                                        <TextBlock Text="{Binding DungeonName}" FontSize="15" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                                        <TextBlock Text="{Binding HeaderSubtitle}" FontSize="12"
+                                                   Foreground="{ui:ThemeResource TextFillColorSecondaryBrush}" Margin="0,3,0,0"
+                                                   TextTrimming="CharacterEllipsis" />
+                                    </StackPanel>
+
+                                    <!-- 赛季徽标：当前赛季（S5）绿色 -->
+                                    <Border Grid.Column="1" VerticalAlignment="Center" Margin="12,0,0,0" CornerRadius="10" Padding="9,3">
+                                        <Border.Style>
+                                            <Style TargetType="Border">
+                                                <Setter Property="Background" Value="{DynamicResource ControlFillColorDefaultBrush}" />
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding IsCurrentSeason}" Value="True">
+                                                        <Setter Property="Background" Value="{DynamicResource SystemFillColorSuccessBrush}" />
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </Border.Style>
+                                        <TextBlock Text="{Binding SeasonId}" FontSize="11" FontWeight="SemiBold" />
+                                    </Border>
+
+                                    <ItemsControl Grid.Column="2" ItemsSource="{Binding Tags}" VerticalAlignment="Center" Margin="8,0,0,0">
+                                        <ItemsControl.ItemsPanel>
+                                            <ItemsPanelTemplate>
+                                                <StackPanel Orientation="Horizontal" />
+                                            </ItemsPanelTemplate>
+                                        </ItemsControl.ItemsPanel>
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate>
+                                                <Border Background="{DynamicResource SubtleFillColorSecondaryBrush}" CornerRadius="10" Padding="9,3" Margin="6,0,0,0">
+                                                    <TextBlock Text="{Binding}" FontSize="11" Foreground="{ui:ThemeResource TextFillColorSecondaryBrush}" />
+                                                </Border>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+
+                                    <Button Grid.Column="3" VerticalAlignment="Center" Margin="14,0,0,0" MinWidth="84" MinHeight="32"
+                                            Command="{Binding ToggleFavoriteCommand}" ToolTip="收藏">
+                                        <StackPanel Orientation="Horizontal">
+                                            <Grid Margin="0,0,6,0">
+                                                <ui:SymbolIcon Symbol="Star24" Visibility="{Binding ShowFavoriteHollow, Converter={StaticResource BoolToVis}}" />
+                                                <ui:SymbolIcon Symbol="Star24" Filled="True" Foreground="{DynamicResource SystemFillColorCautionBrush}"
+                                                               Visibility="{Binding ShowFavoriteFilled, Converter={StaticResource BoolToVis}}" />
+                                            </Grid>
+                                            <TextBlock Text="收藏" VerticalAlignment="Center" />
+                                        </StackPanel>
+                                    </Button>
+
+                                    <Button Grid.Column="4" VerticalAlignment="Center" Margin="8,0,0,0" MinWidth="84" MinHeight="32"
+                                            Command="{Binding ToggleLikeCommand}" ToolTip="喜欢">
+                                        <StackPanel Orientation="Horizontal">
+                                            <Grid Margin="0,0,6,0">
+                                                <ui:SymbolIcon Symbol="Heart24" Visibility="{Binding ShowLikeHollow, Converter={StaticResource BoolToVis}}" />
+                                                <ui:SymbolIcon Symbol="Heart24" Filled="True" Foreground="{DynamicResource SystemFillColorCriticalBrush}"
+                                                               Visibility="{Binding ShowLikeFilled, Converter={StaticResource BoolToVis}}" />
+                                            </Grid>
+                                            <TextBlock Text="喜欢" VerticalAlignment="Center" />
+                                        </StackPanel>
+                                    </Button>
+
+                                    <!-- 启动/停止：启动 Primary（蓝）、停止 Danger（红） -->
+                                    <ui:Button Grid.Column="5" VerticalAlignment="Center" Margin="8,0,0,0" MinWidth="84" MinHeight="32"
+                                               Command="{Binding DataContext.ToggleDungeonMonitorCommand, RelativeSource={RelativeSource AncestorType=ListBox}}"
+                                               CommandParameter="{Binding}" ToolTip="启动副本监控"
+                                               Appearance="Primary"
+                                               Visibility="{Binding ShowStartButton, Converter={StaticResource BoolToVis}}">
+                                        <StackPanel Orientation="Horizontal">
+                                            <ui:SymbolIcon Symbol="Play24" Margin="0,0,6,0" />
+                                            <TextBlock Text="启动" VerticalAlignment="Center" />
+                                        </StackPanel>
+                                    </ui:Button>
+
+                                    <ui:Button Grid.Column="5" VerticalAlignment="Center" Margin="8,0,0,0" MinWidth="84" MinHeight="32"
+                                               Command="{Binding DataContext.ToggleDungeonMonitorCommand, RelativeSource={RelativeSource AncestorType=ListBox}}"
+                                               CommandParameter="{Binding}" ToolTip="停止副本监控"
+                                               Appearance="Danger"
+                                               Visibility="{Binding ShowStopButton, Converter={StaticResource BoolToVis}}">
+                                        <StackPanel Orientation="Horizontal">
+                                            <ui:SymbolIcon Symbol="Stop24" Margin="0,0,6,0" />
+                                            <TextBlock Text="停止" VerticalAlignment="Center" />
+                                        </StackPanel>
+                                    </ui:Button>
+                                </Grid>
+                            </ui:CardExpander.Header>
+
+                            <!-- 详情懒加载：折叠时 Content=null 不生成任何详情控件，展开才套用 DungeonCardDetailTemplate -->
+                            <ContentControl Focusable="False">
+                                <ContentControl.Style>
+                                    <Style TargetType="ContentControl">
+                                        <Setter Property="Content" Value="{x:Null}" />
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding IsExpanded}" Value="True">
+                                                <Setter Property="Content" Value="{Binding}" />
+                                                <Setter Property="ContentTemplate" Value="{StaticResource DungeonCardDetailTemplate}" />
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </ContentControl.Style>
+                            </ContentControl>
+                        </ui:CardExpander>
+                    </DataTemplate>
+                </ListBox.ItemTemplate>
+            </ListBox>
+
+            <!-- 空态 -->
+            <StackPanel Grid.Row="2" HorizontalAlignment="Center" VerticalAlignment="Center">
+                <StackPanel Orientation="Horizontal" HorizontalAlignment="Center"
+                            Visibility="{Binding ShowNoFavorites, Converter={StaticResource BoolToVis}}">
+                    <ui:SymbolIcon Symbol="Star24" FontSize="26" Opacity="0.35" Margin="0,0,10,0" />
+                    <TextBlock Text="暂无收藏" FontSize="15" VerticalAlignment="Center"
+                               Foreground="{ui:ThemeResource TextFillColorSecondaryBrush}" />
+                </StackPanel>
+                <StackPanel Orientation="Horizontal" HorizontalAlignment="Center"
+                            Visibility="{Binding ShowNoLikes, Converter={StaticResource BoolToVis}}">
+                    <ui:SymbolIcon Symbol="Heart24" FontSize="26" Opacity="0.35" Margin="0,0,10,0" />
+                    <TextBlock Text="暂无喜欢" FontSize="15" VerticalAlignment="Center"
+                               Foreground="{ui:ThemeResource TextFillColorSecondaryBrush}" />
+                </StackPanel>
+                <TextBlock Text="没有搜索结果" FontSize="15" Foreground="{ui:ThemeResource TextFillColorSecondaryBrush}"
+                           Visibility="{Binding ShowNoSearchResult, Converter={StaticResource BoolToVis}}" />
+                <TextBlock Text="该赛季暂无副本" FontSize="15" Foreground="{ui:ThemeResource TextFillColorSecondaryBrush}"
+                           Visibility="{Binding ShowNoSeasonDungeons, Converter={StaticResource BoolToVis}}" />
+            </StackPanel>
+        </Grid>
+    </Grid>
+</UserControl>

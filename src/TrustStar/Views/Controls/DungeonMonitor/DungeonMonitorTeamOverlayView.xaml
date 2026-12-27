@@ -1,0 +1,49 @@
+<UserControl x:Class="TrustStar.Views.Controls.DungeonMonitor.DungeonMonitorTeamOverlayView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             FontFamily="{StaticResource AppFontRegular}"
+             IsHitTestVisible="False" Focusable="False"
+             HorizontalAlignment="Left" VerticalAlignment="Top">
+    <UserControl.Resources>
+        <BooleanToVisibilityConverter x:Key="BoolToVis" />
+    </UserControl.Resources>
+
+    <!-- 只覆盖这一张卡片：1~50 人按列数自适应宽度（ItemWidth 与 DungeonMonitorTeamOverlayViewModel.ColumnWidthDip 一致） -->
+    <Border Width="{Binding PanelWidth}" Background="#E8141622" CornerRadius="10" Padding="10,8"
+            BorderBrush="#66FFFFFF" BorderThickness="1">
+        <StackPanel>
+            <DockPanel LastChildFill="False" Margin="0,0,0,3">
+                <TextBlock DockPanel.Dock="Left" Text="{Binding HeaderText}" Foreground="#FFD166"
+                           FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center" />
+                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                    <TextBlock Text="预览" Foreground="#7CE0FF" FontSize="10" Margin="0,1,6,0"
+                               Visibility="{Binding IsPreview, Converter={StaticResource BoolToVis}}" />
+                    <TextBlock Text="ALT+左键拖动" Foreground="#66FFFFFF" FontSize="10" Margin="0,1,0,0" />
+                </StackPanel>
+            </DockPanel>
+
+            <ItemsControl ItemsSource="{Binding Rows}">
+                <ItemsControl.ItemsPanel>
+                    <ItemsPanelTemplate>
+                        <WrapPanel Orientation="Horizontal" ItemWidth="148" />
+                    </ItemsPanelTemplate>
+                </ItemsControl.ItemsPanel>
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate>
+                        <!-- 中了敌方 Debuff 的队友：名字告警色加粗 + 整行淡告警色底（看出上给了谁）；其余白名透明底 -->
+                        <Border Height="23" Width="148" CornerRadius="5" Background="{Binding RowBackground}" Padding="2,0">
+                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                <Ellipse Width="6" Height="6" Fill="{Binding DotBrush}" Margin="0,0,5,0" VerticalAlignment="Center" />
+                                <TextBlock Text="{Binding Name}" Foreground="{Binding NameBrush}" FontSize="13" FontWeight="{Binding NameFontWeight}"
+                                           MaxWidth="74" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                                <TextBlock Text="{Binding AlertText}" Foreground="{Binding AlertBrush}" FontSize="11"
+                                           Margin="5,1,0,0" MaxWidth="52" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"
+                                           Visibility="{Binding HasAlert, Converter={StaticResource BoolToVis}}" />
+                            </StackPanel>
+                        </Border>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+        </StackPanel>
+    </Border>
+</UserControl>

@@ -1,0 +1,40 @@
+<Window x:Class="TrustStar.Views.Windows.LogOverlayWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:controls="clr-namespace:TrustStar.Views.Controls"
+        Title="日志遮罩"
+        WindowStyle="None"
+        AllowsTransparency="True"
+        Background="Transparent"
+        ResizeMode="NoResize"
+        ShowInTaskbar="False"
+        ShowActivated="False"
+        Focusable="False"
+        IsHitTestVisible="False"
+        Topmost="True"
+        WindowStartupLocation="Manual"
+        Left="-30000" Top="-30000"
+        Width="450" Height="200">
+    <Grid>
+        <Border x:Name="MaskBorder"
+                Background="#B3121212"
+                BorderBrush="#33FFFFFF"
+                BorderThickness="1"
+                CornerRadius="10"
+                Padding="12,8">
+            <controls:LogConsoleControl x:Name="MaskConsole" Title="游戏状态监控" />
+        </Border>
+
+        <!-- 移动模式提示：仅勾选「按住 ALT 键移动日志位置」时显示，不参与点击命中 -->
+        <Border x:Name="MoveBadge"
+                HorizontalAlignment="Right" VerticalAlignment="Top"
+                Margin="0,6,10,0" Padding="8,2"
+                CornerRadius="6" Background="#CC5A3E00"
+                BorderBrush="#99FFD166" BorderThickness="1"
+                Visibility="Collapsed">
+            <TextBlock Text="ALT + 左键拖动日志"
+                       Foreground="#FFFFD166" FontSize="11" FontWeight="SemiBold"
+                       FontFamily="Microsoft YaHei"/>
+        </Border>
+    </Grid>
+</Window>

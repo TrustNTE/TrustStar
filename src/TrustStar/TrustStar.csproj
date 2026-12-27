@@ -1,0 +1,118 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net8.0-windows10.0.22621.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <UseWPF>true</UseWPF>
+    <UseWindowsForms>true</UseWindowsForms>
+    <LangVersion>latest</LangVersion>
+    <AssemblyName>TrustStar-Trust与你同在！</AssemblyName>
+    <RootNamespace>TrustStar</RootNamespace>
+    <Product>TrustStar-Trust与你同在！</Product>
+    <AssemblyTitle>TrustStar-Trust与你同在！</AssemblyTitle>
+    <Company>TrustStar</Company>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>Assets\titlelogo.ico</ApplicationIcon>
+    <Version>1.0.0</Version>
+    <FileVersion>1.0.0.0</FileVersion>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <DebugType>embedded</DebugType>
+    <NoWarn>$(NoWarn);CA1416;WFAC010</NoWarn>
+    <!-- 更新器 SHA256：CI 构建期先编更新器（固定版本 0.0.10）、算哈希，再通过 -p:UpdaterSha256=... 注入。
+         本地开发不带该参数（留空），运行时跳过更新器哈希校验。 -->
+    <UpdaterSha256 Condition="'$(UpdaterSha256)' == ''"></UpdaterSha256>
+  </PropertyGroup>
+
+  <!-- UseWindowsForms 只为 MouseKeyHook 提供 WinForms 键值类型；移除它带来的全局 using，避免与 WPF 类型重名。 -->
+  <ItemGroup>
+    <Using Remove="System.Windows.Forms" />
+    <Using Remove="System.Drawing" />
+  </ItemGroup>
+
+  <!-- 把 CI 注入的更新器哈希写入程序集元数据，UpdateService 运行时读取。
+       仅在非空时生成该特性：本地构建没有这个特性，本身就是「跳过校验」的明确标志。 -->
+  <ItemGroup Condition="'$(UpdaterSha256)' != ''">
+    <AssemblyMetadata Include="UpdaterSha256" Value="$(UpdaterSha256)" />
+  </ItemGroup>
+
+  <!-- CI fail-closed 守卫：GitHub Actions 默认注入环境变量 CI=true。
+       CI 环境若漏传 -p:UpdaterSha256，这里直接让构建失败，杜绝「静默跳过更新器校验」的发布包。 -->
+  <Target Name="RequireUpdaterSha256InCI" BeforeTargets="Build"
+          Condition="'$(CI)' == 'true' And '$(UpdaterSha256)' == ''">
+    <Error Text="[CI 守卫] CI 构建必须传 -p:UpdaterSha256=&lt;更新器SHA256&gt;，否则发布包会跳过更新器校验。请检查 publish.yml 的哈希注入步骤。" />
+  </Target>
+
+  
+  <ItemGroup>
+    <ProjectReference Include="..\TrustStar.Shared\TrustStar.Shared.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.2" />
+    <PackageReference Include="Google.Protobuf" Version="3.21.9" />
+    <PackageReference Include="Markdig" Version="1.5.1" />
+    <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.4314.35" />
+    <PackageReference Include="SharpDX.Direct3D11" Version="4.2.0" />
+    <PackageReference Include="OpenCvSharp4.runtime.win" Version="4.13.0.20260627" />
+    <PackageReference Include="OpenCvSharp4.Windows" Version="4.13.0.20260627" />
+    <PackageReference Include="OpenCvSharp4.Extensions" Version="4.13.0.20260627" />
+    <PackageReference Include="Microsoft.Extensions.DependencyInjection" Version="9.0.4" />
+    <!-- OCR 推理（与 TrustSP 同版本，PP-OCR rec ONNX CPU 推理） -->
+    <PackageReference Include="Microsoft.ML.OnnxRuntime.DirectML" Version="1.24.4" />
+    <PackageReference Include="MouseKeyHook" Version="5.7.1" />
+    <PackageReference Include="SharpPcap" Version="6.3.1" />
+    <PackageReference Include="WPF-UI" Version="4.3.0" />
+    <PackageReference Include="WPF-UI.Tray" Version="4.3.0" />
+    <PackageReference Include="WPF-UI.DependencyInjection" Version="4.3.0" />
+    <PackageReference Include="ZstdSharp.Port" Version="0.8.8" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Resource Include="Assets\titlelogo.ico" />
+    <Resource Include="Assets\titlelogo.png" />
+    <Resource Include="Assets\Star01.png" />
+    <Resource Include="Assets\Star02.png" />
+    <Resource Include="Assets\Star03.png" />
+    <Resource Include="Assets\Star04.png" />
+    <Resource Include="Assets\Fonts\MiSans-Regular.ttf" />
+    <Resource Include="Assets\Fonts\MiSans-Semibold.ttf" />
+    <Resource Include="Views\Windows\Assets\icon_github.png" />
+    <Resource Include="Views\Windows\Assets\icon_baidu.png" />
+    <Resource Include="Views\Windows\Assets\icon_qq.png" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Include="Assets\Data\**\*" CopyToOutputDirectory="PreserveNewest" />
+    <!-- 版本活动目录：随程序输出到 UserData\VersionActivities\activities.json -->
+    <None Include="UserData\**\*" CopyToOutputDirectory="PreserveNewest" />
+    <!-- OCR 模型目录（rec.onnx + rec.yml，完整复制自 TrustSP） -->
+    <None Include="Assets\Models\Ocr_Models\**\*" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="Assets\Avatars\**\*" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="Assets\Icons\**\*.png" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="Assets\Profession\**\*.png" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="Assets\RealtimeTriggers\**\*" CopyToOutputDirectory="PreserveNewest" />
+    <!-- 快捷键、键鼠驱动等说明文档（Markdown，由软件内文档阅读器打开） -->
+    <None Include="Assets\Docs\**\*" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <!-- 本地构建（未注入 UpdaterSha256）时由本 Target 产出更新器并放进发布目录。
+       CI 注入 UpdaterSha256 时跳过：第一阶段已编好更新器并算出哈希，
+       此处若再编译一次会因构建参数/路径差异产生不同哈希，导致注入值与产物不匹配。 -->
+  <Target Name="BuildAndCopyUpdater" AfterTargets="Publish" Condition="'$(UpdaterSha256)' == ''">
+    <PropertyGroup>
+      <_UpdaterProj>$(MSBuildProjectDirectory)\..\TrustStar.Update\TrustStar.Update.csproj</_UpdaterProj>
+      <_UpdaterPublishDir>$(MSBuildProjectDirectory)\$(PublishDir)updater_publish\</_UpdaterPublishDir>
+    </PropertyGroup>
+    <!-- 更新器是稳定引导器，不随主程序版本重建：固定 Version/FileVersion，避免全局 -p:Version 传进子项目改变二进制哈希 -->
+    <MSBuild Projects="$(_UpdaterProj)" Targets="Publish"
+             Properties="Configuration=$(Configuration);RuntimeIdentifier=win-x64;PublishDir=$(_UpdaterPublishDir);SelfContained=true;PublishSingleFile=true;IncludeNativeLibrariesForSelfExtract=true;EnableCompressionInSingleFile=true;Version=0.0.10;FileVersion=0.0.10.0;AssemblyVersion=0.0.10.0" />
+    <ItemGroup>
+      <_UpdaterFile Include="$(_UpdaterPublishDir)TrustStar.update.exe" />
+    </ItemGroup>
+    <Copy SourceFiles="@(_UpdaterFile)" DestinationFolder="$(PublishDir)" />
+    <RemoveDir Directories="$(_UpdaterPublishDir)" />
+  </Target>
+
+</Project>

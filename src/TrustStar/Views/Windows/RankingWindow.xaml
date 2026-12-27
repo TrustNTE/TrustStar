@@ -1,0 +1,486 @@
+<Window x:Class="TrustStar.Views.Windows.RankingWindow"
+        x:Name="RootWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
+        xmlns:helpers="clr-namespace:TrustStar.Helpers"
+        Title="伤害排行 · TrustStar-Trust与你同在！"
+        Width="920" Height="680" MinWidth="400" MinHeight="420"
+        ResizeMode="CanResize"
+        WindowStartupLocation="CenterScreen"
+        ShowInTaskbar="True"
+        WindowStyle="None"
+        AllowsTransparency="True"
+        Background="Transparent"
+        Icon="/Assets/titlelogo.png"
+        FontFamily="{StaticResource AppFontRegular}"
+        Loaded="OnWindowLoaded"
+        Closed="OnWindowClosed"
+        SizeChanged="OnWindowSizeChanged">
+    <Window.Resources>
+        <helpers:NullOrEmptyToCollapsedConverter x:Key="EmptyCollapsed" />
+        <helpers:NullOrEmptyToVisibleConverter x:Key="EmptyVisible" />
+        <helpers:BarWidthConverter x:Key="BarWidth" />
+        <BooleanToVisibilityConverter x:Key="BoolToVis" />
+
+        <Style x:Key="ToolbarIconButton" TargetType="Button">
+            <Setter Property="Foreground" Value="#F2F2F7" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Focusable" Value="False" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="bd" Background="#232333" CornerRadius="7" Padding="8,3">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="bd" Property="Background" Value="#2E2E44" />
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="bd" Property="Opacity" Value="0.75" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="PinToggle" TargetType="ToggleButton">
+            <Setter Property="Foreground" Value="#F2F2F7" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Focusable" Value="False" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ToggleButton">
+                        <Border x:Name="bd" Background="#232333" CornerRadius="7" Padding="8,3">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="bd" Property="Background" Value="#2E2E44" />
+                            </Trigger>
+                            <Trigger Property="IsChecked" Value="True">
+                                <Setter TargetName="bd" Property="Background" Value="{StaticResource AppAccentBrush}" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- 标题栏内嵌的窗口控制按钮：紧凑高度，避免占用额外顶部空间 -->
+        <Style x:Key="CaptionGlyph" TargetType="TextBlock">
+            <Setter Property="FontFamily" Value="Segoe Fluent Icons, Segoe MDL2 Assets" />
+            <Setter Property="FontSize" Value="10.5" />
+            <Setter Property="Foreground" Value="#F2F2F7" />
+            <Setter Property="HorizontalAlignment" Value="Center" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+        </Style>
+        <Style x:Key="CaptionButton" TargetType="Button">
+            <Setter Property="Width" Value="34" />
+            <Setter Property="Height" Value="30" />
+            <Setter Property="Padding" Value="0" />
+            <Setter Property="Focusable" Value="False" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Foreground" Value="#F2F2F7" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Grid Background="Transparent">
+                            <Border x:Name="bd" Background="Transparent" CornerRadius="6" Margin="1,3" />
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Grid>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="bd" Property="Background" Value="#22FFFFFF" />
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="bd" Property="Background" Value="#33FFFFFF" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <Style x:Key="CaptionCloseButton" TargetType="Button" BasedOn="{StaticResource CaptionButton}">
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Grid Background="Transparent">
+                            <Border x:Name="bd" Background="Transparent" CornerRadius="6" Margin="1,3" />
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Grid>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="bd" Property="Background" Value="#C42B1C" />
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="bd" Property="Background" Value="#A32216" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- 表头：统一继承 ContentRoot.FontSize，随窗口宽度缩放 -->
+        <Style x:Key="RankingColumnHeader" TargetType="DataGridColumnHeader">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="Foreground" Value="{StaticResource AppTextSecondaryBrush}" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="Padding" Value="7,5" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="HorizontalContentAlignment" Value="Left" />
+            <Setter Property="VerticalContentAlignment" Value="Center" />
+            <Setter Property="Focusable" Value="False" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="DataGridColumnHeader">
+                        <Border Background="#18FFFFFF" BorderBrush="#22FFFFFF" BorderThickness="0,0,0,1"
+                                CornerRadius="8,8,0,0" Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                              VerticalAlignment="Center" RecognizesAccessKey="False" />
+                        </Border>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <Style x:Key="RankingColumnHeaderCenter" TargetType="DataGridColumnHeader" BasedOn="{StaticResource RankingColumnHeader}">
+            <Setter Property="HorizontalContentAlignment" Value="Center" />
+        </Style>
+        <Style x:Key="RankingColumnHeaderRight" TargetType="DataGridColumnHeader" BasedOn="{StaticResource RankingColumnHeader}">
+            <Setter Property="HorizontalContentAlignment" Value="Right" />
+        </Style>
+
+        <!-- 行：保留按第一名伤害归一化的彩色进度条，文字列与表头对齐 -->
+        <Style x:Key="RankingRowStyle" TargetType="DataGridRow">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="Margin" Value="0,0,0,6" />
+            <Setter Property="Focusable" Value="False" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="DataGridRow">
+                        <Border x:Name="RowBorder"
+                                Background="{Binding RowBackgroundBrush}"
+                                BorderBrush="#22FFFFFF" BorderThickness="1" CornerRadius="10"
+                                Opacity="{Binding DataContext.DataOpacity, RelativeSource={RelativeSource AncestorType=Window}}">
+                            <Grid x:Name="RowHost">
+                                <Border HorizontalAlignment="Left" VerticalAlignment="Stretch"
+                                        Background="{Binding BarBrush}" CornerRadius="9" Opacity="0.95">
+                                    <Border.Width>
+                                        <MultiBinding Converter="{StaticResource BarWidth}">
+                                            <Binding Path="BarRatio" />
+                                            <Binding Path="ActualWidth" ElementName="RowHost" />
+                                        </MultiBinding>
+                                    </Border.Width>
+                                </Border>
+                                <DataGridCellsPresenter ItemsPanel="{TemplateBinding ItemsPanel}"
+                                                        SnapsToDevicePixels="{TemplateBinding SnapsToDevicePixels}"
+                                                        VerticalAlignment="Stretch" />
+                            </Grid>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="RowBorder" Property="BorderBrush" Value="#66FFFFFF" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="RankingCellStyle" TargetType="DataGridCell">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="Padding" Value="0" />
+            <Setter Property="Foreground" Value="#FFFFFF" />
+            <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+            <Setter Property="Focusable" Value="False" />
+            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+            <Setter Property="VerticalContentAlignment" Value="Stretch" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="DataGridCell">
+                        <Border Background="Transparent" Padding="0">
+                            <ContentPresenter HorizontalAlignment="Stretch" VerticalAlignment="Center" />
+                        </Border>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="CellText" TargetType="TextBlock">
+            <Setter Property="Foreground" Value="#F5FFFFFF" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+            <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+            <Setter Property="TextWrapping" Value="NoWrap" />
+            <Setter Property="Margin" Value="7,7" />
+        </Style>
+        <Style x:Key="CellTextCenter" TargetType="TextBlock" BasedOn="{StaticResource CellText}">
+            <Setter Property="TextAlignment" Value="Center" />
+        </Style>
+        <Style x:Key="CellTextRight" TargetType="TextBlock" BasedOn="{StaticResource CellText}">
+            <Setter Property="TextAlignment" Value="Right" />
+        </Style>
+
+        <Style x:Key="PlayerLinkButton" TargetType="Button">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="Padding" Value="0" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Focusable" Value="False" />
+            <Setter Property="HorizontalContentAlignment" Value="Left" />
+            <Setter Property="VerticalContentAlignment" Value="Center" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="HitArea" Background="Transparent" CornerRadius="6" Padding="6,3,8,3">
+                            <ContentPresenter VerticalAlignment="Center" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="HitArea" Property="Background" Value="#22FFFFFF" />
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="HitArea" Property="Opacity" Value="0.82" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+    </Window.Resources>
+
+    <!-- AllowsTransparency 透明窗口：Border 提供圆角与可调透明度底色 -->
+    <Border x:Name="WindowSurface"
+            CornerRadius="10"
+            Background="{Binding WindowBackgroundBrush}"
+            BorderBrush="{Binding WindowBorderBrush}"
+            BorderThickness="1"
+            SnapsToDevicePixels="True">
+        <Grid x:Name="ContentRoot" Background="Transparent">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="*" />
+                <RowDefinition Height="Auto" />
+            </Grid.RowDefinitions>
+
+            <!-- 单行紧凑顶栏：标题栏与排行工具栏合并，标题 + 统计摘要 + 刷新 + 置顶 + 窗口控制 -->
+            <Grid x:Name="TopBar" Grid.Row="0" MinHeight="30" Margin="0" Background="Transparent"
+                  MouseLeftButtonDown="OnTopBarMouseLeftButtonDown">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <Grid Grid.Column="0" VerticalAlignment="Center" Margin="14,0,10,0">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <TextBlock x:Name="TopBarTitle" Grid.Column="0" Text="伤害排行 · TrustStar-Trust与你同在！"
+                               Foreground="{StaticResource AppTextPrimaryBrush}" FontWeight="SemiBold"
+                               VerticalAlignment="Center" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap"
+                               ToolTip="伤害排行 · TrustStar-Trust与你同在！" />
+                    <TextBlock Grid.Column="1" Text="{Binding SummaryText}"
+                               Foreground="{StaticResource AppTextSecondaryBrush}"
+                               Margin="12,0,8,0" VerticalAlignment="Center"
+                               TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" />
+                </Grid>
+                <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                    <!-- 双箭头刷新图标：清空当前排行并重新计算，抓包连接不断开 -->
+                    <Button x:Name="RefreshButton" Style="{StaticResource ToolbarIconButton}"
+                            Command="{Binding RefreshDataCommand}"
+                            AutomationProperties.Name="刷新数据"
+                            ToolTip="刷新数据：清空当前排行并重新计算（保留抓包连接）">
+                        <TextBlock x:Name="RefreshIcon" Text="&#xE895;" FontSize="15" Foreground="#F2F2F7"
+                                   FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
+                                   HorizontalAlignment="Center" VerticalAlignment="Center" />
+                    </Button>
+                    <ToggleButton Style="{StaticResource PinToggle}"
+                                  Margin="6,0,0,0"
+                                  Content="窗口置顶"
+                                  IsChecked="{Binding Topmost, ElementName=RootWindow, Mode=TwoWay}"
+                                  ToolTip="开启后窗口置顶，并自动开启下方区域鼠标穿透；顶部单行栏仍可点击、拖动窗口" />
+                    <Button x:Name="MinimizeButton" Style="{StaticResource CaptionButton}"
+                            Margin="8,0,0,0" Click="OnMinimizeButtonClick"
+                            AutomationProperties.Name="最小化" ToolTip="最小化">
+                        <TextBlock Text="&#xE921;" Style="{StaticResource CaptionGlyph}" />
+                    </Button>
+                    <Button x:Name="MaximizeButton" Style="{StaticResource CaptionButton}"
+                            Click="OnMaximizeButtonClick"
+                            AutomationProperties.Name="最大化" ToolTip="最大化">
+                        <TextBlock x:Name="MaximizeGlyph" Text="&#xE922;" Style="{StaticResource CaptionGlyph}" />
+                    </Button>
+                    <Button x:Name="CloseButton" Style="{StaticResource CaptionCloseButton}"
+                            Click="OnCloseButtonClick"
+                            AutomationProperties.Name="关闭" ToolTip="关闭">
+                        <TextBlock Text="&#xE8BB;" Style="{StaticResource CaptionGlyph}" />
+                    </Button>
+                </StackPanel>
+            </Grid>
+
+            <!-- 表格：表头与行共用 DataGrid 列宽，滚动条不破坏对齐；行虚拟化保持 100+ 玩家流畅 -->
+            <Border Grid.Row="1" Margin="14,0,14,6" Background="{Binding TablePanelBrush}" CornerRadius="10" Padding="1">
+            <Grid>
+                <DataGrid x:Name="RankingGrid"
+                          ItemsSource="{Binding Rows}"
+                          AutoGenerateColumns="False"
+                          IsReadOnly="True"
+                          CanUserAddRows="False"
+                          CanUserDeleteRows="False"
+                          CanUserResizeRows="False"
+                          CanUserResizeColumns="False"
+                          CanUserReorderColumns="False"
+                          CanUserSortColumns="False"
+                          HeadersVisibility="Column"
+                          RowHeaderWidth="0"
+                          GridLinesVisibility="None"
+                          Background="Transparent"
+                          BorderThickness="0"
+                          Foreground="#FFFFFF"
+                          SelectionMode="Single"
+                          SelectionUnit="FullRow"
+                          HorizontalScrollBarVisibility="Disabled"
+                          VerticalScrollBarVisibility="Auto"
+                          ScrollViewer.CanContentScroll="True"
+                          ScrollViewer.PanningMode="VerticalOnly"
+                          VirtualizingPanel.IsVirtualizing="True"
+                          VirtualizingPanel.VirtualizationMode="Recycling"
+                          VirtualizingPanel.ScrollUnit="Pixel"
+                          EnableRowVirtualization="True"
+                          EnableColumnVirtualization="False"
+                          RowStyle="{StaticResource RankingRowStyle}"
+                          CellStyle="{StaticResource RankingCellStyle}"
+                          ColumnHeaderStyle="{StaticResource RankingColumnHeader}">
+                    <DataGrid.Columns>
+                        <DataGridTemplateColumn Header="序号" Width="0.45*" MinWidth="30"
+                                                HeaderStyle="{StaticResource RankingColumnHeaderCenter}">
+                            <DataGridTemplateColumn.CellTemplate>
+                                <DataTemplate>
+                                    <TextBlock Text="{Binding RankText}" Style="{StaticResource CellTextCenter}" FontWeight="Bold" />
+                                </DataTemplate>
+                            </DataGridTemplateColumn.CellTemplate>
+                        </DataGridTemplateColumn>
+
+                        <DataGridTemplateColumn Header="玩家姓名" Width="1.5*" MinWidth="96">
+                            <DataGridTemplateColumn.CellTemplate>
+                                <DataTemplate>
+                                    <!-- 只有玩家姓名（含小图标）区域可点击，点击打开独立详细伤害窗口 -->
+                                    <Button Style="{StaticResource PlayerLinkButton}"
+                                            HorizontalAlignment="Left"
+                                            Command="{Binding DataContext.OpenDetailCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                            CommandParameter="{Binding}"
+                                            ToolTip="{Binding ToolTipText}">
+                                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                            <Grid Width="32" Height="32" Margin="0,0,8,0" VerticalAlignment="Center">
+                                                <Border CornerRadius="8" Background="#40000000" />
+                                                <!-- 没有流派/职业图标时才显示文字占位，避免和透明底图标重叠导致发虚 -->
+                                                <TextBlock Text="{Binding AvatarInitial}" Foreground="#D9FFFFFF"
+                                                           HorizontalAlignment="Center" VerticalAlignment="Center"
+                                                           Visibility="{Binding PlayerIconPath, Converter={StaticResource EmptyVisible}}" />
+                                                <Image Source="{Binding PlayerIconPath}" Stretch="Uniform" Margin="1"
+                                                       RenderOptions.BitmapScalingMode="HighQuality"
+                                                       Visibility="{Binding PlayerIconPath, Converter={StaticResource EmptyCollapsed}}" />
+                                            </Grid>
+                                            <TextBlock Text="{Binding RawName}" Foreground="#FFFFFF" FontWeight="SemiBold"
+                                                       VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
+                                                       TextWrapping="NoWrap" />
+                                        </StackPanel>
+                                    </Button>
+                                </DataTemplate>
+                            </DataGridTemplateColumn.CellTemplate>
+                        </DataGridTemplateColumn>
+
+                        <DataGridTemplateColumn Header="UID" Width="0.75*" MinWidth="54">
+                            <DataGridTemplateColumn.CellTemplate>
+                                <DataTemplate>
+                                    <TextBlock Text="{Binding Uid}" Style="{StaticResource CellText}" />
+                                </DataTemplate>
+                            </DataGridTemplateColumn.CellTemplate>
+                        </DataGridTemplateColumn>
+
+                        <DataGridTemplateColumn Header="职业" Width="0.82*" MinWidth="54">
+                            <DataGridTemplateColumn.CellTemplate>
+                                <DataTemplate>
+                                    <TextBlock Text="{Binding ProfessionText}" Style="{StaticResource CellText}" />
+                                </DataTemplate>
+                            </DataGridTemplateColumn.CellTemplate>
+                        </DataGridTemplateColumn>
+
+                        <DataGridTemplateColumn Header="流派" Width="1.1*" MinWidth="68">
+                            <DataGridTemplateColumn.CellTemplate>
+                                <DataTemplate>
+                                    <TextBlock Text="{Binding SchoolText}" Style="{StaticResource CellText}" />
+                                </DataTemplate>
+                            </DataGridTemplateColumn.CellTemplate>
+                        </DataGridTemplateColumn>
+
+                        <DataGridTemplateColumn Header="赛季等级" Width="0.85*" MinWidth="58"
+                                                HeaderStyle="{StaticResource RankingColumnHeaderRight}">
+                            <DataGridTemplateColumn.CellTemplate>
+                                <DataTemplate>
+                                    <TextBlock Text="{Binding SeasonLevelText}" Style="{StaticResource CellTextRight}" />
+                                </DataTemplate>
+                            </DataGridTemplateColumn.CellTemplate>
+                        </DataGridTemplateColumn>
+
+                        <DataGridTemplateColumn Header="巡游强度" Width="0.85*" MinWidth="56"
+                                                HeaderStyle="{StaticResource RankingColumnHeaderRight}">
+                            <DataGridTemplateColumn.CellTemplate>
+                                <DataTemplate>
+                                    <TextBlock Text="{Binding SeasonStrengthText}" Style="{StaticResource CellTextRight}" />
+                                </DataTemplate>
+                            </DataGridTemplateColumn.CellTemplate>
+                        </DataGridTemplateColumn>
+
+                        <DataGridTemplateColumn Header="能力评分" Width="0.85*" MinWidth="56"
+                                                HeaderStyle="{StaticResource RankingColumnHeaderRight}">
+                            <DataGridTemplateColumn.CellTemplate>
+                                <DataTemplate>
+                                    <TextBlock Text="{Binding FightPointText}" Style="{StaticResource CellTextRight}" />
+                                </DataTemplate>
+                            </DataGridTemplateColumn.CellTemplate>
+                        </DataGridTemplateColumn>
+
+                        <DataGridTemplateColumn Header="总伤害" Width="1.35*" MinWidth="92"
+                                                HeaderStyle="{StaticResource RankingColumnHeaderRight}">
+                            <DataGridTemplateColumn.CellTemplate>
+                                <DataTemplate>
+                                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="7,7">
+                                        <TextBlock Text="{Binding TotalDamageCompactText}" Foreground="#FFFFFF"
+                                                   FontWeight="Bold" VerticalAlignment="Center" />
+                                        <TextBlock Text="{Binding DamageShareText, StringFormat=({0})}" Foreground="#D9FFFFFF"
+                                                   VerticalAlignment="Center" Margin="6,0,0,0" />
+                                    </StackPanel>
+                                </DataTemplate>
+                            </DataGridTemplateColumn.CellTemplate>
+                        </DataGridTemplateColumn>
+
+                        <DataGridTemplateColumn Header="秒伤" Width="0.55*" MinWidth="42"
+                                                HeaderStyle="{StaticResource RankingColumnHeaderRight}">
+                            <DataGridTemplateColumn.CellTemplate>
+                                <DataTemplate>
+                                    <TextBlock Text="{Binding RealtimeDpsCompactText, StringFormat={}{0}/S}"
+                                               Style="{StaticResource CellTextRight}" />
+                                </DataTemplate>
+                            </DataGridTemplateColumn.CellTemplate>
+                        </DataGridTemplateColumn>
+                    </DataGrid.Columns>
+                </DataGrid>
+
+                <TextBlock Text="暂无排行数据" Foreground="{StaticResource AppTextSecondaryBrush}"
+                           Opacity="{Binding DataOpacity}"
+                           HorizontalAlignment="Center" VerticalAlignment="Center" IsHitTestVisible="False"
+                           Visibility="{Binding IsEmpty, Converter={StaticResource BoolToVis}}" />
+            </Grid>
+        </Border>
+
+        <TextBlock Grid.Row="2" Text="进度条按第一名伤害归一 · 点击玩家姓名打开独立详细伤害窗口（曲线 · 技能 · 天赋）"
+                   Foreground="{StaticResource AppTextSecondaryBrush}"
+                   Opacity="{Binding DataOpacity}"
+                   HorizontalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="16,0,16,12" />
+        </Grid>
+    </Border>
+</Window>

@@ -1,0 +1,419 @@
+<ui:FluentWindow x:Class="TrustStar.Views.ChildSession.ChildSessionWindow"
+                 xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                 xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                 xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
+                 xmlns:helpers="clr-namespace:TrustStar.Helpers.ChildSession"
+                 xmlns:viewModel="clr-namespace:TrustStar.ViewModels.ChildSession"
+                 xmlns:wfi="clr-namespace:System.Windows.Forms.Integration;assembly=WindowsFormsIntegration"
+                 Title="TrustStar 桌面分身"
+                 Width="1280"
+                 Height="752"
+                 MinWidth="480"
+                 MinHeight="280"
+                 ExtendsContentIntoTitleBar="True"
+                 ResizeMode="CanResize"
+                 Topmost="{Binding IsTopmost, Mode=OneWay}"
+                 WindowBackdropType="Mica"
+                 WindowStartupLocation="CenterScreen"
+                 Background="{ui:ThemeResource ApplicationBackgroundBrush}">
+    <ui:FluentWindow.Resources>
+        <BooleanToVisibilityConverter x:Key="BoolToVis" />
+        <helpers:InverseBooleanToVisibilityConverter x:Key="InverseBoolToVis" />
+    </ui:FluentWindow.Resources>
+
+    <Grid x:Name="RootGrid" Background="Black">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+
+        <ui:TitleBar x:Name="WindowTitleBar"
+                     Grid.Row="0"
+                     Height="32"
+                     Background="{ui:ThemeResource ApplicationBackgroundBrush}">
+            <ui:TitleBar.Icon>
+                <ui:ImageIcon Source="/Assets/titlelogo.ico" />
+            </ui:TitleBar.Icon>
+            <ui:TitleBar.Header>
+                <StackPanel VerticalAlignment="Center" Orientation="Horizontal">
+                    <Ellipse Width="9"
+                             Height="9"
+                             Margin="0,0,8,0"
+                             Fill="{Binding ConnectionStatusBrush}"
+                             ToolTip="{Binding ConnectionStatusToolTip}" />
+                    <TextBlock VerticalAlignment="Center" Text="TrustStar 桌面分身" />
+                </StackPanel>
+            </ui:TitleBar.Header>
+            <ui:TitleBar.TrailingContent>
+                <StackPanel VerticalAlignment="Top"
+                            Orientation="Horizontal"
+                            IsEnabled="{Binding IsSessionInteractionEnabled}">
+                    <ui:Button Width="76"
+                               Height="32"
+                               Background="Transparent"
+                               BorderBrush="Transparent"
+                               CornerRadius="0"
+                               Command="{Binding StartCommand}"
+                               ToolTip="启动并连接 TrustStar 桌面分身"
+                               Visibility="{Binding IsConnectionPromptVisible, Converter={StaticResource BoolToVis}}">
+                        <ui:Button.Icon>
+                            <ui:SymbolIcon Symbol="Play24" />
+                        </ui:Button.Icon>
+                        <ui:Button.Content>启动</ui:Button.Content>
+                    </ui:Button>
+                    <ui:Button Width="76"
+                               Height="32"
+                               Background="Transparent"
+                               BorderBrush="Transparent"
+                               CornerRadius="0"
+                               Command="{Binding HideCommand}"
+                               ToolTip="隐藏窗口并保持 RDP 连接">
+                        <ui:Button.Icon>
+                            <ui:SymbolIcon Symbol="EyeOff24" />
+                        </ui:Button.Icon>
+                        <ui:Button.Content>隐藏</ui:Button.Content>
+                    </ui:Button>
+                    <ui:Button Width="104"
+                               Height="32"
+                               Background="Transparent"
+                               BorderBrush="Transparent"
+                               CornerRadius="0"
+                               Command="{Binding SwitchWindowCommand}"
+                               ToolTip="向桌面分身发送 Win+Tab">
+                        <ui:Button.Icon>
+                            <ui:SymbolIcon Symbol="ArrowSwap24" />
+                        </ui:Button.Icon>
+                        <ui:Button.Content>切换窗口</ui:Button.Content>
+                    </ui:Button>
+                    <ui:Button Width="96"
+                               Height="32"
+                               Background="Transparent"
+                               BorderBrush="Transparent"
+                               CornerRadius="0"
+                               Command="{Binding ToggleWatchModeCommand}"
+                               ToolTip="{Binding WatchModeMenuToolTip}">
+                        <ui:Button.Icon>
+                            <ui:SymbolIcon>
+                                <ui:SymbolIcon.Style>
+                                    <Style TargetType="{x:Type ui:SymbolIcon}">
+                                        <Setter Property="Symbol" Value="Cursor24" />
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding IsWatchModeEnabled}" Value="True">
+                                                <Setter Property="Symbol" Value="Target24" />
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </ui:SymbolIcon.Style>
+                            </ui:SymbolIcon>
+                        </ui:Button.Icon>
+                        <ui:Button.Content>
+                            <TextBlock Text="{Binding WatchModeMenuHeader}" />
+                        </ui:Button.Content>
+                    </ui:Button>
+                    <ui:DropDownButton Width="108"
+                                       Height="32"
+                                       Background="Transparent"
+                                       BorderBrush="Transparent"
+                                       CornerRadius="0"
+                                       Content="控制中心">
+                        <ui:DropDownButton.Icon>
+                            <ui:SymbolIcon Symbol="AppsList24" />
+                        </ui:DropDownButton.Icon>
+                        <ui:DropDownButton.Flyout>
+                            <ContextMenu>
+                                <MenuItem Header="启动 TrustStar" Command="{Binding LaunchSelfCommand}" />
+                                <MenuItem Header="启动 WeGame（星痕共鸣）" Command="{Binding LaunchWeGameCommand}" />
+                                <MenuItem Header="{Binding WindowSizeModeMenuHeader}"
+                                          Command="{Binding ToggleSmallWindowModeCommand}"
+                                          ToolTip="{Binding WindowSizeModeMenuToolTip}" />
+                                <Separator />
+                                <MenuItem Header="桌面分辨率">
+                                    <MenuItem Header="1920 × 1080"
+                                              Command="{Binding SelectDefaultResolutionCommand}"
+                                              IsCheckable="True"
+                                              IsChecked="{Binding IsDefaultResolutionSelected, Mode=OneWay}" />
+                                </MenuItem>
+                                <MenuItem Header="窗口">
+                                    <MenuItem Header="自适应"
+                                              Command="{Binding UseAdaptiveCommand}"
+                                              IsCheckable="True"
+                                              IsChecked="{Binding IsAdaptive, Mode=OneWay}" />
+                                    <MenuItem Header="1 : 1"
+                                              Command="{Binding UseOneToOneCommand}"
+                                              IsCheckable="True"
+                                              IsChecked="{Binding IsOneToOne, Mode=OneWay}" />
+                                    <Separator />
+                                    <MenuItem Header="保持宽高比"
+                                              Command="{Binding ToggleKeepAspectRatioCommand}"
+                                              IsCheckable="True"
+                                              IsChecked="{Binding KeepAspectRatio, Mode=OneWay}" />
+                                </MenuItem>
+                                <MenuItem Header="快捷键">
+                                    <MenuItem Header="系统组合键发送到桌面分身"
+                                              Command="{Binding ToggleSendSystemShortcutsToRemoteCommand}"
+                                              IsCheckable="True"
+                                              IsChecked="{Binding SendSystemShortcutsToRemote, Mode=OneWay}"
+                                              ToolTip="勾选后，Alt+Tab、Windows 键等系统组合键发送到桌面分身；取消勾选后在本机生效。切换时会自动重新连接 RDP。" />
+                                    <Separator />
+                                    <MenuItem Header="发送 Win+D 显示桌面" Command="{Binding ShowDesktopCommand}" />
+                                    <MenuItem Header="发送 Win+Tab 切换窗口" Command="{Binding ShowTaskViewCommand}" />
+                                </MenuItem>
+                                <MenuItem Header="更多">
+                                    <MenuItem Header="使用说明…" Command="{Binding ShowHelpCommand}" />
+                                    <MenuItem Header="以管理员权限启动…" Command="{Binding LaunchExecutableCommand}" />
+                                    <Separator />
+                                    <MenuItem Header="诊断与修复…"
+                                              Command="{Binding OpenDiagnosticsCommand}"
+                                              ToolTip="检查并修复影响桌面分身启动的系统设置（远程桌面服务、RDP 补丁残留等）" />
+                                </MenuItem>
+                            </ContextMenu>
+                        </ui:DropDownButton.Flyout>
+                    </ui:DropDownButton>
+                    <ui:Button Width="40"
+                               Height="32"
+                               Background="Transparent"
+                               BorderBrush="Transparent"
+                               CornerRadius="0"
+                               Command="{Binding ToggleAudioMutedCommand}"
+                               ToolTip="{Binding AudioButtonToolTip}">
+                        <ui:Button.Icon>
+                            <ui:SymbolIcon>
+                                <ui:SymbolIcon.Style>
+                                    <Style TargetType="{x:Type ui:SymbolIcon}">
+                                        <Setter Property="Symbol" Value="Speaker224" />
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding IsAudioMuted}" Value="True">
+                                                <Setter Property="Symbol" Value="SpeakerOff24" />
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </ui:SymbolIcon.Style>
+                            </ui:SymbolIcon>
+                        </ui:Button.Icon>
+                    </ui:Button>
+                    <ui:Button Width="40"
+                               Height="32"
+                               Background="Transparent"
+                               BorderBrush="Transparent"
+                               CornerRadius="0"
+                               Command="{Binding ToggleTopmostCommand}"
+                               ToolTip="{Binding TopmostButtonToolTip}"
+                               Visibility="{Binding IsTopmost, Converter={StaticResource InverseBoolToVis}}">
+                        <ui:Button.Icon>
+                            <ui:SymbolIcon Symbol="PinOff24" />
+                        </ui:Button.Icon>
+                    </ui:Button>
+                    <ui:Button Width="40"
+                               Height="32"
+                               Background="Transparent"
+                               BorderBrush="Transparent"
+                               CornerRadius="0"
+                               Command="{Binding ToggleTopmostCommand}"
+                               ToolTip="{Binding TopmostButtonToolTip}"
+                               Visibility="{Binding IsTopmost, Converter={StaticResource BoolToVis}}">
+                        <ui:Button.Icon>
+                            <ui:SymbolIcon Symbol="Pin24" />
+                        </ui:Button.Icon>
+                    </ui:Button>
+                </StackPanel>
+            </ui:TitleBar.TrailingContent>
+        </ui:TitleBar>
+
+        <Popup Grid.Row="0"
+               Grid.RowSpan="2"
+               Width="{Binding ActualWidth, ElementName=RootGrid}"
+               AllowsTransparency="True"
+               IsOpen="{Binding IsNotificationOpen, Mode=TwoWay}"
+               Placement="Bottom"
+               PlacementTarget="{Binding ElementName=WindowTitleBar}"
+               PopupAnimation="Fade"
+               StaysOpen="True">
+            <Grid Background="Transparent">
+                <Border MaxWidth="720"
+                        Margin="8"
+                        HorizontalAlignment="Center"
+                        Background="{ui:ThemeResource SolidBackgroundFillColorBaseBrush}"
+                        CornerRadius="8">
+                    <StackPanel>
+                        <ui:InfoBar Background="{ui:ThemeResource SolidBackgroundFillColorBaseBrush}"
+                                    IsClosable="True"
+                                    IsOpen="{Binding IsNotificationOpen, Mode=TwoWay}"
+                                    Message="{Binding NotificationMessage}"
+                                    Severity="{Binding NotificationSeverity}"
+                                    Title="{Binding NotificationTitle}" />
+                        <ui:Button Margin="16,0,16,12"
+                                   HorizontalAlignment="Left"
+                                   Command="{Binding OpenDiagnosticsCommand}"
+                                   Content="诊断与修复…"
+                                   Visibility="{Binding IsDiagnosticsSuggested, Converter={StaticResource BoolToVis}}" />
+                    </StackPanel>
+                </Border>
+            </Grid>
+        </Popup>
+
+        <Grid Grid.Row="1" Background="Black">
+            <wfi:WindowsFormsHost x:Name="RdpFormsHost"
+                                  HorizontalAlignment="Stretch"
+                                  VerticalAlignment="Stretch"
+                                  Visibility="{Binding IsConnectionPromptVisible, Converter={StaticResource InverseBoolToVis}}">
+                <wfi:WindowsFormsHost.Style>
+                    <Style TargetType="{x:Type wfi:WindowsFormsHost}">
+                        <!-- 保留几像素边缘命中区域，避免 RDP 子窗口截获窗口边缘的拖拽缩放消息 -->
+                        <Setter Property="Margin" Value="3,0,3,3" />
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding WindowState, RelativeSource={RelativeSource AncestorType={x:Type ui:FluentWindow}}}"
+                                         Value="Maximized">
+                                <Setter Property="Margin" Value="0" />
+                            </DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </wfi:WindowsFormsHost.Style>
+            </wfi:WindowsFormsHost>
+
+            <Grid Margin="24"
+                  Visibility="{Binding IsConnectionPromptVisible, Converter={StaticResource BoolToVis}}">
+                <Border MaxWidth="620"
+                        Padding="36,32"
+                        HorizontalAlignment="Center"
+                        VerticalAlignment="Center"
+                        Background="#FF171717"
+                        BorderBrush="#33FFFFFF"
+                        BorderThickness="1"
+                        CornerRadius="12">
+                    <StackPanel>
+                        <Border Width="72"
+                                Height="72"
+                                HorizontalAlignment="Center"
+                                Background="#262FA4E7"
+                                CornerRadius="36"
+                                Visibility="{Binding IsSessionClosing, Converter={StaticResource InverseBoolToVis}}">
+                            <ui:SymbolIcon FontSize="34"
+                                           Foreground="#FF60B9F4"
+                                           Symbol="DesktopCursor24" />
+                        </Border>
+
+                        <Border Width="72"
+                                Height="72"
+                                HorizontalAlignment="Center"
+                                Background="#26FFB900"
+                                CornerRadius="36"
+                                Visibility="{Binding IsSessionClosing, Converter={StaticResource BoolToVis}}">
+                            <ui:ProgressRing Width="34"
+                                             Height="34"
+                                             Foreground="#FFFFC83D"
+                                             IsIndeterminate="True" />
+                        </Border>
+
+                        <StackPanel Margin="0,20,0,0"
+                                    HorizontalAlignment="Center"
+                                    Orientation="Horizontal">
+                            <Ellipse Width="10"
+                                     Height="10"
+                                     Margin="0,0,9,0"
+                                     VerticalAlignment="Center"
+                                     Fill="{Binding ConnectionStatusBrush}" />
+                            <TextBlock FontSize="21"
+                                       FontWeight="SemiBold"
+                                       Foreground="White"
+                                       Text="{Binding ConnectionStatusTitle}" />
+                        </StackPanel>
+
+                        <TextBlock MaxWidth="510"
+                                   Margin="0,10,0,0"
+                                   HorizontalAlignment="Center"
+                                   Foreground="#BFFFFFFF"
+                                   Text="{Binding ConnectionStatusDescription}"
+                                   TextAlignment="Center"
+                                   TextWrapping="Wrap" />
+
+                        <Border Margin="0,22,0,0"
+                                Padding="16,12"
+                                Background="#10000000"
+                                BorderBrush="#24FFFFFF"
+                                BorderThickness="1"
+                                CornerRadius="7">
+                            <StackPanel>
+                                <TextBlock Foreground="#E6FFFFFF" Text="{Binding RdpStatusText}" />
+                                <TextBlock Margin="0,5,0,0"
+                                           Foreground="#99FFFFFF"
+                                           Text="{Binding ChildSessionStatusText}" />
+                                <TextBlock Margin="0,8,0,0"
+                                           Foreground="#70FFFFFF"
+                                           FontSize="11"
+                                           Text="{Binding ConnectionStatusToolTip}"
+                                           TextWrapping="Wrap" />
+                            </StackPanel>
+                        </Border>
+
+                        <StackPanel Margin="0,24,0,0"
+                                    HorizontalAlignment="Center"
+                                    Orientation="Horizontal"
+                                    Visibility="{Binding IsSessionClosing, Converter={StaticResource InverseBoolToVis}}">
+                            <ui:Button MinWidth="132"
+                                       Command="{Binding StartCommand}"
+                                       Content="启动并连接">
+                                <ui:Button.Icon>
+                                    <ui:SymbolIcon Symbol="Play24" />
+                                </ui:Button.Icon>
+                            </ui:Button>
+                            <ui:Button Margin="12,0,0,0"
+                                       Command="{Binding OpenDiagnosticsCommand}"
+                                       Content="诊断与修复…" />
+                            <ui:HyperlinkButton Margin="12,0,0,0"
+                                                VerticalAlignment="Center"
+                                                Command="{Binding ShowHelpCommand}"
+                                                Content="文档"
+                                                Icon="{ui:SymbolIcon BookQuestionMark24}"
+                                                ToolTip="点击查看桌面分身使用方法与功能说明" />
+                        </StackPanel>
+
+                        <StackPanel Margin="0,16,0,0"
+                                    Visibility="{Binding IsDiagnosticsSuggested, Converter={StaticResource BoolToVis}}">
+                            <TextBlock HorizontalAlignment="Center"
+                                       Foreground="#BFFFFFFF"
+                                       Text="连接遇到问题，可点击上方「诊断与修复…」检查环境。"
+                                       TextAlignment="Center"
+                                       TextWrapping="Wrap" />
+                        </StackPanel>
+
+                        <TextBlock Margin="0,24,0,0"
+                                   HorizontalAlignment="Center"
+                                   Foreground="#CCFFFFFF"
+                                   Text="请稍候，关闭完成后窗口会自动隐藏。"
+                                   TextAlignment="Center"
+                                   Visibility="{Binding IsSessionClosing, Converter={StaticResource BoolToVis}}" />
+
+                        <StackPanel Margin="0,18,0,0"
+                                    Visibility="{Binding IsSessionClosing, Converter={StaticResource InverseBoolToVis}}">
+                            <TextBlock HorizontalAlignment="Center"
+                                       Foreground="#80FFFFFF"
+                                       FontSize="11"
+                                       Text="连接成功后，此处会自动切换为桌面分身画面。"
+                                       TextAlignment="Center" />
+                            <TextBlock Margin="0,4,0,0"
+                                       HorizontalAlignment="Center"
+                                       Foreground="#80FFFFFF"
+                                       FontSize="11"
+                                       Text="连接后会自动在桌面分身中启动 TrustStar，也可以从控制中心手动启动。"
+                                       TextAlignment="Center" />
+                            <TextBlock Margin="0,4,0,0"
+                                       HorizontalAlignment="Center"
+                                       Foreground="#80FFFFFF"
+                                       FontSize="11"
+                                       Text="观看模式下，本机键鼠不会进入桌面分身。"
+                                       TextAlignment="Center" />
+                        </StackPanel>
+
+                        <TextBlock Margin="0,18,0,0"
+                                   HorizontalAlignment="Center"
+                                   Foreground="#80FFFFFF"
+                                   FontSize="11"
+                                   Text="关闭期间已暂停所有桌面分身操作，以避免状态冲突。"
+                                   TextAlignment="Center"
+                                   Visibility="{Binding IsSessionClosing, Converter={StaticResource BoolToVis}}" />
+                    </StackPanel>
+                </Border>
+            </Grid>
+        </Grid>
+    </Grid>
+</ui:FluentWindow>

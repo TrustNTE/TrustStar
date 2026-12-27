@@ -49,7 +49,7 @@ jobs:
           Write-Host "版本号：$ver（tag：v$ver）"
 
       - name: 还原 NuGet 包
-        run: dotnet restore StarTrustDPS.sln
+        run: dotnet restore TrustStar.sln
 
       # 固定引导器模型（参考 TrustNTE）：更新器必须先编、先算哈希，再把哈希注入主程序。
       # 更新器版本固定 0.0.10，不随主程序版本重建（二进制稳定 → 哈希稳定）；
@@ -57,7 +57,7 @@ jobs:
       - name: 编译更新器（第一阶段，固定版本 0.0.10）
         shell: pwsh
         run: |
-          dotnet publish src\StarTrustDPS.Update\StarTrustDPS.Update.csproj `
+          dotnet publish src\TrustStar.Update\TrustStar.Update.csproj `
             -c Release -r win-x64 --self-contained true `
             -p:PublishSingleFile=true `
             -p:IncludeNativeLibrariesForSelfExtract=true `
@@ -67,15 +67,15 @@ jobs:
             -p:AssemblyVersion=0.0.10.0 `
             -o publish_updater
           if ($LASTEXITCODE -ne 0) { throw "更新器发布失败（exit $LASTEXITCODE）" }
-          if (-not (Test-Path "publish_updater\StarTrustDPS.update.exe")) {
-            throw "更新器编译失败：publish_updater\StarTrustDPS.update.exe 不存在"
+          if (-not (Test-Path "publish_updater\TrustStar.update.exe")) {
+            throw "更新器编译失败：publish_updater\TrustStar.update.exe 不存在"
           }
 
       - name: 计算更新器哈希
         id: updaterhash
         shell: pwsh
         run: |
-          $h = (Get-FileHash "publish_updater\StarTrustDPS.update.exe" -Algorithm SHA256).Hash.ToLowerInvariant()
+          $h = (Get-FileHash "publish_updater\TrustStar.update.exe" -Algorithm SHA256).Hash.ToLowerInvariant()
           "hash=$h" >> $env:GITHUB_OUTPUT
           Write-Host "更新器哈希: $h"
 
@@ -87,7 +87,7 @@ jobs:
         run: |
           $v = $env:APP_VERSION
           $fv = ($v -split '-')[0] + '.0'
-          dotnet publish src\StarTrustDPS\StarTrustDPS.csproj `
+          dotnet publish src\TrustStar\TrustStar.csproj `
             -c Release -r win-x64 --self-contained true `
             -p:PublishSingleFile=true `
             -p:IncludeNativeLibrariesForSelfExtract=true `
@@ -101,7 +101,7 @@ jobs:
       - name: 整理发布目录 publish\
         shell: pwsh
         run: |
-          $src = "src\StarTrustDPS\bin\Release\net8.0-windows10.0.22621.0\win-x64\publish"
+          $src = "src\TrustStar\bin\Release\net8.0-windows10.0.22621.0\win-x64\publish"
           if (-not (Test-Path $src)) { throw "找不到发布输出：$src" }
           if (Test-Path publish) { Remove-Item publish -Recurse -Force }
           New-Item -ItemType Directory publish | Out-Null
@@ -112,14 +112,14 @@ jobs:
             Copy-Item -Destination "publish" -Force
           # 清理 pdb 与本机运行残留（config.json / Logs 不能进更新包）
           Get-ChildItem publish -Recurse -File -Include *.pdb | Remove-Item -Force
-          foreach ($junk in @("publish\config.json", "publish\Logs", "publish\updater_publish", "publish\StarTrustDPS.update.exe.new")) {
+          foreach ($junk in @("publish\config.json", "publish\Logs", "publish\updater_publish", "publish\TrustStar.update.exe.new")) {
             if (Test-Path $junk) { Remove-Item $junk -Recurse -Force }
           }
           # 更新器运行时无法覆盖自身：每次都随更新包附带一份 .new，
           # 主程序启动时比对内容，不同则替换更新器、相同则保留，保证老用户能平滑换到新更新器。
           # setup.iss 已排除 .new，不会装进安装目录的安装包主体里。
-          Copy-Item "publish\StarTrustDPS.update.exe" "publish\StarTrustDPS.update.exe.new" -Force
-          Write-Host "已附加 StarTrustDPS.update.exe.new"
+          Copy-Item "publish\TrustStar.update.exe" "publish\TrustStar.update.exe.new" -Force
+          Write-Host "已附加 TrustStar.update.exe.new"
           Write-Host "publish 目录："
           Get-ChildItem publish -Force | ForEach-Object { Write-Host ("  {0}" -f $_.Name) }
 
@@ -131,15 +131,15 @@ jobs:
         run: |
           $v = $env:APP_VERSION
           $core = $v.Split('-')[0]
-          $updater = Resolve-Path "publish\StarTrustDPS.update.exe" -ErrorAction SilentlyContinue
-          if (-not $updater) { throw "发布目录缺少更新器 StarTrustDPS.update.exe，自动更新将失效" }
-          $pending = Resolve-Path "publish\StarTrustDPS.update.exe.new" -ErrorAction SilentlyContinue
-          if (-not $pending) { throw "发布目录缺少 StarTrustDPS.update.exe.new，修复旧更新器的能力将失效" }
-          $mains = @(Get-ChildItem publish -Filter *.exe -File | Where-Object { $_.Name -ne 'StarTrustDPS.update.exe' })
+          $updater = Resolve-Path "publish\TrustStar.update.exe" -ErrorAction SilentlyContinue
+          if (-not $updater) { throw "发布目录缺少更新器 TrustStar.update.exe，自动更新将失效" }
+          $pending = Resolve-Path "publish\TrustStar.update.exe.new" -ErrorAction SilentlyContinue
+          if (-not $pending) { throw "发布目录缺少 TrustStar.update.exe.new，修复旧更新器的能力将失效" }
+          $mains = @(Get-ChildItem publish -Filter *.exe -File | Where-Object { $_.Name -ne 'TrustStar.update.exe' })
           if ($mains.Count -ne 1) { throw "publish\ 下应恰好有 1 个主程序 exe，实际 $($mains.Count) 个" }
           $main = $mains[0]
           if ($main.Name -ne 'TrustStar-Trust与你同在！.exe') {
-            throw "主程序 exe 名变了：$($main.Name)（需同步修改 StarTrustDPS.Update\Program.cs 的 MainExeName 与 setup.iss）"
+            throw "主程序 exe 名变了：$($main.Name)（需同步修改 TrustStar.Update\Program.cs 的 MainExeName 与 setup.iss）"
           }
 
           $mainVi = [System.Diagnostics.FileVersionInfo]::GetVersionInfo($main.FullName)
@@ -160,12 +160,12 @@ jobs:
             throw "哈希不一致！注入值与实际更新器文件不匹配，自动更新会失效"
           }
           $pendingHash = (Get-FileHash $pending.Path -Algorithm SHA256).Hash.ToLowerInvariant()
-          if ($pendingHash -ne $actual) { throw "StarTrustDPS.update.exe.new 与更新器内容不一致" }
+          if ($pendingHash -ne $actual) { throw "TrustStar.update.exe.new 与更新器内容不一致" }
 
           # 主程序是单文件发布：检查打包进单文件 exe 的中间程序集 DLL 是否包含注入的哈希值。
           # 不能搜 key 名 "UpdaterSha256"——UpdateService.cs 的读取代码里就有该字符串字面量，搜 key 永远为真。
           # 64 位十六进制哈希只可能来自 AssemblyMetadata，代码里不存在，缺失即为漏传。
-          $mainDll = Get-ChildItem "src\StarTrustDPS\bin\Release" -Recurse -File -Filter "$($main.BaseName).dll" |
+          $mainDll = Get-ChildItem "src\TrustStar\bin\Release" -Recurse -File -Filter "$($main.BaseName).dll" |
             Sort-Object LastWriteTime -Descending | Select-Object -First 1
           if (-not $mainDll) { throw "找不到主程序中间程序集 DLL，无法自检哈希注入" }
           $dllText = [System.Text.Encoding]::UTF8.GetString([System.IO.File]::ReadAllBytes($mainDll.FullName))
