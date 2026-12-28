@@ -25,6 +25,7 @@ namespace TrustStar.Services.Implementations
             @"识别玩家名：(.+?)（UID (\d+)）", RegexOptions.Compiled);
 
         private readonly object _lock = new();
+        private readonly object _saveLock = new();
         private readonly Dictionary<string, PlayerInfoCacheEntry> _entries = new(StringComparer.Ordinal);
         private readonly string _cachePath;
         private readonly ILogService _log;
@@ -54,7 +55,7 @@ namespace TrustStar.Services.Implementations
                             _entries[entry.Uid] = entry;
                         }
                     }
-                    _log.LogInfo($"[CACHE] 已加载玩家资料缓存 {_entries.Count} 条");
+                    _log.LogDebug($"[CACHE] 已加载玩家资料缓存 {_entries.Count} 条");
                     return;
                 }
             }
@@ -67,7 +68,7 @@ namespace TrustStar.Services.Implementations
             if (seeded > 0)
             {
                 _dirty = true;
-                _log.LogInfo($"[CACHE] 首次启动，已从历史日志恢复 {seeded} 条玩家名缓存");
+                _log.LogDebug($"[CACHE] 首次启动，已从历史日志恢复 {seeded} 条玩家名缓存");
                 Save();
             }
         }
@@ -83,34 +84,32 @@ namespace TrustStar.Services.Implementations
                 int seeded = 0;
                 foreach (string file in Directory.EnumerateFiles(logDir, "*.txt"))
                 {
-                    string[] lines;
                     try
                     {
                         using var fs = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
                         using var sr = new StreamReader(fs);
-                        lines = sr.ReadToEnd().Split('\n');
+                        // 逐行读取而不是 ReadToEnd().Split：历史日志可能很大，流式读取避免启动瞬间分配整份文件加行数组。
+                        while (sr.ReadLine() is { } line)
+                        {
+                            var match = LogNameRegex.Match(line);
+                            if (!match.Success) continue;
+                            string name = match.Groups[1].Value.Trim();
+                            string uid = match.Groups[2].Value;
+                            if (name.Length == 0 || uid.Length == 0) continue;
+
+                            if (!_entries.TryGetValue(uid, out var entry))
+                            {
+                                entry = new PlayerInfoCacheEntry { Uid = uid };
+                                _entries[uid] = entry;
+                                seeded++;
+                            }
+                            entry.Name = name;
+                            entry.UpdatedAtUtcTicks = DateTime.UtcNow.Ticks;
+                        }
                     }
                     catch
                     {
                         continue;
-                    }
-
-                    foreach (string line in lines)
-                    {
-                        var match = LogNameRegex.Match(line);
-                        if (!match.Success) continue;
-                        string name = match.Groups[1].Value.Trim();
-                        string uid = match.Groups[2].Value;
-                        if (name.Length == 0 || uid.Length == 0) continue;
-
-                        if (!_entries.TryGetValue(uid, out var entry))
-                        {
-                            entry = new PlayerInfoCacheEntry { Uid = uid };
-                            _entries[uid] = entry;
-                            seeded++;
-                        }
-                        entry.Name = name;
-                        entry.UpdatedAtUtcTicks = DateTime.UtcNow.Ticks;
                     }
                 }
                 return seeded;
@@ -175,23 +174,29 @@ namespace TrustStar.Services.Implementations
 
         public void Save()
         {
-            List<PlayerInfoCacheEntry> snapshot;
-            lock (_lock)
+            // 防抖计时器与退出 Dispose 可能同时进入 Save：串行化写盘，避免两者写同一个 .tmp 互相覆盖或抛共享冲突。
+            lock (_saveLock)
             {
-                if (!_dirty) return;
-                _dirty = false;
-                snapshot = _entries.Values.Select(e => e.Clone()).OrderBy(e => e.Uid).ToList();
-            }
+                List<PlayerInfoCacheEntry> snapshot;
+                lock (_lock)
+                {
+                    if (!_dirty) return;
+                    _dirty = false;
+                    snapshot = _entries.Values.Select(e => e.Clone()).OrderBy(e => e.Uid).ToList();
+                }
 
-            try
-            {
-                string tmpPath = _cachePath + ".tmp";
-                File.WriteAllText(tmpPath, JsonSerializer.Serialize(snapshot, JsonOptions));
-                File.Move(tmpPath, _cachePath, overwrite: true);
-            }
-            catch (Exception ex)
-            {
-                _log.LogWarning($"[CACHE] 保存 PlayerInfoCache.json 失败：{ex.Message}");
+                try
+                {
+                    string tmpPath = _cachePath + ".tmp";
+                    File.WriteAllText(tmpPath, JsonSerializer.Serialize(snapshot, JsonOptions));
+                    File.Move(tmpPath, _cachePath, overwrite: true);
+                }
+                catch (Exception ex)
+                {
+                    // 写盘失败时恢复脏标记，下一次防抖/退出时还会重试，不能提前清掉导致数据永久丢失。
+                    lock (_lock) _dirty = true;
+                    _log.LogWarning($"[CACHE] 保存 PlayerInfoCache.json 失败：{ex.Message}");
+                }
             }
         }
 

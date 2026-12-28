@@ -34,6 +34,8 @@ namespace TrustStar.Helpers.Input
         [StructLayout(LayoutKind.Sequential)] public struct RECT { public int Left, Top, Right, Bottom; }
 
         [DllImport("user32.dll")] public static extern uint SendInput(uint nInputs, INPUT[] pInputs, int cbSize);
+        [DllImport("winmm.dll")] public static extern uint timeBeginPeriod(uint uPeriod);
+        [DllImport("winmm.dll")] public static extern uint timeEndPeriod(uint uPeriod);
         [DllImport("user32.dll")] public static extern uint MapVirtualKey(uint uCode, uint uMapType);
         [DllImport("user32.dll")] public static extern bool ClientToScreen(IntPtr hWnd, ref POINT lpPoint);
         [DllImport("user32.dll")] public static extern bool ScreenToClient(IntPtr hWnd, ref POINT lpPoint);
@@ -100,6 +102,30 @@ namespace TrustStar.Helpers.Input
                 "Middle" => down ? MOUSEEVENTF_MIDDLEDOWN : MOUSEEVENTF_MIDDLEUP,
                 _ => 0
             };
+            SendInput(1, inputs, Marshal.SizeOf(typeof(INPUT)));
+        }
+
+        /// <summary>把光标移到屏幕绝对坐标。</summary>
+        public static void MouseMoveAbsolute(int screenX, int screenY) => SetCursorPos(screenX, screenY);
+
+        /// <summary>按设备增量相对移动光标。</summary>
+        public static void MouseMoveRelative(int dx, int dy)
+        {
+            var inputs = new INPUT[1];
+            inputs[0].type = INPUT_MOUSE;
+            inputs[0].U.mi.dwFlags = MOUSEEVENTF_MOVE;
+            inputs[0].U.mi.dx = dx;
+            inputs[0].U.mi.dy = dy;
+            SendInput(1, inputs, Marshal.SizeOf(typeof(INPUT)));
+        }
+
+        /// <summary>滚动鼠标滚轮，delta 为正向上滚动。</summary>
+        public static void MouseWheel(int delta)
+        {
+            var inputs = new INPUT[1];
+            inputs[0].type = INPUT_MOUSE;
+            inputs[0].U.mi.dwFlags = MOUSEEVENTF_WHEEL;
+            inputs[0].U.mi.mouseData = unchecked((uint)delta);
             SendInput(1, inputs, Marshal.SizeOf(typeof(INPUT)));
         }
     }

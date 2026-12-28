@@ -35,6 +35,14 @@ namespace TrustStar.Services.Implementations
         private int _streamLength;
         private readonly Dictionary<long, byte[]> _tcpCache = new();
 
+        // 新场景连接在识别前的分段重组：换场景/进出协会时新连接首帧可能是很大的 SyncContainerData，
+        // 会被 TCP 拆成多个分段，先按连接缓存到完整帧再切换，避免首帧丢失。
+        private const int MaxSceneCandidates = 16;
+        private const int MaxSceneCandidateBuffer = 4 * 1024 * 1024;
+        private readonly Dictionary<string, SceneCandidate> _sceneCandidates = new();
+        private string _previousSceneServer = string.Empty;
+        private long _sceneSwitchedAtMs;
+
         // 场景服 Notify 头的 serviceUuid 0x63335342；任意 TCP 分段里都能直接看到，不依赖首包格式
         private static readonly byte[] SceneServiceSignature = { 0x00, 0x00, 0x00, 0x00, 0x63, 0x33, 0x53, 0x42 };
 
@@ -55,10 +63,15 @@ namespace TrustStar.Services.Implementations
         // IP 分片重组
         private readonly object _fragLock = new();
         private readonly Dictionary<string, IpFrag> _ipFrags = new();
+        private long _lastFragPruneMs;
+        private const int MaxTcpOutOfOrderEntries = 256;
+        private const int MaxIpFragEntries = 256;
 
         
         public event Action<Models.DpsSnapshot>? StatsUpdated;
         public event Action? StateChanged;
+        public event Action<byte[]>? SyncContainerDataReceived;
+        public event Action<Models.TeleportNoticeEvent>? TeleportNoticeReceived;
         public event Action<Models.ShowMessageEvent>? ShowMessageReceived;
         public event Action<Models.BossDeadlySkillCdEvent>? BossDeadlySkillCdReceived;
         public event Action<Models.EnemyEntityAttrEvent>? EnemyEntityAttrsReceived;
@@ -67,6 +80,7 @@ namespace TrustStar.Services.Implementations
         public event Action<Models.TeamRosterUpdatedEvent>? TeamRosterUpdated;
         public event Action<Models.SelfWorldPose>? SelfPoseUpdated;
         public event Action<Models.SelfSceneInfo>? SelfSceneUpdated;
+        public event Action<Models.OtherPlayerObservedEvent>? OtherPlayerObserved;
         public event Action? SceneContextReset;
         public event Action<Models.TeamInfoUpdatedEvent>? TeamInfoUpdated;
         public event Action<Models.TeamMemberLeftEvent>? TeamMemberLeft;
@@ -94,6 +108,8 @@ namespace TrustStar.Services.Implementations
             _dummySeconds = config.Current.DummyTimerSeconds;
             _processor = new PacketProcessor(_stats, log);
             // 软弹弹问答等功能复用同一条抓包链路：处理器收到 0x08 / 0x2e 后原样转发
+            _processor.SyncContainerDataReceived += payload => SyncContainerDataReceived?.Invoke(payload);
+            _processor.TeleportNoticeReceived += evt => TeleportNoticeReceived?.Invoke(evt);
             _processor.ShowMessageReceived += message => ShowMessageReceived?.Invoke(message);
             _processor.BossDeadlySkillCdReceived += evt => BossDeadlySkillCdReceived?.Invoke(evt);
             _processor.EnemyEntityAttrsReceived += evt => EnemyEntityAttrsReceived?.Invoke(evt);
@@ -102,6 +118,7 @@ namespace TrustStar.Services.Implementations
             _processor.TeamRosterUpdated += evt => TeamRosterUpdated?.Invoke(evt);
             _processor.SelfPoseUpdated += pose => SelfPoseUpdated?.Invoke(pose);
             _processor.SelfSceneUpdated += info => SelfSceneUpdated?.Invoke(info);
+            _processor.OtherPlayerObserved += evt => OtherPlayerObserved?.Invoke(evt);
             _processor.TeamInfoUpdated += evt => TeamInfoUpdated?.Invoke(evt);
             _processor.TeamMemberLeft += evt => TeamMemberLeft?.Invoke(evt);
             _processor.TeamActivityUpdated += evt => TeamActivityUpdated?.Invoke(evt);
@@ -212,6 +229,8 @@ namespace TrustStar.Services.Implementations
 
         public Models.DpsSnapshot GetSnapshot() => _stats.BuildSnapshot(_isCapturing);
 
+        public Models.PlayerIdentitySnapshot? GetCurrentPlayerIdentity() => _stats.GetCurrentIdentity();
+
         private void PublishSnapshot()
         {
             if (_isCapturing) CheckIdleAutoReset();
@@ -240,8 +259,8 @@ namespace TrustStar.Services.Implementations
                 if (last <= 0 || Environment.TickCount64 - last < idleSeconds * 1000L) return;
                 if (!_stats.HasCombatData()) return;
 
-                _log.LogInfo($"[DPS] 超过 {idleSeconds} 秒没有新的伤害/治疗来源，自动清空统计并重新计算");
                 ResetStats();
+                _log.LogInfo($"[DPS] 超过 {idleSeconds} 秒没有新的伤害/治疗来源，自动清空统计并重新计算");
             }
         }
 
@@ -258,6 +277,7 @@ namespace TrustStar.Services.Implementations
             {
                 if (_tcpLastTimeMs != 0 && now - _tcpLastTimeMs > 10_000) ClearSceneTcpStateLocked();
                 if (_socialLastTimeMs != 0 && now - _socialLastTimeMs > 10_000) ClearSocialTcpStateLocked();
+                PruneSceneCandidatesLocked(now);
             }
         }
 
@@ -274,6 +294,9 @@ namespace TrustStar.Services.Implementations
             ClearSceneTcpStateLocked();
             ClearSocialTcpStateLocked();
             _lastSceneServer = string.Empty;
+            _previousSceneServer = string.Empty;
+            _sceneSwitchedAtMs = 0;
+            _sceneCandidates.Clear();
         }
 
         private void ClearSceneTcpStateLocked()
@@ -283,6 +306,8 @@ namespace TrustStar.Services.Implementations
             _tcpLastTimeMs = 0;
             _streamLength = 0;
             _tcpCache.Clear();
+            // 停止抓包/换服时释放曾经扩到很大的重组缓冲，避免几 MB 数组在后台长期常驻。
+            if (_stream.Length > 64 * 1024) _stream = Array.Empty<byte>();
         }
 
         private void ClearSocialTcpStateLocked()
@@ -292,6 +317,58 @@ namespace TrustStar.Services.Implementations
             _socialLastTimeMs = 0;
             _socialStreamLength = 0;
             _socialCache.Clear();
+            if (_socialStream.Length > 64 * 1024) _socialStream = Array.Empty<byte>();
+        }
+
+        /// <summary>限制乱序 TCP 缓存规模并清理已经推进过的旧序号，避免极端乱序/丢包时字典只增不减。</summary>
+        private void PruneTcpCacheLocked(long nextSeq)
+        {
+            if (_tcpCache.Count == 0) return;
+            if (_tcpCache.Count >= MaxTcpOutOfOrderEntries)
+            {
+                _tcpCache.Clear();
+                return;
+            }
+            if (nextSeq < 0) return;
+            List<long>? stale = null;
+            unchecked
+            {
+                uint next = (uint)nextSeq;
+                foreach (long key in _tcpCache.Keys)
+                {
+                    uint seq = (uint)key;
+                    if ((int)(next - seq) > 0) (stale ??= new List<long>()).Add(key);
+                }
+            }
+            if (stale != null)
+            {
+                foreach (long key in stale) _tcpCache.Remove(key);
+            }
+        }
+
+        private void PruneSocialCacheLocked(long nextSeq)
+        {
+            if (_socialCache.Count == 0) return;
+            if (_socialCache.Count >= MaxTcpOutOfOrderEntries)
+            {
+                _socialCache.Clear();
+                return;
+            }
+            if (nextSeq < 0) return;
+            List<long>? stale = null;
+            unchecked
+            {
+                uint next = (uint)nextSeq;
+                foreach (long key in _socialCache.Keys)
+                {
+                    uint seq = (uint)key;
+                    if ((int)(next - seq) > 0) (stale ??= new List<long>()).Add(key);
+                }
+            }
+            if (stale != null)
+            {
+                foreach (long key in stale) _socialCache.Remove(key);
+            }
         }
 
         // ══════════ 抓包回调 ══════════
@@ -322,7 +399,8 @@ namespace TrustStar.Services.Implementations
             }
             catch (Exception ex)
             {
-                _log.LogPacket($"包处理异常：{ex.GetType().Name}: {ex.Message}");
+                _log.LogError($"[DPS] 处理抓包数据包异常：{ex.GetType().Name}: {ex.Message}");
+                _log.LogDebug($"[DPS] 处理抓包数据包异常堆栈：{ex}");
             }
         }
 
@@ -360,111 +438,103 @@ namespace TrustStar.Services.Implementations
             long now = Environment.TickCount64;
             lock (_tcpLock)
             {
-                bool switchedScene = false;
-                int sceneStart = 0;
-
                 if (_currentServer != srcKey)
                 {
-                    // 当前场景服最近 1 秒还在持续收包时，不因另一条流的残余包切走；
-                    // 真正换场景/进副本时旧连接会先静默，之后新场景连接的数据即可接管。
-                    bool currentActive = !string.IsNullOrEmpty(_currentServer)
-                                         && _tcpLastTimeMs != 0
-                                         && now - _tcpLastTimeMs < 1000;
-                    if (!currentActive && TryDetectServer(srcKey, seq, buf, now, out sceneStart))
-                        switchedScene = true;
-                }
-                if (_socialServer != srcKey)
-                {
-                    TryDetectSocialServer(srcKey, seq, buf);
+                    if (_socialServer != srcKey) TryDetectSocialServer(srcKey, seq, buf);
+                    if (_socialServer == srcKey)
+                    {
+                        HandleSocialSegmentLocked(seq, buf);
+                        return;
+                    }
+
+                    // 刚切走不到 2 秒的旧场景连接残余包直接忽略，防止新旧连接交替时来回切服。
+                    if (srcKey == _previousSceneServer && now - _sceneSwitchedAtMs < 2000) return;
+
+                    if (TryFeedSceneCandidate(srcKey, seq, buf, now, out var candidateData, out var candidateSeq))
+                    {
+                        _sceneCandidates.Remove(srcKey);
+                        SwitchSceneServerLocked(srcKey, candidateSeq, 0, now, "场景帧");
+                        if (candidateData.Length > 0) AppendStream(candidateData, 0, candidateData.Length);
+                        _tcpNextSeq = (candidateSeq + candidateData.Length) & 0xFFFFFFFFL;
+                        _tcpLastTimeMs = now;
+                        ProcessSceneStreamLocked();
+                    }
+                    return;
                 }
 
-                if (_currentServer == srcKey)
+                if (_tcpNextSeq < 0)
                 {
-                    if (switchedScene)
+                    _tcpNextSeq = seq;
+                }
+
+                if (seq >= _tcpNextSeq)
+                {
+                    if (seq == _tcpNextSeq)
                     {
-                        // 新场景：从识别到的帧头开始入流；登录返回包这种非业务帧整段跳过
-                        if (sceneStart < buf.Length)
-                        {
-                            AppendStream(buf, sceneStart, buf.Length - sceneStart);
-                        }
+                        AppendStream(buf, 0, buf.Length);
                         _tcpNextSeq = (seq + buf.Length) & 0xFFFFFFFFL;
                         _tcpLastTimeMs = now;
                     }
                     else
                     {
-                        if (_tcpNextSeq < 0)
-                        {
-                            _tcpNextSeq = seq;
-                        }
-
-                        if (seq >= _tcpNextSeq)
-                        {
-                            if (seq == _tcpNextSeq)
-                            {
-                                AppendStream(buf, 0, buf.Length);
-                                _tcpNextSeq = (seq + buf.Length) & 0xFFFFFFFFL;
-                                _tcpLastTimeMs = now;
-                            }
-                            else
-                            {
-                                _tcpCache[seq] = buf;
-                            }
-                        }
-                        else if (seq + buf.Length > _tcpNextSeq)
-                        {
-                            int skip = (int)(_tcpNextSeq - seq);
-                            AppendStream(buf, skip, buf.Length - skip);
-                            _tcpNextSeq = (seq + buf.Length) & 0xFFFFFFFFL;
-                            _tcpLastTimeMs = now;
-                        }
-
-                        // 按序拼接乱序缓存
-                        while (_tcpCache.TryGetValue(_tcpNextSeq, out var cached))
-                        {
-                            _tcpCache.Remove(_tcpNextSeq);
-                            AppendStream(cached, 0, cached.Length);
-                            _tcpNextSeq = (_tcpNextSeq + cached.Length) & 0xFFFFFFFFL;
-                            _tcpLastTimeMs = now;
-                        }
-                    }
-
-                    // 按 4 字节大端长度前缀切帧
-                    int consumed = 0;
-                    while (_streamLength - consumed >= 4)
-                    {
-                        uint packetSize = ((uint)_stream[consumed] << 24) | ((uint)_stream[consumed + 1] << 16)
-                                          | ((uint)_stream[consumed + 2] << 8) | _stream[consumed + 3];
-                        if (packetSize > 0x0FFFFF || packetSize < 4)
-                        {
-                            _log.LogError($"[DPS] 无效包大小 {packetSize}，重置 TCP 状态");
-                            // 只清场景 TCP 重组状态，保留 _lastSceneServer 以便重同步后仍能正确判断换场景
-                            ClearSceneTcpStateLocked();
-                            return;
-                        }
-                        if (_streamLength - consumed < packetSize) break;
-
-                        var frame = new byte[packetSize];
-                        Buffer.BlockCopy(_stream, consumed, frame, 0, (int)packetSize);
-                        consumed += (int)packetSize;
-                        _processor.ProcessPacket(frame);
-
-                        if (_processor.CurrentUserUid != 0)
-                            MaybePublishUid(_processor.CurrentUserUid);
-
-                        // 打桩/统计在锁外不可重入，这里直接返回；剩余数据留在流里等下次拼接
-                        if (!_isCapturing) break;
-                    }
-                    if (consumed > 0)
-                    {
-                        int remain = _streamLength - consumed;
-                        if (remain > 0) Buffer.BlockCopy(_stream, consumed, _stream, 0, remain);
-                        _streamLength = remain;
+                        _tcpCache[seq] = buf;
+                        PruneTcpCacheLocked(_tcpNextSeq);
                     }
                 }
-                else if (_socialServer == srcKey)
+                else if (seq + buf.Length > _tcpNextSeq)
                 {
-                    HandleSocialSegmentLocked(seq, buf);
+                    int skip = (int)(_tcpNextSeq - seq);
+                    AppendStream(buf, skip, buf.Length - skip);
+                    _tcpNextSeq = (seq + buf.Length) & 0xFFFFFFFFL;
+                    _tcpLastTimeMs = now;
                 }
+
+                // 按序拼接乱序缓存
+                while (_tcpCache.TryGetValue(_tcpNextSeq, out var cached))
+                {
+                    _tcpCache.Remove(_tcpNextSeq);
+                    AppendStream(cached, 0, cached.Length);
+                    _tcpNextSeq = (_tcpNextSeq + cached.Length) & 0xFFFFFFFFL;
+                    _tcpLastTimeMs = now;
+                }
+                PruneTcpCacheLocked(_tcpNextSeq);
+                ProcessSceneStreamLocked();
+            }
+        }
+
+        /// <summary>按 4 字节大端长度前缀切场景流帧并交给协议处理器。</summary>
+        private void ProcessSceneStreamLocked()
+        {
+            int consumed = 0;
+            while (_streamLength - consumed >= 4)
+            {
+                uint packetSize = ((uint)_stream[consumed] << 24) | ((uint)_stream[consumed + 1] << 16)
+                                  | ((uint)_stream[consumed + 2] << 8) | _stream[consumed + 3];
+                if (packetSize > 0x0FFFFF || packetSize < 4)
+                {
+                    _log.LogError($"[DPS] 无效包大小 {packetSize}，重置 TCP 状态");
+                    // 只清场景 TCP 重组状态，保留 _lastSceneServer 以便重同步后仍能正确判断换场景
+                    ClearSceneTcpStateLocked();
+                    return;
+                }
+                if (_streamLength - consumed < packetSize) break;
+
+                var frame = new byte[packetSize];
+                Buffer.BlockCopy(_stream, consumed, frame, 0, (int)packetSize);
+                consumed += (int)packetSize;
+                _processor.ProcessPacket(frame);
+
+                if (_processor.CurrentUserUid != 0)
+                    MaybePublishUid(_processor.CurrentUserUid);
+
+                // 打桩/统计在锁外不可重入，这里直接返回；剩余数据留在流里等下次拼接
+                if (!_isCapturing) break;
+            }
+            if (consumed > 0)
+            {
+                int remain = _streamLength - consumed;
+                if (remain > 0) Buffer.BlockCopy(_stream, consumed, _stream, 0, remain);
+                _streamLength = remain;
             }
         }
 
@@ -519,6 +589,7 @@ namespace TrustStar.Services.Implementations
                 else
                 {
                     _socialCache[seq] = buf;
+                    PruneSocialCacheLocked(_socialNextSeq);
                 }
             }
             else if (seq + buf.Length > _socialNextSeq)
@@ -536,6 +607,7 @@ namespace TrustStar.Services.Implementations
                 _socialNextSeq = (_socialNextSeq + cached.Length) & 0xFFFFFFFFL;
                 _socialLastTimeMs = Environment.TickCount64;
             }
+            PruneSocialCacheLocked(_socialNextSeq);
 
             int consumed = 0;
             while (_socialStreamLength - consumed >= 4)
@@ -544,7 +616,7 @@ namespace TrustStar.Services.Implementations
                                   | ((uint)_socialStream[consumed + 2] << 8) | _socialStream[consumed + 3];
                 if (packetSize > 0x0FFFFF || packetSize < 4)
                 {
-                    _log.LogPacket($"社交资料流无效包大小 {packetSize}，重置该连接状态");
+                    _log.LogWarning($"[DPS] 社交资料流数据包大小异常（{packetSize}），已重置该连接状态");
                     ClearSocialTcpStateLocked();
                     return;
                 }
@@ -579,79 +651,147 @@ namespace TrustStar.Services.Implementations
         }
 
         /// <summary>
-        /// 识别场景服务器并接管当前流。只有能从「合法顶层帧边界」开始解析时才接管，避免从压缩包正文里
-        /// 误命中 serviceUuid 后错位。支持：1) 场景 Notify / FrameDown（zstd 或明文）从帧边界开始；
-        /// 2) 0x62 登录返回包。切换场景服且开启「换场景自动清空」时立即清空战斗统计。
+        /// 缓存未识别连接的 TCP 分段，直到能判断出它是不是场景服（支持大帧跨多个 TCP 分段）。
+        /// 识别成功返回从完整帧边界开始的重组数据，调用方切换场景服后一次性入流处理。
         /// </summary>
-        private bool TryDetectServer(string srcKey, long seq, byte[] buf, long now, out int startOffset)
+        private bool TryFeedSceneCandidate(string srcKey, long seq, byte[] buf, long now, out byte[] data, out long dataSeq)
         {
-            startOffset = 0;
-            try
+            data = Array.Empty<byte>();
+            dataSeq = 0;
+            if (!_sceneCandidates.TryGetValue(srcKey, out var candidate))
             {
-                // 1) 当前段恰好从场景帧边界开始，且帧内（含 FrameDown 解压后的子帧）带场景 serviceUuid。
-                //    可从 TCP 流中途接入，也能完整接住换场景/进副本后的新连接。
-                if (TryAnalyzeSceneFrameSegment(buf))
+                PruneSceneCandidatesLocked(now);
+                if (_sceneCandidates.Count >= MaxSceneCandidates) return false;
+                candidate = new SceneCandidate();
+                _sceneCandidates[srcKey] = candidate;
+            }
+
+            if (!candidate.Append(seq, buf, now, MaxSceneCandidateBuffer) ||
+                candidate.TotalBytes > 2 * 1024 * 1024)
+            {
+                _sceneCandidates.Remove(srcKey);
+                return false;
+            }
+
+            while (true)
+            {
+                if (candidate.Length < 6) return false;
+                var b = candidate.Buffer;
+                int len = candidate.Length;
+                uint size = ((uint)b[0] << 24) | ((uint)b[1] << 16) | ((uint)b[2] << 8) | b[3];
+                // 非场景服务的长连接不要一直缓存：超过 2MB 仍没识别出场景帧就放弃
+                if (candidate.TotalBytes > 2 * 1024 * 1024)
                 {
-                    SwitchSceneServerLocked(srcKey, seq, 0, now, "场景帧");
-                    return true;
+                    _sceneCandidates.Remove(srcKey);
+                    return false;
+                }
+                if (size < 6 || size > 0x0FFFFF)
+                {
+                    _sceneCandidates.Remove(srcKey);
+                    return false;
+                }
+                int type = (b[4] << 8) | b[5];
+                int msgType = type & 0x7fff;
+                if (msgType != 2 && msgType != 3 && msgType != 4 && msgType != 6 && msgType != 7)
+                {
+                    _sceneCandidates.Remove(srcKey);
+                    return false;
                 }
 
-                // 2) 登录返回包识别场景服务器（长度 0x62，非业务帧，整段跳过）
-                if (buf.Length == 0x62)
+                if (msgType == 2)
                 {
-                    bool head = buf[0] == 0x00 && buf[1] == 0x00 && buf[2] == 0x00 && buf[3] == 0x62
-                                && buf[4] == 0x00 && buf[5] == 0x03
-                                && buf[6] == 0x00 && buf[7] == 0x00 && buf[8] == 0x00 && buf[9] == 0x01;
-                    bool mid = buf[14] == 0x00 && buf[15] == 0x00 && buf[16] == 0x00 && buf[17] == 0x00
-                               && buf[18] == 0x0a && buf[19] == 0x4e;
-                    if (head && mid)
+                    // 直接 Notify：22 字节头部就能确认场景 serviceUuid + method，无需等整个大包
+                    if (len < 22) return false;
+                    bool sceneSignature = true;
+                    for (int i = 0; i < SceneServiceSignature.Length; i++)
                     {
-                        SwitchSceneServerLocked(srcKey, seq, buf.Length, now, "登录返回包");
-                        startOffset = buf.Length;
+                        if (b[6 + i] != SceneServiceSignature[i]) { sceneSignature = false; break; }
+                    }
+                    uint method = ((uint)b[18] << 24) | ((uint)b[19] << 16) | ((uint)b[20] << 8) | b[21];
+                    if (sceneSignature && method > 0 && method <= 0x2000)
+                    {
+                        data = candidate.TakeAll();
+                        dataSeq = candidate.BaseSeq;
+                        return true;
+                    }
+                    if (len < size) return false;
+                    candidate.Consume((int)size);
+                    continue;
+                }
+
+                // FrameDown / Return / 其他帧必须等完整顶层帧才能解压或校验内容
+                if (len < size) return false;
+                if (msgType == 6)
+                {
+                    var frame = new byte[size];
+                    Buffer.BlockCopy(b, 0, frame, 0, (int)size);
+                    if (ContainsSceneNotify(frame, 0))
+                    {
+                        data = candidate.TakeAll();
+                        dataSeq = candidate.BaseSeq;
+                        return true;
+                    }
+                    candidate.Consume((int)size);
+                    continue;
+                }
+
+                if (msgType == 3 && size == 0x62)
+                {
+                    var frame = new byte[0x62];
+                    Buffer.BlockCopy(b, 0, frame, 0, 0x62);
+                    if (IsLoginReturnFrame(frame))
+                    {
+                        candidate.Consume(0x62);
+                        data = candidate.Length > 0 ? candidate.TakeAll() : Array.Empty<byte>();
+                        dataSeq = candidate.BaseSeq;
                         return true;
                     }
                 }
-            }
-            catch { }
-            return false;
-        }
 
-        /// <summary>校验当前 TCP 段是否从合法顶层帧边界开始，且帧内存在场景 Notify（递归进入 FrameDown）。</summary>
-        private static bool TryAnalyzeSceneFrameSegment(byte[] buf)
-        {
-            if (buf.Length < 6) return false;
-            int offset = 0, frames = 0;
-            bool isScene = false;
-            while (offset + 6 <= buf.Length)
-            {
-                uint size = ((uint)buf[offset] << 24) | ((uint)buf[offset + 1] << 16)
-                            | ((uint)buf[offset + 2] << 8) | buf[offset + 3];
-                int type = (buf[offset + 4] << 8) | buf[offset + 5];
-                int msgType = type & 0x7fff;
-                if (size < 6 || size > 0x0FFFFF || offset + size > buf.Length) break;
-                if (msgType != 2 && msgType != 3 && msgType != 4 && msgType != 6 && msgType != 7) break;
-
-                if (!isScene)
+                // 前面夹带的非场景完整帧跳过，继续看后续帧
+                candidate.Consume((int)size);
+                if (candidate.TotalBytes > 2 * 1024 * 1024 && candidate.Length == 0)
                 {
-                    var frame = buf.AsSpan(offset, (int)size).ToArray();
-                    if (ContainsSceneNotify(frame, 0)) isScene = true;
+                    _sceneCandidates.Remove(srcKey);
+                    return false;
                 }
-                frames++;
-                offset += (int)size;
             }
-            if (!isScene || frames == 0) return false;
-            // 段尾最多允许残留不足一个帧头的半包；否则必须紧跟一个合法帧头（多帧粘在一个 TCP 段里）
-            int remain = buf.Length - offset;
-            return remain == 0 || remain < 6 || IsPlausibleFrameHeader(buf, offset);
         }
 
-        private static bool IsPlausibleFrameHeader(byte[] buf, int offset)
+        private static bool IsLoginReturnFrame(byte[] frame)
         {
-            if (offset < 0 || offset + 6 > buf.Length) return false;
-            uint size = ((uint)buf[offset] << 24) | ((uint)buf[offset + 1] << 16)
-                        | ((uint)buf[offset + 2] << 8) | buf[offset + 3];
-            int msgType = ((buf[offset + 4] << 8) | buf[offset + 5]) & 0x7fff;
-            return size >= 6 && size <= 0x0FFFFF && (msgType == 2 || msgType == 3 || msgType == 4 || msgType == 6 || msgType == 7);
+            if (frame.Length != 0x62) return false;
+            bool head = frame[0] == 0x00 && frame[1] == 0x00 && frame[2] == 0x00 && frame[3] == 0x62
+                        && frame[4] == 0x00 && frame[5] == 0x03
+                        && frame[6] == 0x00 && frame[7] == 0x00 && frame[8] == 0x00 && frame[9] == 0x01;
+            bool mid = frame[14] == 0x00 && frame[15] == 0x00 && frame[16] == 0x00 && frame[17] == 0x00
+                       && frame[18] == 0x0a && frame[19] == 0x4e;
+            return head && mid;
+        }
+
+        private void PruneSceneCandidatesLocked(long now)
+        {
+            if (_sceneCandidates.Count == 0) return;
+            List<string>? stale = null;
+            foreach (var kv in _sceneCandidates)
+            {
+                if (now - kv.Value.LastTimeMs > 10_000) (stale ??= new List<string>()).Add(kv.Key);
+            }
+            if (stale != null)
+            {
+                foreach (var key in stale) _sceneCandidates.Remove(key);
+            }
+            while (_sceneCandidates.Count >= MaxSceneCandidates)
+            {
+                string? oldestKey = null;
+                long oldest = long.MaxValue;
+                foreach (var kv in _sceneCandidates)
+                {
+                    if (kv.Value.LastTimeMs < oldest) { oldest = kv.Value.LastTimeMs; oldestKey = kv.Key; }
+                }
+                if (oldestKey == null) break;
+                _sceneCandidates.Remove(oldestKey);
+            }
         }
 
         /// <summary>单帧内是否包含场景 Notify（直接 Notify 或 FrameDown 的子帧，子帧可能被 zstd 压缩）。</summary>
@@ -711,6 +851,11 @@ namespace TrustStar.Services.Implementations
             string prev = _lastSceneServer;
             bool isSceneChange = !string.IsNullOrEmpty(prev) && prev != srcKey;
 
+            if (isSceneChange)
+            {
+                _previousSceneServer = prev;
+                _sceneSwitchedAtMs = now;
+            }
             _currentServer = srcKey;
             _tcpNextSeq = (seq + startOffset) & 0xFFFFFFFFL;
             _streamLength = 0;
@@ -724,8 +869,8 @@ namespace TrustStar.Services.Implementations
 
             if (isSceneChange && _config.Current.DpsResetOnSceneChange)
             {
-                _log.LogPacket("检测到换场景，自动清空战斗统计并重新计算（保留玩家资料与抓包连接）");
                 ResetStats();
+                _log.LogPacket("检测到换场景，自动清空战斗统计并重新计算（保留玩家资料与抓包连接）");
             }
 
             if (isSceneChange)
@@ -810,9 +955,22 @@ namespace TrustStar.Services.Implementations
             lock (_fragLock)
             {
                 long now = Environment.TickCount64;
-                if (_ipFrags.Count > 256)
-                    foreach (var k in _ipFrags.Where(kv => now - kv.Value.FirstSeen > 15_000).Select(kv => kv.Key).ToList())
-                        _ipFrags.Remove(k);
+                // 每次插入都按时间节流清理过期分片，不能等字典超过 256 才开始删；
+                // 清理后仍超硬上限时淘汰最早的分片，保证异常流量下内存有界。
+                if (_ipFrags.Count > 0 && (now - _lastFragPruneMs >= 1000 || _ipFrags.Count >= MaxIpFragEntries))
+                {
+                    _lastFragPruneMs = now;
+                    var expiredKeys = _ipFrags.Where(kv => now - kv.Value.FirstSeen > 15_000).Select(kv => kv.Key).ToList();
+                    foreach (var k in expiredKeys) _ipFrags.Remove(k);
+                    if (_ipFrags.Count >= MaxIpFragEntries)
+                    {
+                        var oldestKeys = _ipFrags.OrderBy(kv => kv.Value.FirstSeen)
+                            .Take(_ipFrags.Count - MaxIpFragEntries + 1)
+                            .Select(kv => kv.Key)
+                            .ToList();
+                        foreach (var k in oldestKeys) _ipFrags.Remove(k);
+                    }
+                }
 
                 if (!_ipFrags.TryGetValue(key, out var entry) || now - entry.FirstSeen > 15_000)
                 {
@@ -849,6 +1007,105 @@ namespace TrustStar.Services.Implementations
                 }
                 _ipFrags.Remove(key);
                 return full;
+            }
+        }
+
+        private sealed class SceneCandidate
+        {
+            public long BaseSeq = -1;
+            public long LastTimeMs;
+            public long TotalBytes;
+            public byte[] Buffer = new byte[4096];
+            public int Length;
+            public readonly Dictionary<long, byte[]> OutOfOrder = new();
+
+            private long ExpectedSeq => (BaseSeq + Length) & 0xFFFFFFFFL;
+
+            public bool Append(long seq, byte[] data, long now, int maxBytes)
+            {
+                LastTimeMs = now;
+                if (BaseSeq < 0)
+                {
+                    BaseSeq = seq;
+                    if (!AppendBytes(data, 0, data.Length, maxBytes)) return false;
+                    return true;
+                }
+
+                long expected = ExpectedSeq;
+                if (seq == expected)
+                {
+                    if (!AppendBytes(data, 0, data.Length, maxBytes)) return false;
+                }
+                else if ((int)((uint)seq - (uint)expected) > 0)
+                {
+                    if (OutOfOrder.Count < 64) OutOfOrder[seq] = data;
+                    return true;
+                }
+                else
+                {
+                    int skip = (int)((uint)expected - (uint)seq);
+                    if (skip >= 0 && skip < data.Length)
+                    {
+                        if (!AppendBytes(data, skip, data.Length - skip, maxBytes)) return false;
+                    }
+                    else return true;
+                }
+
+                while (OutOfOrder.Count > 0)
+                {
+                    long exp = ExpectedSeq;
+                    long foundKey = long.MinValue;
+                    foreach (long key in OutOfOrder.Keys)
+                    {
+                        if ((uint)key == (uint)exp) { foundKey = key; break; }
+                    }
+                    if (foundKey == long.MinValue) break;
+                    var cached = OutOfOrder[foundKey];
+                    OutOfOrder.Remove(foundKey);
+                    if (!AppendBytes(cached, 0, cached.Length, maxBytes)) return false;
+                }
+                return true;
+            }
+
+            private bool AppendBytes(byte[] src, int offset, int count, int maxBytes)
+            {
+                if (count <= 0) return true;
+                if (Length + count > maxBytes) return false;
+                int need = Length + count;
+                if (need > Buffer.Length)
+                {
+                    int capacity = Buffer.Length;
+                    while (capacity < need) capacity = Math.Min(maxBytes, Math.Max(need, capacity * 2));
+                    var grown = new byte[capacity];
+                    if (Length > 0) System.Buffer.BlockCopy(Buffer, 0, grown, 0, Length);
+                    Buffer = grown;
+                }
+                System.Buffer.BlockCopy(src, offset, Buffer, Length, count);
+                Length += count;
+                TotalBytes += count;
+                return true;
+            }
+
+            public void Consume(int count)
+            {
+                if (count <= 0) return;
+                if (count >= Length)
+                {
+                    BaseSeq = (BaseSeq + Length) & 0xFFFFFFFFL;
+                    Length = 0;
+                    return;
+                }
+                System.Buffer.BlockCopy(Buffer, count, Buffer, 0, Length - count);
+                Length -= count;
+                BaseSeq = (BaseSeq + count) & 0xFFFFFFFFL;
+            }
+
+            public byte[] TakeAll()
+            {
+                if (Length <= 0) return Array.Empty<byte>();
+                var result = new byte[Length];
+                System.Buffer.BlockCopy(Buffer, 0, result, 0, Length);
+                return result;
             }
         }
 

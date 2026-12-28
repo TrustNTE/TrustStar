@@ -23,6 +23,7 @@
     <!-- 更新器 SHA256：CI 构建期先编更新器（固定版本 0.0.10）、算哈希，再通过 -p:UpdaterSha256=... 注入。
          本地开发不带该参数（留空），运行时跳过更新器哈希校验。 -->
     <UpdaterSha256 Condition="'$(UpdaterSha256)' == ''"></UpdaterSha256>
+    <ModuleOptimizerNativeDll>$(MSBuildProjectDirectory)\..\..\native\ModuleOptimizer\bin\x64\Release\TrustStar.ModuleOptimizer.Native.dll</ModuleOptimizerNativeDll>
   </PropertyGroup>
 
   <!-- UseWindowsForms 只为 MouseKeyHook 提供 WinForms 键值类型；移除它带来的全局 using，避免与 WPF 类型重名。 -->
@@ -59,6 +60,8 @@
     <PackageReference Include="OpenCvSharp4.Windows" Version="4.13.0.20260627" />
     <PackageReference Include="OpenCvSharp4.Extensions" Version="4.13.0.20260627" />
     <PackageReference Include="Microsoft.Extensions.DependencyInjection" Version="9.0.4" />
+    <PackageReference Include="Microsoft.ClearScript.V8" Version="7.5.1.1" />
+    <PackageReference Include="Microsoft.ClearScript.V8.Native.win-x64" Version="7.5.1.1" />
     <!-- OCR 推理（与 TrustSP 同版本，PP-OCR rec ONNX CPU 推理） -->
     <PackageReference Include="Microsoft.ML.OnnxRuntime.DirectML" Version="1.24.4" />
     <PackageReference Include="MouseKeyHook" Version="5.7.1" />
@@ -76,11 +79,21 @@
     <Resource Include="Assets\Star02.png" />
     <Resource Include="Assets\Star03.png" />
     <Resource Include="Assets\Star04.png" />
+    <Resource Include="Assets\image_prompt.png" />
+    <Resource Include="Assets\ModuleEffects\*.png" />
+    <!-- 工具箱 · 开发者工具（移植自 TrustNTE）：取色器 / 截图器 / 图像编辑器图标 -->
+    <Resource Include="Assets\Nte_DeveloperTools\*.png" />
     <Resource Include="Assets\Fonts\MiSans-Regular.ttf" />
     <Resource Include="Assets\Fonts\MiSans-Semibold.ttf" />
     <Resource Include="Views\Windows\Assets\icon_github.png" />
     <Resource Include="Views\Windows\Assets\icon_baidu.png" />
     <Resource Include="Views\Windows\Assets\icon_qq.png" />
+    <Resource Include="Views\Windows\Assets\icon_scheduler.png" />
+    <Resource Include="Views\Windows\Assets\icon_js.png" />
+    <Resource Include="Views\Windows\Assets\icon_map.png" />
+    <Resource Include="Views\Windows\Assets\icon_record.png" />
+    <!-- 自动化 · JS 脚本页 AI 助手图标 -->
+    <Resource Include="Assets\AiMod\*.png" />
   </ItemGroup>
 
   <ItemGroup>
@@ -95,7 +108,17 @@
     <None Include="Assets\RealtimeTriggers\**\*" CopyToOutputDirectory="PreserveNewest" />
     <!-- 快捷键、键鼠驱动等说明文档（Markdown，由软件内文档阅读器打开） -->
     <None Include="Assets\Docs\**\*" CopyToOutputDirectory="PreserveNewest" />
+    <!-- 模组计算原生核心：随程序输出，供运行时 P/Invoke 加载 -->
+    <Content Include="$(ModuleOptimizerNativeDll)"
+             Link="TrustStar.ModuleOptimizer.Native.dll"
+             CopyToOutputDirectory="PreserveNewest"
+             CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
+
+  <!-- 编译模组计算原生核心：脚本自带时间戳增量判断，没有改动时直接跳过 -->
+  <Target Name="BuildModuleOptimizerNative" BeforeTargets="BeforeBuild;Publish" Condition="'$(OS)' == 'Windows_NT'">
+    <Exec Command="powershell -NoProfile -ExecutionPolicy Bypass -File &quot;$(MSBuildProjectDirectory)\..\..\native\ModuleOptimizer\build.ps1&quot; -Configuration Release" />
+  </Target>
 
   <!-- 本地构建（未注入 UpdaterSha256）时由本 Target 产出更新器并放进发布目录。
        CI 注入 UpdaterSha256 时跳过：第一阶段已编好更新器并算出哈希，

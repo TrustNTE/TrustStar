@@ -2,6 +2,7 @@ using System.IO;
 using System.Text.Json;
 using TrustStar.Helpers;
 using TrustStar.Models;
+using TrustStar.Models.ChildSession;
 using TrustStar.Models.Input;
 using TrustStar.Services.Interfaces;
 
@@ -16,7 +17,9 @@ namespace TrustStar.Services.Implementations
         };
 
         private readonly string _configPath;
+        private readonly string? _seedConfigPath;
         private readonly ILogService _log;
+        private readonly object _saveLock = new();
 
         public AppConfig Current { get; private set; } = new();
 
@@ -25,7 +28,19 @@ namespace TrustStar.Services.Implementations
         public ConfigService(ILogService log)
         {
             _log = log;
-            _configPath = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "config.json");
+            var baseDirectory = AppDomain.CurrentDomain.BaseDirectory;
+            if (App.IsChildSessionInstance)
+            {
+                // 分身里的 TrustStar 与主实例同时运行：共用 config.json 会互相覆盖设置，分身使用独立配置文件；
+                // 首次启动分身时读取主配置作为种子，让主题、快捷键等基础设置保持一致。
+                _configPath = Path.Combine(baseDirectory, "config.childsession.json");
+                _seedConfigPath = Path.Combine(baseDirectory, "config.json");
+            }
+            else
+            {
+                _configPath = Path.Combine(baseDirectory, "config.json");
+            }
+
             Load();
         }
 
@@ -33,15 +48,20 @@ namespace TrustStar.Services.Implementations
         {
             try
             {
-                if (File.Exists(_configPath))
+                var readPath = File.Exists(_configPath)
+                    ? _configPath
+                    : _seedConfigPath is not null && File.Exists(_seedConfigPath)
+                        ? _seedConfigPath
+                        : null;
+                if (readPath is not null)
                 {
-                    var cfg = JsonSerializer.Deserialize<AppConfig>(File.ReadAllText(_configPath), JsonOptions);
+                    var cfg = JsonSerializer.Deserialize<AppConfig>(File.ReadAllText(readPath), JsonOptions);
                     if (cfg != null) Current = cfg;
                 }
             }
             catch (Exception ex)
             {
-                _log.LogWarning($"[CONFIG] 读取 config.json 失败，使用默认配置：{ex.Message}");
+                _log.LogWarning($"[CONFIG] 读取配置文件失败，使用默认配置：{ex.Message}");
                 Current = new AppConfig();
             }
 
@@ -49,6 +69,13 @@ namespace TrustStar.Services.Implementations
             if (Current.HotKeySettings == null) Current.HotKeySettings = new();
             // 旧配置没有桌面分身节点时初始化默认值，避免窗口首次打开访问空引用
             if (Current.ChildSession == null) Current.ChildSession = new();
+            // 旧配置没有开发者工具节点时初始化为默认值，避免打开开发者工具/图像编辑器访问空引用
+            if (Current.DevTools == null) Current.DevTools = new();
+            var resolution = ChildSessionResolution.Normalize(
+                Current.ChildSession.DesktopWidth,
+                Current.ChildSession.DesktopHeight);
+            Current.ChildSession.DesktopWidth = resolution.Width;
+            Current.ChildSession.DesktopHeight = resolution.Height;
 
             // 打桩计时兜底：非法值回到默认 3 分钟
             if (Current.DummyTimerSeconds < 10 || Current.DummyTimerSeconds > 7200)
@@ -79,7 +106,8 @@ namespace TrustStar.Services.Implementations
 
             Current.PipPosition = Math.Clamp(Current.PipPosition, 0, 3);
             if (string.IsNullOrWhiteSpace(Current.CaptureMode)) Current.CaptureMode = "① WGC";
-            Current.MouseDriveType = InputDriveTypeExtensions.Parse(Current.MouseDriveType).ToConfigString();
+            // 星痕共鸣不支持通用键鼠 / 后台键鼠：旧配置里的非物理驱动统一回退到物理键鼠
+            Current.MouseDriveType = InputDriveTypeExtensions.PhysicalLabel;
 
             // 软弹弹问答：坐标/半径/遮罩位置非法值回到默认值
             Current.SoftballQuizOverlayAnchor = OverlayLayout.ParseOrDefault(Current.SoftballQuizOverlayAnchor).ToString();
@@ -109,8 +137,10 @@ namespace TrustStar.Services.Implementations
                 Current.RealtimeEntranceCenterZ = 123.301;
             if (!IsFinite(Current.RealtimeEntranceRadius) || Current.RealtimeEntranceRadius < 0.5 || Current.RealtimeEntranceRadius > 30)
                 Current.RealtimeEntranceRadius = 3.5;
-            if (Current.RealtimeNotForegroundAction != AppConfig.RealtimeNotForegroundActivate)
-                Current.RealtimeNotForegroundAction = AppConfig.RealtimeNotForegroundPause;
+            // 游戏窗口不在前台时的处理方式：旧值「暂停并等待 / 自动切回游戏并继续」与非法值统一归一化为默认「临时置顶」
+            string? rawForegroundAction = Current.RealtimeNotForegroundAction;
+            Current.RealtimeNotForegroundAction = NormalizeForegroundAction(rawForegroundAction);
+            bool foregroundActionMigrated = !string.Equals(rawForegroundAction, Current.RealtimeNotForegroundAction, StringComparison.Ordinal);
 
             // 设置页外观（移植自 TrustSP）：主题/字体非法值回默认
             if (Current.AppTheme is not ("浅色" or "深色" or "跟随系统"))
@@ -135,8 +165,7 @@ namespace TrustStar.Services.Implementations
             bool maskMigrated = false;
             if (!Current.LogMaskScreenPosition)
             {
-                // 旧版遮罩按游戏客户区四角贴边并保存客户区相对偏移；改为屏幕绝对坐标预设（左 43,475 / 右 1430,485）后
-                // 旧偏移不再适用，旧配置一次性重置为新的默认值：左侧位置、背景透明度 30%、文字透明度 100%
+                // 旧版遮罩按游戏客户区四角贴边并保存客户区相对偏移；先迁移为屏幕预设的旧默认值，随后由下方锚定迁移统一修正为跟随游戏客户区
                 Current.LogMaskPosition = 0;
                 Current.LogMaskCustomX = null;
                 Current.LogMaskCustomY = null;
@@ -145,6 +174,17 @@ namespace TrustStar.Services.Implementations
                 Current.LogMaskScreenPosition = true;
                 maskMigrated = true;
             }
+
+            // 遮罩位置必须跟随游戏客户区：窗口化或超宽屏下游戏客户区不在 (0,0)，按屏幕绝对坐标摆放会跑到游戏窗口外看不见
+            bool maskAnchorMigrated = false;
+            if (!Current.LogMaskAnchoredToGame)
+            {
+                Current.LogMaskCustomX = null;
+                Current.LogMaskCustomY = null;
+                Current.LogMaskAnchoredToGame = true;
+                maskAnchorMigrated = true;
+            }
+
             if (!IsFinite(Current.LogMaskOpacity)) Current.LogMaskOpacity = 0.3;
             Current.LogMaskOpacity = Math.Clamp(Current.LogMaskOpacity, 0.0, 1.0);
             if (!IsFinite(Current.LogMaskTextOpacity)) Current.LogMaskTextOpacity = 1.0;
@@ -160,7 +200,7 @@ namespace TrustStar.Services.Implementations
             _log.PacketEnabled = Current.EnablePacketLog;
 
             // 迁移结果立即落盘，避免每次启动重复重置
-            if (maskMigrated) Save();
+            if (maskMigrated || maskAnchorMigrated || foregroundActionMigrated) Save();
         }
 
         private static double NormalizeRankingColumnWeight(double value, double fallback)
@@ -168,6 +208,13 @@ namespace TrustStar.Services.Implementations
             if (!IsFinite(value) || value <= 0) return fallback;
             return Math.Clamp(value, AppConfig.RankingColumnWeightMin, AppConfig.RankingColumnWeightMax);
         }
+
+        /// <summary>游戏窗口前台处理策略：默认「临时置顶」；旧值（暂停并等待 / 自动切回游戏并继续）与非法值统一回落到默认「临时置顶」。</summary>
+        private static string NormalizeForegroundAction(string? value) => value?.Trim() switch
+        {
+            AppConfig.RealtimeNotForegroundPause => AppConfig.RealtimeNotForegroundPause,
+            _ => AppConfig.RealtimeNotForegroundActivate
+        };
 
         private static string NormalizeLogColor(string? value, string fallback)
         {
@@ -186,14 +233,22 @@ namespace TrustStar.Services.Implementations
 
         public void Save()
         {
-            try
+            lock (_saveLock)
             {
-                File.WriteAllText(_configPath, JsonSerializer.Serialize(Current, JsonOptions));
-            }
-            catch (Exception ex)
-            {
-                _log.LogWarning($"[CONFIG] 保存 config.json 失败：{ex.Message}");
-                return;
+                try
+                {
+                    // 多个页面/后台线程可能同时保存配置：序列化与写盘放在同一把锁内，
+                    // 先写临时文件再原子替换，避免并发写把 config.json 截成半截导致下次启动回退默认配置。
+                    string tempPath = _configPath + ".tmp";
+                    string json = JsonSerializer.Serialize(Current, JsonOptions);
+                    File.WriteAllText(tempPath, json);
+                    File.Move(tempPath, _configPath, overwrite: true);
+                }
+                catch (Exception ex)
+                {
+                    _log.LogWarning($"[CONFIG] 保存 config.json 失败：{ex.Message}");
+                    return;
+                }
             }
 
             try { Changed?.Invoke(); }

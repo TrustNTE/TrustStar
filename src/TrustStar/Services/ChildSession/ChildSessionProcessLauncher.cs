@@ -20,9 +20,9 @@ namespace TrustStar.Services.ChildSession
         private const int TaskRunUseSessionId = 0x4;
 
         /// <summary>在桌面分身中启动当前程序本体，启动参数带上 --child-session 便于子实例识别自身身份。</summary>
-        internal static Task LaunchSelfAsync(uint childSessionId)
+        internal static Task LaunchSelfAsync(uint childSessionId, string? extraArguments = null)
         {
-            var startInfo = CreateSelfStartInfo();
+            var startInfo = CreateSelfStartInfo(extraArguments);
             return LaunchElevatedAsync(
                 childSessionId,
                 startInfo.ExecutablePath,
@@ -51,11 +51,14 @@ namespace TrustStar.Services.ChildSession
             return Task.Run(() => LaunchWithTemporaryTask(childSessionId, executablePath, arguments, workingDirectory));
         }
 
-        private static ProcessLaunchInfo CreateSelfStartInfo()
+        private static ProcessLaunchInfo CreateSelfStartInfo(string? extraArguments = null)
         {
             var currentProcessPath = Environment.ProcessPath
                 ?? throw new InvalidOperationException("无法取得 TrustStar 程序路径。");
             var fullProcessPath = Path.GetFullPath(currentProcessPath);
+            var instanceArguments = "--child-session";
+            if (!string.IsNullOrWhiteSpace(extraArguments))
+                instanceArguments += " " + extraArguments.Trim();
 
             // 通过 dotnet 运行调试时，计划任务也必须用 dotnet 作为入口，否则找不到程序集。
             if (string.Equals(
@@ -69,13 +72,13 @@ namespace TrustStar.Services.ChildSession
 
                 return new ProcessLaunchInfo(
                     fullProcessPath,
-                    $"{QuoteArgument(Path.GetFullPath(entryAssemblyPath))} --child-session",
+                    $"{QuoteArgument(Path.GetFullPath(entryAssemblyPath))} {instanceArguments}",
                     AppContext.BaseDirectory);
             }
 
             return new ProcessLaunchInfo(
                 ValidateExecutablePath(fullProcessPath),
-                "--child-session",
+                instanceArguments,
                 AppContext.BaseDirectory);
         }
 
@@ -108,6 +111,10 @@ namespace TrustStar.Services.ChildSession
             object? actionObject = null;
             object? registeredTaskObject = null;
             object? runningTaskObject = null;
+            object? registrationInfoObject = null;
+            object? settingsObject = null;
+            object? principalObject = null;
+            object? actionsObject = null;
             var taskRegistered = false;
 
             try
@@ -122,22 +129,31 @@ namespace TrustStar.Services.ChildSession
                 taskDefinitionObject = scheduler.NewTask(0);
                 dynamic taskDefinition = taskDefinitionObject;
 
-                taskDefinition.RegistrationInfo.Author = "TrustStar";
-                taskDefinition.RegistrationInfo.Description =
+                // 中间属性每次访问都会返回新的 COM RCW；先存成局部对象，退出时统一释放，避免长期运行累积 COM 引用。
+                registrationInfoObject = taskDefinition.RegistrationInfo;
+                dynamic registrationInfo = registrationInfoObject;
+                registrationInfo.Author = "TrustStar";
+                registrationInfo.Description =
                     $"临时启动 {Path.GetFileName(executablePath)} 到桌面分身会话 {childSessionId}";
 
-                taskDefinition.Settings.Enabled = true;
-                taskDefinition.Settings.Hidden = true;
-                taskDefinition.Settings.AllowDemandStart = true;
-                taskDefinition.Settings.DisallowStartIfOnBatteries = false;
-                taskDefinition.Settings.StopIfGoingOnBatteries = false;
-                taskDefinition.Settings.ExecutionTimeLimit = "PT0S";
+                settingsObject = taskDefinition.Settings;
+                dynamic settings = settingsObject;
+                settings.Enabled = true;
+                settings.Hidden = true;
+                settings.AllowDemandStart = true;
+                settings.DisallowStartIfOnBatteries = false;
+                settings.StopIfGoingOnBatteries = false;
+                settings.ExecutionTimeLimit = "PT0S";
 
-                taskDefinition.Principal.UserId = accountName;
-                taskDefinition.Principal.LogonType = TaskLogonInteractiveToken;
-                taskDefinition.Principal.RunLevel = TaskRunLevelHighest;
+                principalObject = taskDefinition.Principal;
+                dynamic principal = principalObject;
+                principal.UserId = accountName;
+                principal.LogonType = TaskLogonInteractiveToken;
+                principal.RunLevel = TaskRunLevelHighest;
 
-                actionObject = taskDefinition.Actions.Create(TaskActionExecute);
+                actionsObject = taskDefinition.Actions;
+                dynamic actions = actionsObject;
+                actionObject = actions.Create(TaskActionExecute);
                 dynamic action = actionObject;
                 action.Path = executablePath;
                 action.Arguments = arguments;
@@ -181,6 +197,10 @@ namespace TrustStar.Services.ChildSession
                 ReleaseComObject(runningTaskObject);
                 ReleaseComObject(registeredTaskObject);
                 ReleaseComObject(actionObject);
+                ReleaseComObject(actionsObject);
+                ReleaseComObject(principalObject);
+                ReleaseComObject(settingsObject);
+                ReleaseComObject(registrationInfoObject);
                 ReleaseComObject(taskDefinitionObject);
                 ReleaseComObject(rootFolderObject);
                 ReleaseComObject(schedulerObject);
@@ -199,10 +219,8 @@ namespace TrustStar.Services.ChildSession
             return fullPath;
         }
 
-        private static string QuoteArgument(string argument)
-        {
-            return $"\"{argument.Replace("\"", "\\\"", StringComparison.Ordinal)}\"";
-        }
+        // 与命令行入口共用同一套 Windows 参数转义，避免路径带空格或引号时参数被拆散。
+        private static string QuoteArgument(string argument) => ChildSessionCli.QuoteArgument(argument);
 
         private static void ReleaseComObject(object? value)
         {

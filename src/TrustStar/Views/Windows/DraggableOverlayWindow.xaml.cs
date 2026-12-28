@@ -310,9 +310,17 @@ namespace TrustStar.Views.Windows
             _dragging = false;
             double x = _customXDip ?? _lastAppliedXDip;
             double y = _customYDip ?? _lastAppliedYDip;
-            _log.LogInfo($"[OVERLAY] 遮罩位置已保存：X={x:F0}, Y={y:F0}（相对游戏客户区，DIP）");
-            try { OffsetCommitted?.Invoke(x, y); }
-            catch (Exception ex) { _log.LogDebug($"[OVERLAY] OffsetCommitted 处理异常：{ex.Message}"); }
+            try
+            {
+                OffsetCommitted?.Invoke(x, y);
+                _log.LogInfo("[OVERLAY] 遮罩位置已保存");
+                _log.LogDebug($"[OVERLAY] 遮罩位置详情：X={x:F0}, Y={y:F0}（相对游戏客户区，DIP）");
+            }
+            catch (Exception ex)
+            {
+                _log.LogWarning($"[OVERLAY] 保存遮罩位置失败：{ex.Message}");
+                _log.LogDebug($"[OVERLAY] 保存遮罩位置异常详情：X={x:F0}, Y={y:F0}（相对游戏客户区，DIP） | {ex}");
+            }
         }
 
         private void EndDragIfAny()

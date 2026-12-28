@@ -15,7 +15,8 @@ namespace TrustStar.Views.Windows
     /// <summary>
     /// 游戏内日志悬浮遮罩：
     /// 只覆盖日志面板所需的 450×200 区域（不整窗遮罩），常年置顶、点击穿透、不抢焦点、不进任务栏/Alt+Tab；
-    /// 显示位置为屏幕绝对坐标预设：左侧 (43,475) / 右侧 (1430,485)，默认左侧；拖动后保存为屏幕绝对坐标 DIP；
+    /// 显示位置跟随游戏客户区：左侧（客户区左 +43, 上 +475）/ 右侧（客户区右 -40, 上 +485），默认左侧；
+        /// 拖动后保存相对游戏客户区的偏移，游戏窗口移动时遮罩会一起跟随；
     /// 仅在「ALT 移动模式」勾选期间允许按住 ALT + 鼠标左键拖动（通过轮询全局按键 + 光标位置，不依赖窗口接收鼠标事件），
     /// 游戏不在前台时自动隐去（Opacity=0），最小化/隐藏/解绑时自动隐藏。
     /// </summary>
@@ -35,17 +36,18 @@ namespace TrustStar.Views.Windows
 
         public const double MaskWidthDip = 450;
         public const double MaskHeightDip = 200;
-        private const double LeftPresetXDip = 43;
-        private const double LeftPresetYDip = 475;
-        private const double RightPresetXDip = 1430;
-        private const double RightPresetYDip = 485;
+        private const double LeftPresetOffsetXDip = 43;
+        private const double LeftPresetOffsetYDip = 475;
+        private const double RightPresetMarginDip = 40;
+        private const double RightPresetOffsetYDip = 485;
 
         private readonly IGameWindowBindingService _binding;
         private readonly ILogService _log;
         private readonly DispatcherTimer _dragTimer;
 
-        private bool _wantsVisible;
-        private bool _disposed;
+        private volatile bool _wantsVisible;
+        private volatile bool _logVisible;
+        private volatile bool _disposed;
         private bool _moveModeEnabled;
         private int _positionMode; // 0=左侧(43,475) 1=右侧(1430,485)，默认左侧
 
@@ -107,6 +109,12 @@ namespace TrustStar.Views.Windows
 
         public bool IsShown => _wantsVisible && IsVisible;
 
+        /// <summary>
+        /// 供日志线程无锁判断当前是否能接收日志：只有遮罩实际显示（已绑定游戏、游戏在前台）时才为 true。
+        /// 隐藏/切后台时不入队，避免后台挂机持续解析并积压无意义的日志行。
+        /// </summary>
+        public bool IsLogVisible => _wantsVisible && _logVisible;
+
         public void EnqueueLine(string line) => MaskConsole.EnqueueLine(line);
 
         public void ClearLogs() => MaskConsole.Clear();
@@ -131,14 +139,14 @@ namespace TrustStar.Views.Windows
             MaskConsole.Opacity = Math.Clamp(_textOpacity, 0.0, 1.0);
         }
 
-        /// <summary>设置显示位置：0=左侧(43,475) 1=右侧(1430,485)；自定义坐标存在时优先使用自定义位置。</summary>
+        /// <summary>设置显示位置：0=游戏内左侧（距左 43、上 475） 1=游戏内右侧（距右 40、上 485）；自定义坐标存在时优先使用自定义位置。</summary>
         public void SetPositionMode(int mode)
         {
             _positionMode = Math.Clamp(mode, 0, 1);
             if (_wantsVisible) RunOnUi(() => ApplyBounds(force: true));
         }
 
-        /// <summary>设置 ALT 拖动后的自定义位置（屏幕绝对坐标 DIP）；传 null 回到预设位置显示。</summary>
+        /// <summary>设置 ALT 拖动后的自定义位置（相对游戏客户区左上角的偏移 DIP）；传 null 回到预设位置显示。</summary>
         public void SetCustomOffset(double? xDip, double? yDip)
         {
             _customXDip = xDip;
@@ -173,6 +181,7 @@ namespace TrustStar.Views.Windows
         public void HideMask()
         {
             _wantsVisible = false;
+            _logVisible = false;
             _hasLastBounds = false;
             EndDragIfAny();
             RunOnUi(() =>
@@ -190,6 +199,7 @@ namespace TrustStar.Views.Windows
             if (!_wantsVisible || _disposed) return;
             if (!_binding.IsBound || !_binding.IsGameVisible || !_binding.IsGameForeground)
             {
+                _logVisible = false;
                 if (IsVisible) Hide();
                 _hasLastBounds = false;
                 StopDragTimer();
@@ -199,6 +209,8 @@ namespace TrustStar.Views.Windows
                 return;
             }
             if (!IsVisible) Show();
+            // 先允许日志入队，再应用位置；随后 BoundsApplied 回填历史时不会漏掉并发的日志。
+            _logVisible = true;
             ApplyBounds(force: forceBounds);
             UpdateDragTimer();
         }
@@ -226,6 +238,7 @@ namespace TrustStar.Views.Windows
 
                 if (!_binding.IsBound)
                 {
+                    _logVisible = false;
                     if (IsVisible) Hide();
                     return;
                 }
@@ -233,6 +246,7 @@ namespace TrustStar.Views.Windows
                 WindowClientBounds b = _binding.ClientBounds;
                 if (!b.IsVisible || b.Width <= 0 || b.Height <= 0)
                 {
+                    _logVisible = false;
                     if (IsVisible) Hide();
                     return;
                 }
@@ -240,6 +254,7 @@ namespace TrustStar.Views.Windows
                 // 游戏不在前台时直接隐藏，不留下置顶遮罩
                 if (!b.IsForeground)
                 {
+                    _logVisible = false;
                     if (IsVisible) Hide();
                     _hasLastBounds = false;
                     StopDragTimer();
@@ -254,24 +269,32 @@ namespace TrustStar.Views.Windows
                 double widthDip = MaskWidthDip;
                 double heightDip = MaskHeightDip;
 
-                // 预设显示位置为屏幕绝对坐标（DIP）：左侧 (43,475) / 右侧 (1430,485)；ALT 拖动后优先使用自定义屏幕坐标
-                double xDip;
-                double yDip;
+                double originXDip = b.Left / scale;
+                double originYDip = b.Top / scale;
+                double clientWidthDip = b.Width / scale;
+                double clientHeightDip = b.Height / scale;
+
+                // 预设位置与拖动偏移都相对游戏客户区左上角计算：游戏窗口化/偏移到屏幕别处时遮罩仍在游戏内可见
+                double offsetXDip;
+                double offsetYDip;
                 if (_customXDip.HasValue && _customYDip.HasValue)
                 {
-                    xDip = _customXDip.Value;
-                    yDip = _customYDip.Value;
+                    offsetXDip = _customXDip.Value;
+                    offsetYDip = _customYDip.Value;
                 }
                 else if (_positionMode == 1)
                 {
-                    xDip = RightPresetXDip;
-                    yDip = RightPresetYDip;
+                    offsetXDip = Math.Max(0, clientWidthDip - widthDip - RightPresetMarginDip);
+                    offsetYDip = Math.Min(RightPresetOffsetYDip, Math.Max(0, clientHeightDip - heightDip - 10));
                 }
                 else
                 {
-                    xDip = LeftPresetXDip;
-                    yDip = LeftPresetYDip;
+                    offsetXDip = Math.Min(LeftPresetOffsetXDip, Math.Max(0, clientWidthDip - widthDip - 10));
+                    offsetYDip = Math.Min(LeftPresetOffsetYDip, Math.Max(0, clientHeightDip - heightDip - 10));
                 }
+
+                double xDip = originXDip + offsetXDip;
+                double yDip = originYDip + offsetYDip;
 
                 int widthPx = Math.Max(1, (int)Math.Round(widthDip * scale));
                 int heightPx = Math.Max(1, (int)Math.Round(heightDip * scale));
@@ -292,8 +315,8 @@ namespace TrustStar.Views.Windows
                     _lastWidth = widthPx;
                     _lastHeight = heightPx;
                     _hasLastBounds = true;
-                    _lastAppliedXDip = xDip;
-                    _lastAppliedYDip = yDip;
+                    _lastAppliedXDip = offsetXDip;
+                    _lastAppliedYDip = offsetYDip;
 
                     // 跨 DPI 显示器时 WPF 会按新 DPI 重新调整窗口尺寸，这里按遮罩物理像素再贴一次
                     if (Math.Abs(ActualWidth * scale - widthPx) > 1.5 || Math.Abs(ActualHeight * scale - heightPx) > 1.5)
@@ -377,9 +400,17 @@ namespace TrustStar.Views.Windows
             _dragging = false;
             double x = _customXDip ?? _lastAppliedXDip;
             double y = _customYDip ?? _lastAppliedYDip;
-            _log.LogInfo($"[日志遮罩] 位置已保存：X={x:F0}, Y={y:F0}（屏幕绝对坐标，DIP）");
-            try { OffsetCommitted?.Invoke(x, y); }
-            catch (Exception ex) { _log.LogDebug($"[日志遮罩] OffsetCommitted 处理异常：{ex.Message}"); }
+            try
+            {
+                OffsetCommitted?.Invoke(x, y);
+                _log.LogInfo("[日志遮罩] 位置已保存");
+                _log.LogDebug($"[日志遮罩] 位置详情：X={x:F0}, Y={y:F0}（相对游戏客户区左上角，DIP）");
+            }
+            catch (Exception ex)
+            {
+                _log.LogWarning($"[日志遮罩] 保存位置失败：{ex.Message}");
+                _log.LogDebug($"[日志遮罩] 保存位置异常详情：X={x:F0}, Y={y:F0}（相对游戏客户区左上角，DIP） | {ex}");
+            }
         }
 
         private void EndDragIfAny()
@@ -398,6 +429,7 @@ namespace TrustStar.Views.Windows
         protected override void OnClosed(EventArgs e)
         {
             _disposed = true;
+            _logVisible = false;
             _dragTimer.Stop();
             _dragTimer.Tick -= OnDragTimerTick;
             _binding.BoundsChanged -= OnBindingBoundsChanged;

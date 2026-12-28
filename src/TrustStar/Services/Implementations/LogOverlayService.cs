@@ -22,6 +22,10 @@ namespace TrustStar.Services.Implementations
         private readonly HotkeyCoordinatorService _hotkeys;
         private readonly DispatcherTimer _autoBindTimer;
 
+        private const int MaxMaskHistoryLines = 80;
+        private readonly object _maskHistoryGate = new();
+        private readonly Queue<string> _maskHistory = new();
+        private bool _maskWasShowing;
         private LogOverlayWindow? _maskWindow;
         private HotkeyHintWindow? _hintWindow;
         private IReadOnlyList<HotkeyHintEntry> _entries = Array.Empty<HotkeyHintEntry>();
@@ -75,7 +79,36 @@ namespace TrustStar.Services.Implementations
         private void OnLogReceived(string line)
         {
             if (_disposed) return;
-            _maskWindow?.EnqueueLine(line);
+            var config = _config.Current;
+            if (!config.LogMaskEnabled || !IsLineAllowedForMask(line, config)) return;
+
+            // 后台/主窗口前台时遮罩会隐藏，但最近日志仍要保留一小段，重新显示时回填，避免刚切回游戏时面板空白。
+            RememberMaskHistoryLine(line);
+
+            var window = _maskWindow;
+            if (window is null || !window.IsLogVisible) return;
+            window.EnqueueLine(line);
+        }
+
+        private void RememberMaskHistoryLine(string line)
+        {
+            lock (_maskHistoryGate)
+            {
+                while (_maskHistory.Count >= MaxMaskHistoryLines) _maskHistory.Dequeue();
+                _maskHistory.Enqueue(line);
+            }
+        }
+
+        /// <summary>按当前遮罩勾选的级别做快速前缀过滤，被关闭的级别在进入遮罩解析队列前就丢弃。</summary>
+        private static bool IsLineAllowedForMask(string line, AppConfig config)
+        {
+            if (line.Contains("] [PKT]", StringComparison.Ordinal)) return config.LogMaskLogPacket;
+            if (line.Contains("] [DEBUG]", StringComparison.Ordinal)) return config.LogMaskLogDebug;
+            if (line.Contains("] [TRACE]", StringComparison.Ordinal)) return false;
+            if (line.Contains("] [WARN]", StringComparison.Ordinal)) return config.LogMaskLogWarn;
+            if (line.Contains("] [ERROR]", StringComparison.Ordinal)) return config.LogMaskLogError;
+            if (line.Contains("] [CAPTURE]", StringComparison.Ordinal)) return config.LogMaskLogCapture;
+            return config.LogMaskLogInfo;
         }
 
         private void OnHotKeysChanged() => RefreshHotkeyHints();
@@ -102,6 +135,19 @@ namespace TrustStar.Services.Implementations
 
         private void OnMaskBoundsApplied(OverlayMaskBounds bounds)
         {
+            var mask = _maskWindow;
+            bool showing = mask != null && bounds.Width > 0 && bounds.Height > 0 && bounds.IsForeground;
+
+            // 每次从隐藏切回可见时，用最近保留的日志回填遮罩，保证一出现就有内容。
+            if (showing && !_maskWasShowing && mask != null)
+            {
+                mask.ClearLogs();
+                string[] snapshot;
+                lock (_maskHistoryGate) snapshot = _maskHistory.ToArray();
+                foreach (string line in snapshot) mask.EnqueueLine(line);
+            }
+            _maskWasShowing = showing;
+
             UpdateHintLayout();
         }
 

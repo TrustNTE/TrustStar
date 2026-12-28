@@ -43,7 +43,8 @@ namespace TrustStar.Services.Implementations
             var legacy = LoadFromLegacyFile(log);
             if (legacy.Count > 0) return legacy;
 
-            log?.LogWarning($"[DUNGEON] 未找到副本方案（{DungeonsDirectory}），使用内置兜底方案");
+            log?.LogWarning("[DUNGEON] 未找到副本方案，使用内置兜底方案");
+            log?.LogDebug($"[DUNGEON] 副本方案目录：{DungeonsDirectory}");
             var fallback = BuildFallbackProfile();
             RememberVoiceDirectory(fallback.Id, Path.Combine(DataDirectory, "voice"));
             return new[] { fallback };
@@ -57,6 +58,21 @@ namespace TrustStar.Services.Implementations
             {
                 return VoiceDirectories.TryGetValue(profileId, out var dir) ? dir : null;
             }
+        }
+
+        /// <summary>在副本自己的 voice 目录下按素材名查找音频文件（wav/mp3/m4a/wma）；找不到返回 null。</summary>
+        public static string? FindVoiceClip(string? profileId, string? clipKey)
+        {
+            if (string.IsNullOrWhiteSpace(clipKey)) return null;
+            string? dir = GetVoiceDirectory(profileId);
+            if (string.IsNullOrWhiteSpace(dir)) return null;
+            string key = Path.GetFileName(clipKey.Trim());
+            foreach (string ext in new[] { ".wav", ".mp3", ".m4a", ".wma" })
+            {
+                string path = Path.Combine(dir, key + ext);
+                if (File.Exists(path)) return path;
+            }
+            return null;
         }
 
         /// <summary>按 Id 选择方案；找不到时回到第一个方案。</summary>

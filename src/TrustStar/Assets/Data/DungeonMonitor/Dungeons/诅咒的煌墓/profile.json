@@ -21,7 +21,7 @@
     { "SkillId": 3390104, "Name": "放下棋子", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
     { "SkillId": 3390103, "Name": "虚弱停滞", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
     { "SkillId": 3390102, "Name": "神罚湮灭", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
-    { "SkillId": 3390101, "Name": "崩解光束", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": true },
+    { "SkillId": 3390101, "Name": "崩解光束", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "skill_3390101", "Announce": true },
     { "SkillId": 3390108, "Name": "贯穿轰击", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
     { "SkillId": 3390120, "Name": "闪现追击", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
     { "SkillId": 3390119, "Name": "远程制导", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },

@@ -33,7 +33,14 @@ namespace TrustStar.Services.Interfaces
         void LogCapture(string message);
 
         /// <summary>
-        /// 清空产出的日志文件：丢弃尚未落盘的队列并删除 Logs 目录里全部 Log_*.txt，返回删除的文件数。
+        /// 副本监控专用通道：Boss 读条 / 技能预告 / 敌方 Debuff / 队友告警 / 队伍名单更新等高频事件
+        /// 只写入独立日志文件 Logs\Dungeon\Dungeon_yyyyMMdd_HHmmss.txt（20MB / 14 份轮转），
+        /// 不进入主日志文件，也不推送到日志窗口和游戏内遮罩，避免刷屏。
+        /// </summary>
+        void LogDungeon(string message);
+
+        /// <summary>
+        /// 清空产出的日志文件：丢弃尚未落盘的队列并删除 Logs 目录里全部 Log_*.txt（含 Dungeon 专用日志），返回删除的文件数。
         /// 之后的日志会从新建的空文件继续写，不影响当前运行和日志窗口已显示的内容。
         /// </summary>
         int ClearLogFiles();

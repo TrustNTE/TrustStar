@@ -44,11 +44,13 @@ namespace TrustStar.Views.Windows
                     Logo.Source = new BitmapImage(new Uri(path, UriKind.Absolute));
                     return;
                 }
-                _log?.Log("[字体] 下载窗口：Assets\\titlelogo.png 未找到，已隐藏图片区。");
+                _log?.LogWarning("[字体] 下载窗口图片资源缺失，已隐藏图片区");
+                _log?.LogDebug("[字体] 下载窗口：Assets\\titlelogo.png 未找到");
             }
             catch (Exception ex)
             {
-                _log?.Log("[字体] 下载窗口：加载 titlelogo.png 失败: " + ex.Message);
+                _log?.LogWarning("[字体] 下载窗口图片加载失败，已隐藏图片区");
+                _log?.LogDebug($"[字体] 下载窗口加载 titlelogo.png 失败: {ex.Message}");
             }
             Logo.Visibility = Visibility.Collapsed;
         }

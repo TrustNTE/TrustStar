@@ -3,6 +3,7 @@
                  xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
                  xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
                  xmlns:pages="clr-namespace:TrustStar.Views.Pages"
+                 xmlns:autopages="clr-namespace:TrustStar.Views.Pages.Automation"
                  xmlns:tray="http://schemas.lepo.co/wpfui/2022/xaml/tray"
                  Title="TrustStar-Trust与你同在！"
                  Width="1200" Height="760" MinWidth="1000" MinHeight="660"
@@ -134,6 +135,12 @@
                     </ui:NavigationViewItem.Icon>
                 </ui:NavigationViewItem>
 
+                <ui:NavigationViewItem Content="工具箱" TargetPageType="{x:Type pages:ToolboxPage}">
+                    <ui:NavigationViewItem.Icon>
+                        <ui:SymbolIcon Symbol="AppsList24" />
+                    </ui:NavigationViewItem.Icon>
+                </ui:NavigationViewItem>
+
                 <ui:NavigationViewItem Content="Buff监控" TargetPageType="{x:Type pages:BuffMonitorPage}">
                     <ui:NavigationViewItem.Icon>
                         <ui:SymbolIcon Symbol="Timer24" />
@@ -147,18 +154,38 @@
                     </ui:NavigationViewItem.Icon>
                 </ui:NavigationViewItem>
 
+                <!-- 自动化：调度器 / JS 脚本 / 地图追踪 / 录制回放 -->
+                <ui:NavigationViewItem Content="自动化" Tag="None" Cursor="Hand">
+                    <ui:NavigationViewItem.Icon>
+                        <ui:SymbolIcon Symbol="Bot24" />
+                    </ui:NavigationViewItem.Icon>
+                    <ui:NavigationViewItem.MenuItems>
+                        <ui:NavigationViewItem Content="调度器" TargetPageType="{x:Type autopages:SchedulerPage}">
+                            <ui:NavigationViewItem.Icon>
+                                <ui:ImageIcon Source="/Views/Windows/Assets/icon_scheduler.png" Width="16" Height="16" />
+                            </ui:NavigationViewItem.Icon>
+                        </ui:NavigationViewItem>
+                        <ui:NavigationViewItem Content="JS 脚本" TargetPageType="{x:Type autopages:JsScriptPage}">
+                            <ui:NavigationViewItem.Icon>
+                                <ui:ImageIcon Source="/Views/Windows/Assets/icon_js.png" Width="16" Height="16" />
+                            </ui:NavigationViewItem.Icon>
+                        </ui:NavigationViewItem>
+                        <ui:NavigationViewItem Content="地图追踪" TargetPageType="{x:Type autopages:MapTrackingPage}">
+                            <ui:NavigationViewItem.Icon>
+                                <ui:ImageIcon Source="/Views/Windows/Assets/icon_map.png" Width="16" Height="16" />
+                            </ui:NavigationViewItem.Icon>
+                        </ui:NavigationViewItem>
+                        <ui:NavigationViewItem Content="录制回放" TargetPageType="{x:Type autopages:RecordPage}">
+                            <ui:NavigationViewItem.Icon>
+                                <ui:ImageIcon Source="/Views/Windows/Assets/icon_record.png" Width="16" Height="16" />
+                            </ui:NavigationViewItem.Icon>
+                        </ui:NavigationViewItem>
+                    </ui:NavigationViewItem.MenuItems>
+                </ui:NavigationViewItem>
+
                 <ui:NavigationViewItem Content="快捷键" TargetPageType="{x:Type pages:HotKeySettingsPage}">
                     <ui:NavigationViewItem.Icon>
                         <ui:SymbolIcon Symbol="Flash24" />
-                    </ui:NavigationViewItem.Icon>
-                </ui:NavigationViewItem>
-
-                <!-- 桌面分身：独立 RDP 子会话窗口；子实例内隐藏入口，避免在分身旁启动第二层分身 -->
-                <ui:NavigationViewItem x:Name="ChildSessionNavItem" Content="桌面分身"
-                                       Click="ChildSessionNavItem_Click"
-                                       Visibility="{Binding CanUseChildSession, Converter={StaticResource BoolToVis}}">
-                    <ui:NavigationViewItem.Icon>
-                        <ui:SymbolIcon Symbol="Desktop24" />
                     </ui:NavigationViewItem.Icon>
                 </ui:NavigationViewItem>
             </ui:NavigationView.MenuItems>

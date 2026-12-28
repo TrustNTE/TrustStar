@@ -37,6 +37,15 @@
             <SolidColorBrush x:Key="AppAccentBrush" Color="#FF60CDFF" />
             <SolidColorBrush x:Key="AppTextPrimaryBrush" Color="#FFFFFFFF" />
             <SolidColorBrush x:Key="AppTextSecondaryBrush" Color="#C5FFFFFF" />
+            <!-- 标题圆角底板：纯装饰垫底，衬托白色标题文字 -->
+            <Style x:Key="AppTitlePlate" TargetType="Border">
+                <Setter Property="Background" Value="#2660CDFF" />
+                <Setter Property="BorderBrush" Value="#4D60CDFF" />
+                <Setter Property="BorderThickness" Value="1" />
+                <Setter Property="CornerRadius" Value="9" />
+                <Setter Property="Padding" Value="13,4,15,5" />
+                <Setter Property="HorizontalAlignment" Value="Left" />
+            </Style>
         </ResourceDictionary>
     </Application.Resources>
 </Application>

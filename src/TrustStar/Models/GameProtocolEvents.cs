@@ -117,6 +117,36 @@ namespace TrustStar.Models
     }
 
     /// <summary>
+    /// 场景服 Notify method 0x05 传送通知（异次元惩戒进场 / 出场抓包实测）：
+    /// payload.f1 → f1 → { f1 场景基础 ID, f2 观测恒为 2, f3 → { f2 → { f1 → { f1/f2/f3 = x/y/z float32, f4 = 朝向 float32(可缺省) }, f2 = 传送特效 ID(观测 3001) }, f3 → { f1 = 传送类型 } }, f5 观测恒为 1 }。
+    /// 传送类型：295 = 异次元惩戒进场，298 = 异次元惩戒出场（坐标即传送后的落点）。
+    /// </summary>
+    public sealed class TeleportNoticeEvent
+    {
+        /// <summary>传送目标场景基础 ID（异次元惩戒：11 = 游星岛；活动内瞬移不切图）。</summary>
+        public int SceneId { get; init; }
+
+        /// <summary>是否解到 x/y/z 落点。</summary>
+        public bool HasPosition { get; init; }
+
+        /// <summary>传送后落点坐标（米）。</summary>
+        public float X { get; init; }
+        public float Y { get; init; }
+        public float Z { get; init; }
+
+        /// <summary>是否带朝向（出场样本不含 f4，进门样本有）。</summary>
+        public bool HasRotation { get; init; }
+        public float Rotation { get; init; }
+
+        /// <summary>传送特效 ID（抓包样本 3001，语义待定）。</summary>
+        public int FxId { get; init; }
+
+        /// <summary>传送类型：295 = 进场，298 = 出场（其它值原样保留）。</summary>
+        public int TeleportType { get; init; }
+        public bool HasTeleportType { get; init; }
+    }
+
+    /// <summary>
     /// 自身实体世界坐标（来自 0x2e SyncToMeDeltaInfo 的 attr 52，单位：米）。
     /// Forward 为 attr 53「朝向前方点」，没有该属性时 HasForward=false。
     /// </summary>
@@ -128,6 +158,26 @@ namespace TrustStar.Models
         float ForwardX,
         float ForwardY,
         float ForwardZ);
+
+    /// <summary>
+    /// 其他玩家实体（0x06 SyncNearEntities 快照 / 0x2d SyncNearDeltaInfo 增量里的 type=10 角色，uuid≠自己）的一次观测。
+    /// 0x2d 增量不带 attr 52 时 HasPosition=false，但这条观测本身代表该玩家仍在场景内（用来刷新存活时间）。
+    /// </summary>
+    public sealed class OtherPlayerObservedEvent
+    {
+        /// <summary>玩家实体 UUID（&gt;&gt;16 即角色 UID）。</summary>
+        public long Uuid { get; init; }
+
+        /// <summary>角色 UID。</summary>
+        public long Uid { get; init; }
+
+        /// <summary>本次观测是否带 attr 52 世界坐标。</summary>
+        public bool HasPosition { get; init; }
+
+        public float X { get; init; }
+        public float Y { get; init; }
+        public float Z { get; init; }
+    }
 
     /// <summary>
     /// 自身实体携带的场景属性增量（场景服 SyncToMeDeltaInfo 的 BaseDelta）：

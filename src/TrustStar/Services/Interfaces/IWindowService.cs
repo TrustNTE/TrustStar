@@ -19,6 +19,10 @@ namespace TrustStar.Services.Interfaces
         void ShowFontDownloadDialog(ViewModels.FontDownloadWindowViewModel viewModel);
         void ShowPlayerDetailWindow(PlayerStatData player);
         void ShowRankingWindow();
+
+        /// <summary>打开独立的模组计算器窗口（不挂 Owner，作为顶层窗口存在并显示任务栏按钮）。</summary>
+        void ShowModuleCalculatorWindow();
+
         void ShowCapturePreviewWindow(ViewModels.CaptureEngineViewModel viewModel);
         void CloseCapturePreviewWindow();
         void ShowCapturePipWindow(ViewModels.CaptureEngineViewModel viewModel, int corner, IntPtr gameHwnd);
@@ -46,9 +50,18 @@ namespace TrustStar.Services.Interfaces
     {
         bool Confirm(string title, string message);
         void ShowInfo(string title, string message);
+
+        /// <summary>异步信息提示框（Task 包装，供 async ViewModel 使用）。</summary>
+        Task ShowInfoAsync(string title, string message);
         void ShowError(string title, string message);
 
         /// <summary>弹出取色对话框，返回 #RRGGBB；用户取消时返回 null。</summary>
         string? PickColor(string currentHex);
+
+        /// <summary>异步确认框（Task 包装，供 async ViewModel 使用）；返回 true = 用户点了主按钮。</summary>
+        Task<bool> ShowConfirmAsync(string title, string message, string confirmText = "确定", string cancelText = "取消");
+
+        /// <summary>弹出文本输入框（重命名等场景）；用户确认返回输入文本，取消返回 null。</summary>
+        Task<string?> ShowInputAsync(string title, string? initialText = null);
     }
 }

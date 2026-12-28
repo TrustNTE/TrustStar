@@ -112,7 +112,7 @@ namespace TrustStar.Services.Implementations
 
                 if (!_ocr.IsInitialized)
                 {
-                    _log.LogInfo("[自动启动] 正在加载 OCR 模型…");
+                    _log.LogDebug("[自动启动] 正在加载 OCR 模型…");
                     bool warmed = await _ocr.WarmupAsync(ct).ConfigureAwait(false);
                     if (!warmed)
                     {
@@ -267,12 +267,11 @@ namespace TrustStar.Services.Implementations
             return false;
         }
 
-        /// <summary>获取到玩家信息后输出简洁 INFO，其余路径细节只写 DEBUG。</summary>
+        /// <summary>获取到玩家信息后仅输出不含坐标的 INFO，坐标与内部标识只写 DEBUG。</summary>
         private void LogPlayerDataAcquired(PlayerStateSnapshot state, string source)
         {
-            string pos = state.HasPosition ? $"坐标 X={state.X:F1} Y={state.Y:F1} Z={state.Z:F1}" : "坐标未知";
-            _log.LogInfo($"[自动启动] 已获取到玩家信息 玩家ID={state.PlayerUid} UID={state.PlayerUid} 当前场景={state.DisplayLocation} {pos}");
-            _log.LogDebug($"[自动启动] 玩家信息（{source}）：{state.FormatSummary()} | SceneId={state.SceneId} Channel={state.Channel} SceneUuid={state.SceneUuid}");
+            _log.LogInfo($"[自动启动] 已获取到玩家信息（当前场景={state.DisplayLocation}）");
+            _log.LogDebug($"[自动启动] 玩家信息（{source}）：UID={state.PlayerUid} | {state.FormatSummary()} | SceneId={state.SceneId} Channel={state.Channel} SceneUuid={state.SceneUuid}");
         }
 
         /// <summary>直接读取 IPlayerStateService 当前快照：场景信息或世界坐标任一已识别即视为抓包到玩家数据。</summary>

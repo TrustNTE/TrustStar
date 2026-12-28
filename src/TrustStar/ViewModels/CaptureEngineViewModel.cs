@@ -4,9 +4,11 @@ using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using TrustStar.Helpers.Presentation;
 using TrustStar.Models.Input;
 using TrustStar.Models.PlayerState;
 using TrustStar.Services.Capture;
+using TrustStar.Services.ChildSession;
 using TrustStar.Services.Interfaces;
 
 namespace TrustStar.ViewModels
@@ -30,6 +32,7 @@ namespace TrustStar.ViewModels
         private readonly IWeGameAutoStartService _weGameAutoStart;
         private readonly IDpsEngine _dps;
         private readonly IPlayerStateService _playerState;
+        private readonly IChildSessionService _childSession;
         private string? _capturingDeviceName;
         private CancellationTokenSource? _autoStartCts;
 
@@ -55,7 +58,7 @@ namespace TrustStar.ViewModels
         public ObservableCollection<string> CaptureWithEngineOptions { get; } = new() { "启用", "禁用" };
 
         [ObservableProperty] private string _selectedCaptureMode = ScreenCapturer.EngineDisplayNames[0];
-        [ObservableProperty] private string _selectedMouseDrive = InputDriveTypeExtensions.TrickLabel;
+        [ObservableProperty] private string _selectedMouseDrive = InputDriveTypeExtensions.PhysicalLabel;
         [ObservableProperty] private string _triggerInterval = "50";
         [ObservableProperty] private bool _isCaptureExpanderExpanded = true;
         [ObservableProperty] private CaptureDeviceInfo? _selectedDevice;
@@ -84,7 +87,7 @@ namespace TrustStar.ViewModels
         public CaptureEngineViewModel(IConfigService config, ILogService log, IDialogService dialog,
             IWindowService windows, ICaptureEngineService capture, IGameLauncherService launcher,
             IGameAutoStartService autoStart, IWeGameAutoStartService weGameAutoStart, IDpsEngine dps,
-            IPlayerStateService playerState)
+            IPlayerStateService playerState, IChildSessionService childSession)
         {
             _config = config;
             _log = log;
@@ -96,10 +99,13 @@ namespace TrustStar.ViewModels
             _weGameAutoStart = weGameAutoStart;
             _dps = dps;
             _playerState = playerState;
+            _childSession = childSession;
 
             var c = _config.Current;
             SelectedCaptureMode = ScreenCapturer.ModeDisplayName(c.CaptureMode);
             InputDriveType savedDrive = InputDriveTypeExtensions.Parse(c.MouseDriveType);
+            if (savedDrive != InputDriveType.Physical)
+                savedDrive = InputDriveType.Physical;
             SelectedMouseDrive = savedDrive.ToConfigString();
             if (!string.Equals(c.MouseDriveType, SelectedMouseDrive, StringComparison.Ordinal))
             {
@@ -120,19 +126,14 @@ namespace TrustStar.ViewModels
             _dps.StateChanged += OnDpsStateChanged;
 
             _fpsTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
-            _fpsTimer.Tick += (_, _) =>
-            {
-                if (IsRunning) { FpsText = $"{_frameCount} FPS"; _frameCount = 0; }
-                else FpsText = "0 FPS";
-            };
-            _fpsTimer.Start();
+            _fpsTimer.Tick += OnFpsTimerTick;
 
             _pipTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(100) };
-            _pipTimer.Tick += (_, _) => UpdatePipVisibility();
-            _pipTimer.Start();
+            _pipTimer.Tick += OnPipTimerTick;
 
             _isInitializing = false;
             if (_capture.IsRunning) SyncCaptureRuntimeState();
+            UpdateRuntimeTimers();
             if (_dps.IsCapturing)
             {
                 IsPacketCapturing = true;
@@ -162,10 +163,26 @@ namespace TrustStar.ViewModels
         partial void OnSelectedMouseDriveChanged(string value)
         {
             if (_isInitializing) return;
-            string normalized = InputDriveTypeExtensions.Parse(value).ToConfigString();
-            _config.Current.MouseDriveType = normalized;
+
+            InputDriveType drive = InputDriveTypeExtensions.Parse(value);
+            if (drive != InputDriveType.Physical)
+            {
+                // 星痕共鸣不支持通用 / 后台驱动：立即恢复物理键鼠，再弹图文提示引导使用桌面分身
+                _log.LogInfo($"[设置] 星痕共鸣不支持{drive.ToDisplayName()}，已切换回物理键鼠");
+                SelectedMouseDrive = InputDriveTypeExtensions.PhysicalLabel;
+                UiMessageBox.InfoWithImageAndLink(
+                    "键鼠驱动提示",
+                    "星痕共鸣不支持 通用驱动 后台驱动\n想要使用后台挂机功能请使用桌面分身功能",
+                    "pack://application:,,,/Assets/image_prompt.png",
+                    "点击链接查看桌面分身教程",
+                    "https://www.trustgo.top/",
+                    "https://www.trustgo.top/");
+                return;
+            }
+
+            _config.Current.MouseDriveType = drive.ToConfigString();
             _config.Save();
-            _log.LogInfo($"[设置] 键鼠驱动：{normalized}");
+            _log.LogInfo($"[设置] 键鼠驱动：{drive.ToConfigString()}");
         }
 
         partial void OnTriggerIntervalChanged(string value)
@@ -190,6 +207,49 @@ namespace TrustStar.ViewModels
         {
             StartButtonText = value ? "停止" : "启动";
             OnPropertyChanged(nameof(PreviewPlaceholderVisibility));
+            UpdateRuntimeTimers();
+        }
+
+        private void OnFpsTimerTick(object? sender, EventArgs e)
+        {
+            if (IsRunning)
+            {
+                FpsText = $"{Interlocked.Exchange(ref _frameCount, 0)} FPS";
+            }
+            else
+            {
+                FpsText = "0 FPS";
+            }
+        }
+
+        private void OnPipTimerTick(object? sender, EventArgs e) => UpdatePipVisibility();
+
+        /// <summary>
+        /// FPS 只在截图运行中才需要每秒刷新；画中画检测只在运行中且开启画中画时才需要 100ms 轮询。
+        /// 停表后后台挂机不再持有常驻 UI 定时器。
+        /// </summary>
+        private void UpdateRuntimeTimers()
+        {
+            bool running = IsRunning;
+            if (running)
+            {
+                if (!_fpsTimer.IsEnabled) _fpsTimer.Start();
+            }
+            else
+            {
+                if (_fpsTimer.IsEnabled) _fpsTimer.Stop();
+                FpsText = "0 FPS";
+            }
+
+            bool pipMonitoring = running && IsPipEnabled;
+            if (pipMonitoring)
+            {
+                if (!_pipTimer.IsEnabled) _pipTimer.Start();
+            }
+            else if (_pipTimer.IsEnabled)
+            {
+                _pipTimer.Stop();
+            }
         }
 
         partial void OnIsPipEnabledChanged(bool value)
@@ -199,6 +259,8 @@ namespace TrustStar.ViewModels
             _config.Save();
             _log.LogInfo(value ? "[设置] 画中画窗口已开启：游戏切到后台约 0.5 秒后显示" : "[设置] 画中画窗口已关闭");
             if (!value) SetPipVisible(false);
+            _pipBackgroundSince = null;
+            UpdateRuntimeTimers();
         }
 
         partial void OnSelectedPipPositionIndexChanged(int value)
@@ -296,7 +358,8 @@ namespace TrustStar.ViewModels
         private void SyncCaptureRuntimeState()
         {
             bool running = _capture.IsRunning;
-            if (IsRunning != running) IsRunning = running;
+            // 自动启动流程期间按钮已提前进入「停止」态，游戏窗口绑好前截图服务尚未运行，不能被这里改回「启动」
+            if (_autoStartCts == null && IsRunning != running) IsRunning = running;
             if (running)
             {
                 SetRunningStatus();
@@ -306,7 +369,9 @@ namespace TrustStar.ViewModels
                 StatusText = "未运行";
                 FpsText = "0 FPS";
                 ScreenSource = null;
+                SetPipVisible(false);
             }
+            UpdateRuntimeTimers();
             OnPropertyChanged(nameof(PreviewPlaceholderVisibility));
             OnPropertyChanged(nameof(PipPlaceholderVisibility));
         }
@@ -378,6 +443,9 @@ namespace TrustStar.ViewModels
 
             _config.Save();
 
+            // 点击启动立即进入运行态：按钮马上变成红色「停止」，启动/唤醒游戏与绑定窗口在后台流程中继续
+            IsRunning = true;
+
             if (!_config.Current.StartGameTogether)
             {
                 StartCaptureNow();
@@ -387,7 +455,8 @@ namespace TrustStar.ViewModels
             // 「同时启动星痕共鸣」：已捕获到游戏窗口则先启动截图并读取玩家状态；没有捕获到窗口直接启动 WeGame
             IntPtr gameHwnd = GameWindowFinder.FindGameWindow();
             bool gameProcessRunning = _launcher.IsGameRunning();
-            _log.LogDebug($"[自动启动] 点击启动（同时启动星痕共鸣）：游戏窗口={(gameHwnd == IntPtr.Zero ? "未捕获" : $"0x{gameHwnd.ToInt64():X}")}，游戏进程运行中={gameProcessRunning}，截图引擎={SelectedCaptureMode}，同时抓包={SelectedCaptureWithEngine}");
+            _log.LogInfo("[自动启动] 点击启动（同时启动星痕共鸣）");
+            _log.LogDebug($"[自动启动] 启动详情：游戏窗口={(gameHwnd == IntPtr.Zero ? "未捕获" : $"0x{gameHwnd.ToInt64():X}")}，游戏进程运行中={gameProcessRunning}，截图引擎={SelectedCaptureMode}，同时抓包={SelectedCaptureWithEngine}");
 
             if (gameHwnd != IntPtr.Zero)
             {
@@ -403,21 +472,27 @@ namespace TrustStar.ViewModels
                 }
 
                 _log.LogDebug("[自动启动] 暂未获取到玩家信息，调用游戏窗口界面检测流程。");
-                BeginAutoStartFlow(clickWeGameStart: false, freshlyLaunched: false, captureStartedFirst: IsRunning);
+                BeginAutoStartFlow(clickWeGameStart: false, freshlyLaunched: false, captureStartedFirst: _capture.IsRunning);
                 return;
             }
 
             // 路径 5：没有捕获到游戏窗口 → 直接启动 WeGame，不等待
-            _log.LogInfo("[自动启动] 游戏未启动，直接启动 WeGame");
+            _log.LogDebug("[自动启动] 游戏未启动，直接启动 WeGame");
+            // 登录阶段服务端会下发一次完整的 SyncContainerData（含模组容器），
+            // 必须在游戏启动前开启抓包，否则进入游戏后再开抓包会错过该数据包。
+            if (SelectedCaptureWithEngine == "启用" && !IsPacketCapturing)
+            {
+                _log.LogDebug("[自动启动] 提前启动抓包，以捕获登录阶段的容器数据。");
+                StartPacketCapture();
+            }
             BeginAutoStartFlow(clickWeGameStart: true, freshlyLaunched: true, captureStartedFirst: false);
         }
 
-        /// <summary>获取到玩家信息后输出简洁的 INFO，其余细节写 DEBUG。</summary>
+        /// <summary>获取到玩家信息后仅输出脱敏后的 INFO，坐标与内部标识只写 DEBUG。</summary>
         private void LogPlayerInfo(PlayerStateSnapshot state)
         {
-            string pos = state.HasPosition ? $"坐标 X={state.X:F1} Y={state.Y:F1} Z={state.Z:F1}" : "坐标未知";
-            _log.LogInfo($"[自动启动] 已获取到玩家信息 玩家ID={state.PlayerUid} UID={state.PlayerUid} 当前场景={state.DisplayLocation} {pos}");
-            _log.LogDebug($"[自动启动] 玩家信息详情：{state.FormatSummary()} | SceneId={state.SceneId} Channel={state.Channel} SceneUuid={state.SceneUuid}");
+            _log.LogInfo($"[自动启动] 已获取到玩家信息（当前场景={state.DisplayLocation}）");
+            _log.LogDebug($"[自动启动] 玩家信息详情：UID={state.PlayerUid} | {state.FormatSummary()} | SceneId={state.SceneId} Channel={state.Channel} SceneUuid={state.SceneUuid}");
         }
 
         /// <summary>玩家状态快照是否已识别到有效数据（场景信息或世界坐标任一）。</summary>
@@ -438,6 +513,31 @@ namespace TrustStar.ViewModels
             ScreenSource = null;
             OnPropertyChanged(nameof(PreviewPlaceholderVisibility));
             OnPropertyChanged(nameof(PipPlaceholderVisibility));
+            StopChildSessionAfterCaptureStop();
+        }
+
+        /// <summary>
+        /// 停止截图引擎时同步关闭桌面分身：主实例退出截图流程后不再需要子会话，
+        /// 拖到后台或退出时继续残留分身会占用会话并让下次启动误判为仍在运行。
+        /// </summary>
+        private void StopChildSessionAfterCaptureStop()
+        {
+            // 子实例本身运行在桌面分身里，不能自己注销掉宿主会话。
+            if (App.IsChildSessionInstance) return;
+
+            _ = StopChildSessionAfterCaptureStopAsync();
+        }
+
+        private async Task StopChildSessionAfterCaptureStopAsync()
+        {
+            try
+            {
+                await _childSession.LogoffAndHideAsync();
+            }
+            catch (Exception exception)
+            {
+                _log.LogWarning($"[桌面分身] 停止截图引擎后关闭桌面分身失败：{exception.GetBaseException().Message}");
+            }
         }
 
         private void SetRunningStatus()
@@ -456,7 +556,7 @@ namespace TrustStar.ViewModels
                 UpdatePreviewDemand();
 
                 // 启动截图器时顺带开启网卡抓包
-                if (SelectedCaptureWithEngine == "启用") StartPacketCapture();
+                if (SelectedCaptureWithEngine == "启用" && !IsPacketCapturing) StartPacketCapture();
             }
             else
             {
@@ -474,7 +574,7 @@ namespace TrustStar.ViewModels
         {
             if (!_config.Current.AutoStartCaptureOnProgramStart) return;
             if (_capture.IsRunning) return;
-            _log.LogInfo("[启动] 已开启「启动程序时自动启动截图引擎」，正在自动启动截图引擎");
+            _log.LogDebug("[启动] 已开启「启动程序时自动启动截图引擎」，正在自动启动截图引擎");
             StartCaptureNow();
         }
 
@@ -482,6 +582,7 @@ namespace TrustStar.ViewModels
         {
             var cts = new CancellationTokenSource();
             _autoStartCts = cts;
+            IsRunning = true;
             StatusText = clickWeGameStart ? "正在自动启动星痕共鸣…" : "正在检测游戏状态…";
             _log.LogDebug(clickWeGameStart
                 ? "[自动启动] 流程：WeGame OCR 自动启动（打开 WeGame 启动页 → OCR 识别并物理点击「启动」→ 游戏界面检测）。"
@@ -561,7 +662,7 @@ namespace TrustStar.ViewModels
                         _autoStartCts = null;
                         if (ready)
                         {
-                            if (IsRunning)
+                            if (_capture.IsRunning)
                             {
                                 SetRunningStatus();
                                 _log.LogDebug("[自动启动] 截图已提前启动，保持运行并刷新状态栏。");
@@ -574,9 +675,9 @@ namespace TrustStar.ViewModels
                         }
                         else
                         {
-                            if (captureStartedFirst && (IsRunning || IsPacketCapturing))
+                            if (IsRunning || IsPacketCapturing || _capture.IsRunning)
                             {
-                                _log.LogDebug("[自动启动] 自动检测未完成，停止已提前启动的截图/抓包。");
+                                _log.LogDebug("[自动启动] 自动检测未完成，停止截图/抓包并恢复启动按钮。");
                                 StopCaptureAndPacket();
                             }
                             StatusText = failStatus;
@@ -682,6 +783,8 @@ namespace TrustStar.ViewModels
 
         private void OnFrameCaptured(BitmapSource bmp, long shotAtMs)
         {
+            // FPS 统计放在原始抓帧入口，不依赖预览窗口是否打开。
+            Interlocked.Increment(ref _frameCount);
             if (!PreviewDemand) return;
             if (Application.Current == null || Application.Current.Dispatcher.HasShutdownStarted) return;
 
@@ -703,7 +806,6 @@ namespace TrustStar.ViewModels
                     StatusText = $"抓图中: {latest.PixelWidth}x{latest.PixelHeight}";
                     OnPropertyChanged(nameof(PreviewPlaceholderVisibility));
                     OnPropertyChanged(nameof(PipPlaceholderVisibility));
-                    _frameCount++;
                 }
             }
             catch { }
@@ -729,7 +831,9 @@ namespace TrustStar.ViewModels
             _dps.StateChanged -= OnDpsStateChanged;
             StopPacketCapture();
             _fpsTimer.Stop();
+            _fpsTimer.Tick -= OnFpsTimerTick;
             _pipTimer.Stop();
+            _pipTimer.Tick -= OnPipTimerTick;
             SetPipVisible(false);
             if (ShowPreviewWindow) ShowPreviewWindow = false;
         }

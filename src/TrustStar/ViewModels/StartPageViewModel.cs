@@ -8,11 +8,12 @@ using CommunityToolkit.Mvvm.Input;
 using TrustStar.Helpers;
 using TrustStar.Models;
 using TrustStar.Services.Interfaces;
+using TrustStar.ViewModels.ChildSession;
 
 namespace TrustStar.ViewModels
 {
     /// <summary>
-    /// 「启动」页 ViewModel：轮播横幅、截图器（含抓包引擎选择）、同时启动星痕共鸣（WeGame）、日志设置。
+    /// 「启动」页 ViewModel：轮播横幅、截图器（含抓包引擎选择）、桌面分身、同时启动星痕共鸣（WeGame）、日志设置。
     /// 抓包已并入截图器的「启动」按钮；日志相关逻辑按 partial 拆分到 StartPageViewModel.Log.cs。
     /// </summary>
     public partial class StartPageViewModel : ObservableObject, ILogCollectionProvider, IDisposable
@@ -41,6 +42,7 @@ namespace TrustStar.ViewModels
 
         // 复用的现有 ViewModel
         public CaptureEngineViewModel CaptureEngine { get; }
+        public ChildSessionCardViewModel ChildSessionCard { get; }
 
         [ObservableProperty] private string _currentBannerImage = "/Assets/Star01.png";
         [ObservableProperty] private string _statusText = "准备就绪，点击启动即可";
@@ -51,6 +53,7 @@ namespace TrustStar.ViewModels
 
         public StartPageViewModel(
             CaptureEngineViewModel captureEngine,
+            ChildSessionCardViewModel childSessionCard,
             IConfigService config,
             ILogService log,
             IWindowService windows,
@@ -60,6 +63,7 @@ namespace TrustStar.ViewModels
             ILogOverlayService logOverlay)
         {
             CaptureEngine = captureEngine;
+            ChildSessionCard = childSessionCard;
             _config = config;
             _log = log;
             _windows = windows;
@@ -165,6 +169,7 @@ namespace TrustStar.ViewModels
             _carouselTimer.Stop();
             _carouselTimer.Tick -= OnCarouselTick;
             CaptureEngine.PropertyChanged -= OnCaptureEnginePropertyChanged;
+            ChildSessionCard.Dispose();
         }
     }
 }

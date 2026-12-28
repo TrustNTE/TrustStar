@@ -1,6 +1,7 @@
 using System.ComponentModel;
 using System.Runtime.InteropServices;
 using System.Windows;
+using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Threading;
@@ -34,8 +35,19 @@ namespace TrustStar.Views.ChildSession
         private readonly ChildSessionWindowViewModel _viewModel;
         private readonly DispatcherTimer _positionSaveTimer;
         private HwndSource? _source;
+        private IntPtr _windowHandle;
+        private bool _fullScreenHotKeyRegistered;
+        private const int FullScreenHotKeyId = 0x5453;
+        private const int WmHotKey = 0x0312;
+        private const uint ModNoRepeat = 0x4000;
+        private const uint VkF11 = 0x7A;
         private bool _closeRequestInProgress;
         private bool _changingLayout;
+        private bool _isFullScreenApplied;
+        private bool _applyingFullScreen;
+        private WindowState _preFullScreenWindowState = WindowState.Normal;
+        private ResizeMode _preFullScreenResizeMode = ResizeMode.CanResize;
+        private Rect _preFullScreenBounds;
 
         internal RdpActiveXHost RdpHost { get; } = new();
 
@@ -55,13 +67,36 @@ namespace TrustStar.Views.ChildSession
             _viewModel.PropertyChanged += OnViewModelPropertyChanged;
             Loaded += OnWindowLoaded;
             LocationChanged += OnWindowLocationChanged;
+            PreviewKeyDown += OnPreviewKeyDown;
+            Activated += OnWindowActivated;
+            Deactivated += OnWindowDeactivated;
         }
 
         protected override void OnSourceInitialized(EventArgs e)
         {
             base.OnSourceInitialized(e);
             _source = PresentationSource.FromVisual(this) as HwndSource;
+            _windowHandle = _source?.Handle ?? IntPtr.Zero;
             _source?.AddHook(WndProc);
+            if (IsActive) RegisterFullScreenHotKey();
+        }
+
+        private void OnWindowActivated(object? sender, EventArgs e) => RegisterFullScreenHotKey();
+
+        private void OnWindowDeactivated(object? sender, EventArgs e) => UnregisterFullScreenHotKey();
+
+        private void RegisterFullScreenHotKey()
+        {
+            if (_fullScreenHotKeyRegistered || _windowHandle == IntPtr.Zero) return;
+            // 全屏时标题栏已隐藏，RDP ActiveX 又会吞掉普通键盘消息；窗口激活期间注册 F11 热键保证随时能退出全屏。
+            _fullScreenHotKeyRegistered = RegisterHotKey(_windowHandle, FullScreenHotKeyId, ModNoRepeat, VkF11);
+        }
+
+        private void UnregisterFullScreenHotKey()
+        {
+            if (!_fullScreenHotKeyRegistered || _windowHandle == IntPtr.Zero) return;
+            UnregisterHotKey(_windowHandle, FullScreenHotKeyId);
+            _fullScreenHotKeyRegistered = false;
         }
 
         private void OnWindowLoaded(object sender, RoutedEventArgs e)
@@ -75,16 +110,81 @@ namespace TrustStar.Views.ChildSession
             {
                 _changingLayout = false;
             }
+
+            if (_viewModel.IsFullScreen)
+                ApplyFullScreen(true);
+        }
+
+        private void OnPreviewKeyDown(object sender, KeyEventArgs e)
+        {
+            if (_fullScreenHotKeyRegistered || e.Key != Key.F11) return;
+            _viewModel.ToggleFullScreenCommand.Execute(null);
+            e.Handled = true;
         }
 
         private void OnViewModelPropertyChanged(object? sender, PropertyChangedEventArgs e)
         {
             if (e.PropertyName == nameof(ChildSessionWindowViewModel.IsSmallWindowMode))
                 ApplySmallWindowMode(_viewModel.IsSmallWindowMode);
+            else if (e.PropertyName == nameof(ChildSessionWindowViewModel.IsFullScreen))
+                ApplyFullScreen(_viewModel.IsFullScreen);
+        }
+
+        private void ApplyFullScreen(bool fullScreen)
+        {
+            if (_isFullScreenApplied == fullScreen) return;
+
+            _applyingFullScreen = true;
+            try
+            {
+                if (fullScreen)
+                {
+                    _preFullScreenWindowState = WindowState;
+                    _preFullScreenResizeMode = ResizeMode;
+                    _preFullScreenBounds = WindowState == WindowState.Maximized
+                        ? RestoreBounds
+                        : new Rect(Left, Top, Width, Height);
+                    if (WindowState != WindowState.Normal)
+                        WindowState = WindowState.Normal;
+
+                    ResizeMode = ResizeMode.NoResize;
+                    WindowTitleBar.Visibility = Visibility.Collapsed;
+
+                    var handle = new WindowInteropHelper(this).Handle;
+                    var screen = System.Windows.Forms.Screen.FromHandle(handle);
+                    var monitorBounds = screen.Bounds;
+                    var dpi = VisualTreeHelper.GetDpi(this);
+                    WindowStartupLocation = WindowStartupLocation.Manual;
+                    Left = monitorBounds.Left / dpi.DpiScaleX;
+                    Top = monitorBounds.Top / dpi.DpiScaleY;
+                    Width = monitorBounds.Width / dpi.DpiScaleX;
+                    Height = monitorBounds.Height / dpi.DpiScaleY;
+                    _isFullScreenApplied = true;
+                    return;
+                }
+
+                _isFullScreenApplied = false;
+                WindowTitleBar.Visibility = Visibility.Visible;
+                ResizeMode = _preFullScreenResizeMode;
+                WindowState = WindowState.Normal;
+                Left = _preFullScreenBounds.Left;
+                Top = _preFullScreenBounds.Top;
+                Width = _preFullScreenBounds.Width;
+                Height = _preFullScreenBounds.Height;
+                if (_preFullScreenWindowState != WindowState.Normal)
+                    WindowState = _preFullScreenWindowState;
+            }
+            finally
+            {
+                _applyingFullScreen = false;
+            }
         }
 
         private void ApplySmallWindowMode(bool smallWindowMode)
         {
+            if (_isFullScreenApplied)
+                _viewModel.IsFullScreen = false;
+
             // 小窗与普通窗口各自记忆位置，切换前先把当前坐标归档到原模式，避免丢失用户摆好的布局。
             SaveCurrentPosition();
             _changingLayout = true;
@@ -144,7 +244,7 @@ namespace TrustStar.Views.ChildSession
 
         private void OnWindowLocationChanged(object? sender, EventArgs e)
         {
-            if (_changingLayout || WindowState != WindowState.Normal) return;
+            if (_changingLayout || _applyingFullScreen || _isFullScreenApplied || WindowState != WindowState.Normal) return;
             _positionSaveTimer.Stop();
             _positionSaveTimer.Start();
         }
@@ -157,7 +257,7 @@ namespace TrustStar.Views.ChildSession
 
         private void SaveCurrentPosition()
         {
-            if (!IsLoaded || _changingLayout || WindowState != WindowState.Normal) return;
+            if (!IsLoaded || _changingLayout || _applyingFullScreen || _isFullScreenApplied || WindowState != WindowState.Normal) return;
             if (!IsVisible) return;
 
             try
@@ -177,6 +277,13 @@ namespace TrustStar.Views.ChildSession
 
         private IntPtr WndProc(IntPtr hWnd, int message, IntPtr wParam, IntPtr lParam, ref bool handled)
         {
+            if (message == WmHotKey && wParam.ToInt32() == FullScreenHotKeyId)
+            {
+                _viewModel.ToggleFullScreenCommand.Execute(null);
+                handled = true;
+                return IntPtr.Zero;
+            }
+
             if (message != WmSizing
                 || !_viewModel.KeepAspectRatio
                 || WindowState != WindowState.Normal
@@ -260,20 +367,35 @@ namespace TrustStar.Views.ChildSession
             base.OnClosing(e);
             if (_closeRequestInProgress) return;
 
+            _closeRequestInProgress = true;
             SaveCurrentPosition();
             if (!_viewModel.HasChildSession)
             {
+                _closeRequestInProgress = false;
                 Hide();
                 return;
             }
 
-            if (!ConfirmLogoff()) return;
-
-            _closeRequestInProgress = true;
-            _ = LogoffAndHideAsync();
+            // 关闭确认改为普通异步流程，不在 OnClosing 里嵌套 PushFrame 消息泵，避免重入和未观察任务异常。
+            _ = ConfirmAndLogoffAsync();
         }
 
-        private bool ConfirmLogoff()
+        private async Task ConfirmAndLogoffAsync()
+        {
+            try
+            {
+                if (!await ConfirmLogoffAsync())
+                    return;
+
+                await _viewModel.LogoffAndHideAsync();
+            }
+            finally
+            {
+                _closeRequestInProgress = false;
+            }
+        }
+
+        private async Task<bool> ConfirmLogoffAsync()
         {
             var box = new Wpf.Ui.Controls.MessageBox
             {
@@ -288,28 +410,7 @@ namespace TrustStar.Views.ChildSession
                 Owner = this,
                 WindowStartupLocation = WindowStartupLocation.CenterOwner
             };
-            var task = box.ShowDialogAsync();
-            if (!task.IsCompleted)
-            {
-                var frame = new DispatcherFrame();
-                var dispatcher = Dispatcher.CurrentDispatcher;
-                task.ContinueWith(_ => dispatcher.BeginInvoke(new Action(() => frame.Continue = false)));
-                Dispatcher.PushFrame(frame);
-            }
-
-            return task.GetAwaiter().GetResult() == Wpf.Ui.Controls.MessageBoxResult.Primary;
-        }
-
-        private async Task LogoffAndHideAsync()
-        {
-            try
-            {
-                await _viewModel.LogoffAndHideAsync();
-            }
-            finally
-            {
-                _closeRequestInProgress = false;
-            }
+            return await box.ShowDialogAsync() == Wpf.Ui.Controls.MessageBoxResult.Primary;
         }
 
         protected override void OnClosed(EventArgs e)
@@ -319,6 +420,10 @@ namespace TrustStar.Views.ChildSession
             _viewModel.PropertyChanged -= OnViewModelPropertyChanged;
             Loaded -= OnWindowLoaded;
             LocationChanged -= OnWindowLocationChanged;
+            PreviewKeyDown -= OnPreviewKeyDown;
+            Activated -= OnWindowActivated;
+            Deactivated -= OnWindowDeactivated;
+            UnregisterFullScreenHotKey();
             _source?.RemoveHook(WndProc);
             _source = null;
 
@@ -340,5 +445,13 @@ namespace TrustStar.Views.ChildSession
         [DllImport("user32.dll")]
         [return: MarshalAs(UnmanagedType.Bool)]
         private static extern bool GetWindowRect(IntPtr hWnd, out NativeRect lpRect);
+
+        [DllImport("user32.dll", SetLastError = true)]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        private static extern bool RegisterHotKey(IntPtr hWnd, int id, uint fsModifiers, uint vk);
+
+        [DllImport("user32.dll", SetLastError = true)]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        private static extern bool UnregisterHotKey(IntPtr hWnd, int id);
     }
 }

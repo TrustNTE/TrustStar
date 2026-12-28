@@ -16,15 +16,15 @@
     { "SkillId": 4040005, "Name": "英勇投掷", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
     { "SkillId": 4040001, "Name": "横挥二连", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
     { "SkillId": 4039806, "Name": "灵魂试炼", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
-    { "SkillId": 4040008, "Name": "灵魂分裂", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": true },
+    { "SkillId": 4040008, "Name": "灵魂分裂", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "skill_4040008", "Announce": true },
     { "SkillId": 4040009, "Name": "跳跃至目标点", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
-    { "SkillId": 4040010, "Name": "灵魂湮灭", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": true },
+    { "SkillId": 4040010, "Name": "灵魂湮灭", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "skill_4040010", "Announce": true },
     { "SkillId": 4040011, "Name": "亡者之魂", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
     { "SkillId": 4040012, "Name": "卡尼曼通用跳大神", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
     { "SkillId": 4040013, "Name": "火焰兽人小转向（新手boss）", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
-    { "SkillId": 4040014, "Name": "魂池祭祷", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": true },
+    { "SkillId": 4040014, "Name": "魂池祭祷", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "skill_4040014", "Announce": true },
     { "SkillId": 4040015, "Name": "灌注先祖之力", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": false },
-    { "SkillId": 4040016, "Name": "撼山裂地斩！", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "", "Announce": true }
+    { "SkillId": 4040016, "Name": "撼山裂地斩！", "Severity": "Normal", "TargetKind": "", "TargetHint": "", "Advice": "", "VoiceClip": "skill_4040016", "Announce": true }
   ],
   "AlertBuffs": []
 }

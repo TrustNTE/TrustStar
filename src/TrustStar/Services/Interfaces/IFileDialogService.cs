@@ -8,5 +8,8 @@ namespace TrustStar.Services.Interfaces
 
         /// <summary>弹出“保存文件”对话框；取消返回 null。</summary>
         string? PickSaveFile(string filter, string? defaultFileName = null, string? initialDirectory = null, string? title = null);
+
+        /// <summary>弹出选择文件夹对话框，取消返回 null。</summary>
+        string? PickFolder(string description, string? initialDirectory = null);
     }
 }

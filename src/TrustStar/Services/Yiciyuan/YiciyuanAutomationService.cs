@@ -1,0 +1,1658 @@
+using System.Collections.Concurrent;
+using OpenCvSharp;
+using TrustStar.Models;
+using TrustStar.Models.Yiciyuan;
+using TrustStar.Services.Capture;
+using TrustStar.Services.InputGuard;
+using TrustStar.Services.Interfaces;
+using TrustStar.Services.MainInterface;
+using TrustStar.Services.RealtimeTriggers;
+using TrustStar.Services.SelfRescue;
+
+namespace TrustStar.Services.Yiciyuan
+{
+    /// <summary>
+    /// 游星岛 · 异次元惩戒自动化状态机（外部只读抓包 + 截图模板匹配 + 键鼠模拟，无注入、无 GameBridge）。
+    ///
+    /// 一轮流程（点「启动」后：不在开放时间先停在「等待开放时间」，到点进入判位）：
+    ///   DecidingBranch（只按是否在 NPC 咪夏附近分两种，不再区分在游星岛还是别的地图）
+    ///     ├─ 在 NPC 咪夏附近（距离 ≤ NpcArriveRadiusMeters）→ WaitingInteract
+    ///     └─ 不在 NPC 附近 → NavigatingToNpc：统一活动导航
+    ///            （按 ESC 前先判主界面（不在则自救）→ 前台保护下按 ESC → 前往嘉年华（图片+文字模板都在才点图片中心）
+    ///              → 切换到异次元 → 异次元活动界面（仅判断）→ 立即前往 → 导航（点击后按钮消失）→ 等自动寻路到 NPC）
+    ///   → WaitingInteract（站在 NPC 咪夏旁边一圈内即可按 F，不需要交互模板；三条件见下）→ 按 F → Registering
+    ///   → 抓包 0x08 1004452 读秒 → WaitingTeleportIn → 抓包 0x05 295 进场
+    ///   → MovingToDummy（WASD 走到木桩）→ WaitingGameStart（抓包 1004453 开始）
+    ///   → Fighting（1 技能 5250 脚踢 CD 好就放；2 技能 5251 拳打 120ms 连点；都 CD 左键普攻；静默挂机不输入）
+    ///   → 抓包 1004454 结束 → WaitingGameEnd → 抓包 0x05 298 出场
+    ///   → Cooldown（报名成功起 150 秒，期间 WASD 走回 NPC）→ DecidingBranch → …
+    ///   按 F 前三条件必须同时满足：站在 NPC 咪夏旁边 + 报名内置 CD 已过 + 场地里没人（见 TickWaitingInteract / IsFieldOccupied）。
+    /// </summary>
+    public sealed class YiciyuanAutomationService : IYiciyuanAutomationService, ICaptureBusinessModule
+    {
+        private const int LoopIntervalMs = 50;
+        private const long FrameStaleMs = 1500;
+        private const string TriggerDemandOwner = "Yiciyuan";
+        private const int TemplateConfirmHits = 2;
+        private const int FPressIntervalMs = 1500;
+        private const int RetryAfterNotInWaitMs = 2000;
+
+        private const long NavStepTimeoutMs = 10000;
+        private const long NavArrivalTimeoutMs = 60000;
+        private const long ArrivalAutoNavGraceMs = 1200;   // 点「导航」后先给缺德地图一点启动时间，不抢着按 WASD
+        private const long ArrivalAutoNavIdleMs = 900;     // 自动寻路停住这么久还没到 NPC，就改用 WASD 补齐
+        private const long RegisterTimeoutMs = 4000;
+        private const long TeleportInTimeoutMs = 15000;
+        private const long WalkToDummyTimeoutMs = 20000;
+        private const long GameStartTimeoutMs = 90000;
+        private const long FightFallbackEndMs = 95000;
+        private const long GameEndTimeoutMs = 30000;
+
+        private const string DefaultOpenStart = "10:00";
+        private const string DefaultOpenEnd = "24:00";
+        private static readonly TimeSpan BeijingOffset = TimeSpan.FromHours(8);
+
+        private static readonly HashSet<string> WatchedMessageIds = new()
+        {
+            YiciyuanFacts.MsgCountdown,
+            YiciyuanFacts.MsgStart,
+            YiciyuanFacts.MsgEnd,
+            YiciyuanFacts.MsgSettle,
+            YiciyuanFacts.MsgNotInWaitStage,
+            YiciyuanFacts.MsgRegisterCooldown,
+        };
+
+        /// <summary>前往 NPC 的活动导航步骤（按队列顺序执行）。</summary>
+        private enum NavStep
+        {
+            /// <summary>按 ESC 打开活动入口面板（按键前先判主界面，不在则自救；按键统一走 IForegroundInputGuard 前台保护）。</summary>
+            PressEscKey,
+
+            /// <summary>前往嘉年华：Btu_Carnival_ActivityImage 与 Btu_Carnival_ActivityText 两个模板都在 → 点击图片中心。</summary>
+            ClickCarnival,
+
+            /// <summary>切换到异次元：点击 Btu_Carnival_YiciyuanTab 中心。</summary>
+            ClickYiciyuanTab,
+
+            /// <summary>仅判断：异次元活动界面（Btu_Carnival_YiciyuanPage，不点击不按键）。</summary>
+            CheckYiciyuanPage,
+
+            /// <summary>点击「立即前往」（Btu_Carnival_GoNow 中心）。</summary>
+            ClickGoNow,
+
+            /// <summary>点击「导航」（Btu_Carnival_Nav 中心）→ 缺德地图自动寻路到 NPC 咪夏；点击后按钮消失。</summary>
+            ClickNav,
+
+            /// <summary>等自动寻路走到 NPC 咪夏（按玩家坐标距离判断）。</summary>
+            WaitArrival,
+        }
+
+        private readonly IConfigService _config;
+        private readonly IDpsEngine _dps;
+        private readonly ICaptureEngineService _capture;
+        private readonly IGameWindowBindingService _window;
+        private readonly IForegroundInputGuard _guard;
+        private readonly ICoordinateMapper _coordMapper;
+        private readonly IPlayerStateService _playerState;
+        private readonly CaptureBusinessLifecycleService _lifecycle;
+        private readonly IMainInterfaceService _mainInterface;
+        private readonly ISelfRescueService _selfRescue;
+        private readonly ILogService _log;
+        private readonly YiciyuanTemplateMatcher _matcher = new();
+        private readonly YiciyuanWalkController _walker;
+
+        private readonly object _gate = new();
+        private readonly object _frameGate = new();
+
+        private readonly ConcurrentQueue<(string MessageId, string FirstArg, long AtMs)> _messageQueue = new();
+        private readonly ConcurrentQueue<(TeleportNoticeEvent Evt, long AtMs)> _teleportQueue = new();
+
+        // 「场地里有没有人」抓包判据：其他玩家最近坐标（0x06 快照 / 0x2d 增量）+ 木桩 attr 11 状态（抓包线程写，状态机线程读）
+        private readonly ConcurrentDictionary<long, OtherPlayerTrack> _otherPlayers = new();
+        private int _dummyEntityState;
+        private long _lastOtherPlayerPruneAtMs;
+
+        private readonly record struct OtherPlayerTrack(float X, float Z, bool HasPosition, long UpdatedAtMs);
+
+        private CancellationTokenSource? _cts;
+        private Task? _loopTask;
+        // 本次运行的取消令牌：停止时取消，前台保护「暂停等待」立即返回 false，不会在停止后才把按键发出去
+        private volatile CancellationTokenSource? _runCts;
+
+        // 双缓冲复用 Mat：截图线程把最新标准 BGR 帧复制到 _pendingFrameMat，循环线程交换后匹配 _readyFrameMat
+        private Mat? _pendingFrameMat;
+        private Mat? _readyFrameMat;
+        private long _pendingFrameAtMs;
+        private long _readyFrameAtMs;
+
+        // 运行态
+        private bool _isRunning;
+        private YiciyuanState _state = YiciyuanState.Stopped;
+        private YiciyuanBranch _branch = YiciyuanBranch.Unknown;
+        private YiciyuanRunMode _mode = YiciyuanRunMode.AutoAttack;
+        private string _farmModeText = AppConfig.YiciyuanFarmModeWeekly;
+        private int _targetRounds; // 0 = 无限循环
+        private long _stateEnteredAtMs;
+        private int _round;
+        private string _lastMessage = string.Empty;
+
+        // 导航计划
+        private Queue<NavStep>? _navPlan;
+        private long _navStepEnteredAtMs;
+        private int _navHits;
+        private int _navAttempt;
+        private readonly Dictionary<YiciyuanTemplateId, bool> _lastFoundById = new(); // 每个模板上次「找到了/没找到」的日志去重状态
+        // WaitArrival：先看缺德地图自动寻路有没有在带人走，停住后还没到 NPC 再用 WASD 补齐
+        private bool _arrivalWatchInitialized;
+        private float _arrivalWatchLastX;
+        private float _arrivalWatchLastZ;
+        private long _arrivalWatchLastMoveAtMs;
+        // 传送落地后先确认坐标刷新到落点（298 出场落点 / 295 进场落点），避免拿上一张地图的旧坐标开始走
+        private bool _landingConfirmed;
+
+        // 打开地图前的自救：不在主界面时调用 ISelfRescueService（其内部已复用 IMainInterfaceService 判断主界面）
+        private Task<bool>? _mapRescueTask;
+        private CancellationTokenSource? _mapRescueCts;
+        private long _mainCheckMinFrameAtMs; // 自救完成后只认这个时间之后截到的新帧再判主界面，避免拿自救前的旧帧反复触发
+
+        // 抓包事件时间戳（循环线程 DrainCaptureEvents 写入）
+        private long _lastCountdownAtMs;
+        private int _lastCountdownSeconds = -1;
+        private long _lastStartAtMs;
+        private long _lastEndAtMs;
+        private long _lastNotInWaitAtMs;
+        private long _lastCooldownNoticeAtMs;
+        private long _lastTeleportInAtMs;
+        private long _lastTeleportOutAtMs;
+
+        // 交互 / 攻击 / 冷却
+        private long _lastFPressAtMs;
+        private long _nextPressAllowedAtMs;
+        private long _lastKickAtMs;
+        private long _lastPunchAtMs;
+        private long _lastLeftClickAtMs;
+        private int _kickCasts;
+        private int _punchCasts;
+        private long _cooldownStartAtMs;
+
+        // 等帧排障节流
+        private long _lastWaitingFrameLogAtMs;
+        private bool _openTimeParseWarned;
+
+        public event Action? SnapshotChanged;
+
+        public YiciyuanAutomationService(
+            IConfigService config,
+            IDpsEngine dps,
+            ICaptureEngineService capture,
+            IGameWindowBindingService window,
+            IForegroundInputGuard guard,
+            ICoordinateMapper coordMapper,
+            IPlayerStateService playerState,
+            CaptureBusinessLifecycleService lifecycle,
+            IMainInterfaceService mainInterface,
+            ISelfRescueService selfRescue,
+            ILogService log)
+        {
+            _config = config;
+            _dps = dps;
+            _capture = capture;
+            _window = window;
+            _guard = guard;
+            _coordMapper = coordMapper;
+            _playerState = playerState;
+            _lifecycle = lifecycle;
+            _mainInterface = mainInterface;
+            _selfRescue = selfRescue;
+            _log = log;
+            _walker = new YiciyuanWalkController(guard, playerState, log);
+
+            _dps.ShowMessageReceived += OnShowMessage;
+            _dps.TeleportNoticeReceived += OnTeleportNotice;
+            _dps.OtherPlayerObserved += OnOtherPlayerObserved;
+            _dps.EnemyEntityAttrsReceived += OnEnemyEntityAttrs;
+            _dps.SceneContextReset += OnSceneContextReset;
+            _capture.FrameMatCaptured += OnFrameCaptured;
+            _lifecycle.Register(this);
+
+            _cts = new CancellationTokenSource();
+            _loopTask = Task.Run(() => LoopAsync(_cts.Token));
+        }
+
+        public string BusinessName => "异次元惩戒";
+
+        public bool IsRunning => _isRunning;
+
+        public YiciyuanSnapshot Snapshot => BuildSnapshot();
+
+        // ───────────── 启动 / 停止 / 生命周期 ─────────────
+
+        public void Start()
+        {
+            long now = Environment.TickCount64;
+            lock (_gate)
+            {
+                if (_isRunning) return;
+                ResetRuntimeStateLocked(now);
+                var cfg = _config.Current;
+                _mode = ParseMode(cfg.YiciyuanRunMode);
+                _farmModeText = NormalizeFarmMode(cfg.YiciyuanFarmMode);
+                _targetRounds = ResolveTargetRounds(cfg, _farmModeText);
+                _isRunning = true;
+                _state = YiciyuanState.WaitingOpenWindow;
+                _stateEnteredAtMs = now;
+                _lastMessage = "已启动，等待开放时间";
+                _runCts?.Cancel();
+                _runCts = new CancellationTokenSource();
+            }
+
+            ClearQueues();
+            _capture.SetTriggerDemand(TriggerDemandOwner, true);
+            _log.LogInfo($"[异次元惩戒] 自动化已启动：模式={ModeText(_mode)}，执行模式={_farmModeText}，执行次数={(_targetRounds > 0 ? $"{_targetRounds} 次" : "无限循环")}");
+            RaiseSnapshotChanged();
+        }
+
+        public void Stop(string reason)
+        {
+            if (!_isRunning && _state == YiciyuanState.Stopped) return;
+            StopInternal(YiciyuanState.Stopped, string.IsNullOrWhiteSpace(reason) ? "用户停止" : reason, warn: false);
+        }
+
+        /// <summary>截图引擎停止时统一终止本业务。</summary>
+        public bool StopForCaptureEngineStopped()
+        {
+            bool wasRunning = _isRunning;
+            if (wasRunning || _state != YiciyuanState.Stopped)
+                StopInternal(YiciyuanState.Stopped, "截图引擎已停止", warn: false);
+            return wasRunning;
+        }
+
+        private void Fault(string reason)
+        {
+            StopInternal(YiciyuanState.Faulted, reason, warn: true);
+        }
+
+        private void StopInternal(YiciyuanState terminalState, string reason, bool warn)
+        {
+            CancellationTokenSource? rescueCts;
+            CancellationTokenSource? runCts;
+            lock (_gate)
+            {
+                _isRunning = false;
+                _state = terminalState;
+                _stateEnteredAtMs = Environment.TickCount64;
+                _lastMessage = reason;
+                _navPlan = null;
+                _cooldownStartAtMs = 0;
+                rescueCts = _mapRescueCts;
+                _mapRescueCts = null;
+                _mapRescueTask = null;
+                runCts = _runCts;
+                _runCts = null;
+            }
+
+            // 停止时取消进行中的自救流程与前台「暂停等待」
+            try { rescueCts?.Cancel(); } catch { }
+            try { runCts?.Cancel(); } catch { }
+            // 取消后再释放走位租约：保证正在按住的 WASD 已经抬起，并取消临时置顶、归还焦点
+            _walker.EndWalk();
+
+            // 只撤销异次元惩戒自己的抓帧需求，实时触发等其他功能按各自来源登记/释放
+            _capture.SetTriggerDemand(TriggerDemandOwner, false);
+
+            if (warn) _log.LogWarning($"[异次元惩戒] 自动化已中止：{reason}");
+            else _log.LogInfo($"[异次元惩戒] 已停止：{reason}");
+
+            RaiseSnapshotChanged();
+        }
+
+        private void ResetRuntimeStateLocked(long now)
+        {
+            _walker.EndWalk();
+            _state = YiciyuanState.WaitingOpenWindow;
+            _stateEnteredAtMs = now;
+            _branch = YiciyuanBranch.Unknown;
+            _round = 0;
+            _targetRounds = 0;
+            _farmModeText = AppConfig.YiciyuanFarmModeWeekly;
+            _kickCasts = 0;
+            _punchCasts = 0;
+            _navHits = 0;
+            _navAttempt = 0;
+            _navPlan = null;
+            _navStepEnteredAtMs = 0;
+            _lastFoundById.Clear();
+            _mapRescueTask = null;
+            _mapRescueCts = null;
+            _mainCheckMinFrameAtMs = 0;
+            _lastCountdownAtMs = 0;
+            _lastCountdownSeconds = -1;
+            _lastStartAtMs = 0;
+            _lastEndAtMs = 0;
+            _lastNotInWaitAtMs = 0;
+            _lastCooldownNoticeAtMs = 0;
+            _lastTeleportInAtMs = 0;
+            _lastTeleportOutAtMs = 0;
+            _lastFPressAtMs = 0;
+            _nextPressAllowedAtMs = 0;
+            _lastKickAtMs = 0;
+            _lastPunchAtMs = 0;
+            _lastLeftClickAtMs = 0;
+            _cooldownStartAtMs = 0;
+            _lastWaitingFrameLogAtMs = 0;
+            _openTimeParseWarned = false;
+            _arrivalWatchInitialized = false;
+            _arrivalWatchLastX = 0;
+            _arrivalWatchLastZ = 0;
+            _arrivalWatchLastMoveAtMs = 0;
+            _landingConfirmed = false;
+        }
+
+        private void ClearQueues()
+        {
+            while (_messageQueue.TryDequeue(out _)) { }
+            while (_teleportQueue.TryDequeue(out _)) { }
+        }
+
+        // ───────────── 抓包 / 帧事件（后台线程写入，只入队不处理）─────────────
+
+        private void OnShowMessage(ShowMessageEvent message)
+        {
+            if (!_isRunning) return;
+            string? id = message.MessageId;
+            if (string.IsNullOrEmpty(id) || !WatchedMessageIds.Contains(id)) return;
+            _messageQueue.Enqueue((id, message.FirstArg, Environment.TickCount64));
+        }
+
+        private void OnTeleportNotice(TeleportNoticeEvent evt)
+        {
+            if (!_isRunning) return;
+            _teleportQueue.Enqueue((evt, Environment.TickCount64));
+        }
+
+        // 其他玩家观测不依赖是否正在运行：一直缓存最近坐标，启动后「场地里有没有人」立刻有判据
+        private void OnOtherPlayerObserved(OtherPlayerObservedEvent evt)
+        {
+            long now = Environment.TickCount64;
+            if (evt.HasPosition)
+            {
+                _otherPlayers[evt.Uuid] = new OtherPlayerTrack(evt.X, evt.Z, true, now);
+            }
+            else if (_otherPlayers.TryGetValue(evt.Uuid, out var cur))
+            {
+                // 不带坐标的 0x2d 增量只刷新存活时间，坐标沿用最近一次 attr 52
+                _otherPlayers[evt.Uuid] = cur with { UpdatedAtMs = now };
+            }
+
+            if (_otherPlayers.Count >= 64 && now - _lastOtherPlayerPruneAtMs >= 5000)
+            {
+                _lastOtherPlayerPruneAtMs = now;
+                foreach (var kv in _otherPlayers)
+                {
+                    if (now - kv.Value.UpdatedAtMs > 120_000)
+                        _otherPlayers.TryRemove(kv.Key, out _);
+                }
+            }
+        }
+
+        // 木桩（UUID 19071040）实体状态 attr 11：9 结束阶段 / 12 出场阶段 / 0 清空
+        private void OnEnemyEntityAttrs(EnemyEntityAttrEvent evt)
+        {
+            if (evt.Uuid != YiciyuanFacts.DummyUuid) return;
+            _dummyEntityState = evt.State;
+            if (_isRunning)
+                _log.LogDebug($"[异次元惩戒] 木桩 19071040 attr11={evt.State}");
+        }
+
+        // 换场景 / 清空抓包后旧的玩家坐标与木桩状态作废
+        private void OnSceneContextReset()
+        {
+            _walker.EndWalk();
+            _otherPlayers.Clear();
+            _dummyEntityState = 0;
+        }
+
+        private void OnFrameCaptured(Mat frame, long timestampMs)
+        {
+            if (!_isRunning || frame.Empty()) return;
+            lock (_frameGate)
+            {
+                if (_pendingFrameMat is null
+                    || _pendingFrameMat.Rows != frame.Rows
+                    || _pendingFrameMat.Cols != frame.Cols
+                    || _pendingFrameMat.Type() != frame.Type())
+                {
+                    _pendingFrameMat?.Dispose();
+                    _pendingFrameMat = new Mat(frame.Rows, frame.Cols, frame.Type());
+                }
+                frame.CopyTo(_pendingFrameMat);
+                _pendingFrameAtMs = timestampMs;
+            }
+        }
+
+        private void SwapFrameIfPending()
+        {
+            lock (_frameGate)
+            {
+                if (_pendingFrameMat == null) return;
+                (_pendingFrameMat, _readyFrameMat) = (_readyFrameMat, _pendingFrameMat);
+                _readyFrameAtMs = _pendingFrameAtMs;
+            }
+        }
+
+        private Mat? CurrentFrame(long now, long minFrameAtMs = 0)
+        {
+            lock (_frameGate)
+            {
+                if (_readyFrameMat == null || now - _readyFrameAtMs > FrameStaleMs) return null;
+                if (_readyFrameAtMs < minFrameAtMs) return null;
+                return _readyFrameMat;
+            }
+        }
+
+        // ───────────── 主循环 ─────────────
+
+        private async Task LoopAsync(CancellationToken token)
+        {
+            while (!token.IsCancellationRequested)
+            {
+                try
+                {
+                    if (_isRunning) RunTick();
+                }
+                catch (Exception ex)
+                {
+                    _log.LogWarning($"[异次元惩戒] 状态机循环异常：{ex.Message}");
+                }
+
+                try { await Task.Delay(LoopIntervalMs, token).ConfigureAwait(false); }
+                catch (OperationCanceledException) { break; }
+            }
+        }
+
+        private void RunTick()
+        {
+            long now = Environment.TickCount64;
+            SwapFrameIfPending();
+            DrainCaptureEvents();
+
+            switch (_state)
+            {
+                case YiciyuanState.WaitingOpenWindow: TickWaitingOpenWindow(now); break;
+                case YiciyuanState.DecidingBranch: TickDecidingBranch(now); break;
+                case YiciyuanState.NavigatingToNpc: TickNavigatingToNpc(now); break;
+                case YiciyuanState.WaitingInteract: TickWaitingInteract(now); break;
+                case YiciyuanState.Registering: TickRegistering(now); break;
+                case YiciyuanState.WaitingTeleportIn: TickWaitingTeleportIn(now); break;
+                case YiciyuanState.MovingToDummy: TickMovingToDummy(now); break;
+                case YiciyuanState.WaitingGameStart: TickWaitingGameStart(now); break;
+                case YiciyuanState.Fighting: TickFighting(now); break;
+                case YiciyuanState.WaitingGameEnd: TickWaitingGameEnd(now); break;
+                case YiciyuanState.Cooldown: TickCooldown(now); break;
+                default: break;
+            }
+        }
+
+        private void DrainCaptureEvents()
+        {
+            while (_messageQueue.TryDequeue(out var m))
+            {
+                switch (m.MessageId)
+                {
+                    case YiciyuanFacts.MsgCountdown:
+                        _lastCountdownAtMs = m.AtMs;
+                        _lastCountdownSeconds = int.TryParse(m.FirstArg, out int sec) ? sec : -1;
+                        break;
+                    case YiciyuanFacts.MsgStart:
+                        _lastStartAtMs = m.AtMs;
+                        break;
+                    case YiciyuanFacts.MsgEnd:
+                        _lastEndAtMs = m.AtMs;
+                        break;
+                    case YiciyuanFacts.MsgSettle:
+                        _log.LogDebug("[异次元惩戒] 抓包 1004604（结算提示）");
+                        break;
+                    case YiciyuanFacts.MsgNotInWaitStage:
+                        _lastNotInWaitAtMs = m.AtMs;
+                        break;
+                    case YiciyuanFacts.MsgRegisterCooldown:
+                        _lastCooldownNoticeAtMs = m.AtMs;
+                        break;
+                }
+            }
+
+            while (_teleportQueue.TryDequeue(out var t))
+            {
+                bool? isEnter = ClassifyTeleport(t.Evt);
+                if (isEnter == true)
+                {
+                    _lastTeleportInAtMs = t.AtMs;
+                    _log.LogDebug($"[异次元惩戒] 抓包 0x05 进场传送(295)：落点 ({t.Evt.X:F2}, {t.Evt.Y:F2}, {t.Evt.Z:F2})");
+                }
+                else if (isEnter == false)
+                {
+                    _lastTeleportOutAtMs = t.AtMs;
+                    _log.LogDebug($"[异次元惩戒] 抓包 0x05 出场传送(298)：落点 ({t.Evt.X:F2}, {t.Evt.Y:F2}, {t.Evt.Z:F2})");
+                }
+            }
+        }
+
+        /// <summary>0x05 传送分类：true=进场(295)、false=出场(298)、null=与异次元惩戒无关的传送。</summary>
+        private static bool? ClassifyTeleport(TeleportNoticeEvent evt)
+        {
+            if (evt.HasTeleportType)
+            {
+                if (evt.TeleportType == YiciyuanFacts.TeleportTypeEnter) return true;
+                if (evt.TeleportType == YiciyuanFacts.TeleportTypeExit) return false;
+                return null;
+            }
+            if (evt.HasPosition && evt.SceneId == YiciyuanFacts.YouxingdaoSceneId)
+            {
+                // 没带类型时按落点就近判断
+                double dIn = YiciyuanFacts.TeleportInPos.DistanceXZ(evt.X, evt.Z);
+                double dOut = YiciyuanFacts.TeleportOutPos.DistanceXZ(evt.X, evt.Z);
+                return dIn < dOut;
+            }
+            return null;
+        }
+
+        // ───────────── 状态：等待开放时间（北京时间，默认 10:00–24:00）─────────────
+
+        private void TickWaitingOpenWindow(long now)
+        {
+            var (startMin, endMin, startText, endText) = GetOpenWindow();
+            int minuteOfDay = BeijingMinuteOfDay();
+            if (!IsInOpenWindow(minuteOfDay, startMin, endMin))
+            {
+                UpdateMessageIfChanged($"等待开放时间（北京时间 {startText}–{endText}）");
+                return;
+            }
+            SetState(YiciyuanState.DecidingBranch, $"已进入开放时间（北京时间 {startText}–{endText}）");
+        }
+
+        private (int StartMin, int EndMin, string StartText, string EndText) GetOpenWindow()
+        {
+            var cfg = _config.Current;
+            string startText = (cfg.YiciyuanOpenStart ?? string.Empty).Trim();
+            string endText = (cfg.YiciyuanOpenEnd ?? string.Empty).Trim();
+            bool okStart = TryParseTimeOfDay(startText, out int startMin);
+            bool okEnd = TryParseTimeOfDay(endText, out int endMin);
+            if (okStart && okEnd) return (startMin, endMin, startText, endText);
+
+            if (!_openTimeParseWarned)
+            {
+                _openTimeParseWarned = true;
+                _log.LogWarning($"[异次元惩戒] 开放时间格式无效（{startText}–{endText}），回退默认 {DefaultOpenStart}–{DefaultOpenEnd}");
+            }
+            return (10 * 60, 24 * 60, DefaultOpenStart, DefaultOpenEnd);
+        }
+
+        private static bool TryParseTimeOfDay(string? text, out int minutes)
+        {
+            minutes = 0;
+            if (string.IsNullOrWhiteSpace(text)) return false;
+            var parts = text.Trim().Split(':');
+            if (parts.Length != 2) return false;
+            if (!int.TryParse(parts[0], out int h) || !int.TryParse(parts[1], out int m)) return false;
+            if (h < 0 || h > 24 || m < 0 || m > 59) return false;
+            if (h == 24 && m != 0) return false;
+            minutes = h * 60 + m;
+            return true;
+        }
+
+        private static int BeijingMinuteOfDay()
+        {
+            var bj = DateTimeOffset.UtcNow.ToOffset(BeijingOffset);
+            return bj.Hour * 60 + bj.Minute;
+        }
+
+        private static bool IsInOpenWindow(int minuteOfDay, int startMin, int endMin)
+        {
+            if (startMin == endMin) return true;
+            if (startMin < endMin) return minuteOfDay >= startMin && minuteOfDay < endMin;
+            // 跨午夜（例如 20:00–04:00）
+            return minuteOfDay >= startMin || minuteOfDay < endMin;
+        }
+
+        // ───────────── 状态：判位 ─────────────
+
+        private void TickDecidingBranch(long now)
+        {
+            var st = _playerState.Current;
+            if (!st.HasSceneInfo && !st.HasPosition)
+            {
+                UpdateMessageIfChanged("等待抓包识别玩家状态（场景 / 坐标）…");
+                return;
+            }
+
+            // 只按距离分「在 NPC 附近 / 不在 NPC 附近」：在附近直接等 F 报名，否则统一走活动导航去 NPC（不再区分游星岛 / 别的地图）
+            bool nearNpc = IsNearNpc();
+            lock (_gate) _branch = nearNpc ? YiciyuanBranch.InNpcRange : YiciyuanBranch.NotNearNpc;
+            _navAttempt = 0;
+
+            if (nearNpc)
+            {
+                SetState(YiciyuanState.WaitingInteract, "已在 NPC 咪夏附近");
+                return;
+            }
+            StartNavigation();
+        }
+
+        // ───────────── 状态：活动导航（ESC → 前往嘉年华 → 异次元 → 立即前往 → 导航）─────────────
+
+        /// <summary>
+        /// 不在 NPC 附近时的统一导航步骤：按 ESC 打开活动入口 → 前往嘉年华 → 切换到异次元 → 异次元活动界面
+        /// → 立即前往 → 导航（点击后按钮消失）→ 等自动寻路到 NPC 咪夏。各步骤内部按画面状态可跳过已走过的步骤，重试时不会重复按 ESC。
+        /// </summary>
+        private static Queue<NavStep> BuildNavPlan() => new(new[]
+        {
+            NavStep.PressEscKey,
+            NavStep.ClickCarnival,
+            NavStep.ClickYiciyuanTab,
+            NavStep.CheckYiciyuanPage,
+            NavStep.ClickGoNow,
+            NavStep.ClickNav,
+            NavStep.WaitArrival,
+        });
+
+        private void StartNavigation()
+        {
+            long now = Environment.TickCount64;
+            _navAttempt++;
+            _navPlan = BuildNavPlan();
+            _navHits = 0;
+            _lastFoundById.Clear();
+            _navStepEnteredAtMs = now;
+            _arrivalWatchInitialized = false;
+            _arrivalWatchLastMoveAtMs = 0;
+
+            SetState(YiciyuanState.NavigatingToNpc, "不在 NPC 附近：ESC → 前往嘉年华 → 异次元 → 立即前往 → 导航");
+            _log.LogDebug($"[异次元惩戒] 导航计划：{string.Join(" → ", _navPlan.Select(DescribeNavStep))}");
+        }
+
+        private void TickNavigatingToNpc(long now)
+        {
+            if (_navPlan == null || _navPlan.Count == 0)
+            {
+                SetState(YiciyuanState.DecidingBranch, "导航步骤已走完，重新判位");
+                return;
+            }
+
+            NavStep step = _navPlan.Peek();
+
+            if (step != NavStep.WaitArrival && now - _navStepEnteredAtMs > NavStepTimeoutMs)
+            {
+                if (_navAttempt < 2)
+                {
+                    _log.LogWarning($"[异次元惩戒] 导航步骤「{DescribeNavStep(step)}」超时，重试整条导航");
+                    StartNavigation();
+                    return;
+                }
+                Fault($"导航步骤超时：{DescribeNavStep(step)}");
+                return;
+            }
+
+            switch (step)
+            {
+                case NavStep.PressEscKey:
+                    TickPressEscKey(now);
+                    break;
+
+                case NavStep.ClickCarnival:
+                    TickClickCarnival(now);
+                    break;
+
+                case NavStep.ClickYiciyuanTab:
+                    TickClickYiciyuanTab(now);
+                    break;
+
+                case NavStep.CheckYiciyuanPage:
+                    TickCheckNavTemplate(now, YiciyuanTemplateId.YiciyuanPage, "异次元活动界面");
+                    break;
+
+                case NavStep.ClickGoNow:
+                    TickClickNavTemplate(now, YiciyuanTemplateId.GoNow, "立即前往");
+                    break;
+
+                case NavStep.ClickNav:
+                    TickClickNavTemplate(now, YiciyuanTemplateId.Nav, "缺德地图为您导航");
+                    break;
+
+                case NavStep.WaitArrival:
+                    TickWaitArrival(now);
+                    break;
+            }
+        }
+
+        /// <summary>
+        /// 不在 NPC 附近时按 ESC 打开活动入口面板：
+        /// 每次执行前先调 IMainInterfaceService.IsMainInterface(frame) 判断当前是不是在主界面，
+        /// 不在主界面则调 ISelfRescueService.RescueAsync 走完整自救流程回到主界面（自救服务内部已复用主界面判断）；
+        /// 确认在主界面后统一走 IForegroundInputGuard 按 ESC（临时置顶后立即释放，不长期占用）。
+        /// 画面里已经能看到嘉年华入口或异次元活动界面时跳过按 ESC（面板已经开着，再按会把面板关掉）。
+        /// </summary>
+        private void TickPressEscKey(long now)
+        {
+            // 自救进行中 / 刚结束：先处理自救状态，不依赖可能已过期的旧帧
+            if (_mapRescueTask != null)
+            {
+                TickRescueBeforeNavigation(now);
+                return;
+            }
+
+            Mat? frame = CurrentFrame(now, _mainCheckMinFrameAtMs);
+            if (frame == null)
+            {
+                LogWaitingFrameDebug(now, "按 ESC 键");
+                UpdateMessageIfChanged("等待截图帧…");
+                return;
+            }
+
+            // 反应式：面板已经开着（能看到嘉年华入口或异次元活动界面）→ 不再按 ESC，直接进下一步
+            if (IsTemplateVisible(YiciyuanTemplateId.YiciyuanPage, now, out _)
+                || TryMatchCarnivalEntry(frame, out _, out _))
+            {
+                _log.LogDebug("[异次元惩戒] 活动面板已经打开，跳过按 ESC 键");
+                AdvanceNavStep(now, string.Empty, isAction: false);
+                return;
+            }
+
+            // 每次按 ESC 前调用主界面判断
+            if (!_mainInterface.IsMainInterface(frame))
+            {
+                TickRescueBeforeNavigation(now);
+                return;
+            }
+
+            _navHits++;
+            if (_navHits < TemplateConfirmHits) return;
+
+            if (!PressEscKey()) return;
+            AdvanceNavStep(now, "按 ESC 键", isAction: true);
+        }
+
+        /// <summary>
+        /// 导航前判断不在主界面：执行一次 ISelfRescueService.RescueAsync 并等待结果。
+        /// 自救可能重启游戏耗时长，期间保持当前步骤不触发 10 秒步骤超时；成功后回到主界面继续按 ESC。
+        /// </summary>
+        private void TickRescueBeforeNavigation(long now)
+        {
+            _navStepEnteredAtMs = now;
+
+            if (_mapRescueTask == null)
+            {
+                CancellationTokenSource cts;
+                lock (_gate)
+                {
+                    cts = CancellationTokenSource.CreateLinkedTokenSource(_cts?.Token ?? CancellationToken.None);
+                    _mapRescueCts = cts;
+                }
+                _navHits = 0;
+                _lastFoundById.Clear();
+                _log.LogDebug("[异次元惩戒] 导航前判断不在主界面，开始执行自救流程");
+                UpdateMessageIfChanged("不在主界面，正在自救…");
+                try
+                {
+                    _mapRescueTask = _selfRescue.RescueAsync(cts.Token);
+                }
+                catch (Exception ex)
+                {
+                    _log.LogWarning($"[异次元惩戒] 启动自救流程异常：{ex.GetBaseException().Message}");
+                    lock (_gate) { if (ReferenceEquals(_mapRescueCts, cts)) _mapRescueCts = null; }
+                    try { cts.Dispose(); } catch { }
+                    Fault("不在主界面，自救启动失败，无法继续导航");
+                }
+                return;
+            }
+
+            if (!_mapRescueTask.IsCompleted)
+            {
+                UpdateMessageIfChanged("不在主界面，正在自救…");
+                return;
+            }
+
+            var finishedTask = _mapRescueTask;
+            _mapRescueTask = null;
+            CancellationTokenSource? rescueCts;
+            lock (_gate)
+            {
+                rescueCts = _mapRescueCts;
+                _mapRescueCts = null;
+            }
+            try { rescueCts?.Dispose(); } catch { }
+
+            bool rescued;
+            try { rescued = finishedTask.GetAwaiter().GetResult(); }
+            catch (Exception ex)
+            {
+                _log.LogWarning($"[异次元惩戒] 自救流程异常：{ex.GetBaseException().Message}");
+                rescued = false;
+            }
+
+            if (!_isRunning) return;
+
+            if (!rescued)
+            {
+                Fault("不在主界面，自救失败或已取消，无法继续导航");
+                return;
+            }
+
+            _log.LogInfo("[异次元惩戒] 自救成功，已回到主界面");
+            _log.LogDebug("[异次元惩戒] 自救完成后继续按 ESC 键导航");
+            UpdateMessageIfChanged("自救成功，继续导航");
+            // 自救期间可能残留旧帧：只认自救结束之后截到的新帧再判一次主界面
+            _mainCheckMinFrameAtMs = Environment.TickCount64;
+        }
+
+        /// <summary>
+        /// 按 ESC 键打开活动入口面板：统一走 IForegroundInputGuard（已在前台直接按；不在前台按设置页策略暂停等待或临时置顶，
+        /// 动作结束立即释放临时置顶并归还原始焦点）。返回 false 表示这次没按出去，不推进导航步骤。
+        /// </summary>
+        private bool PressEscKey()
+        {
+            IntPtr hwnd = _window.Handle;
+            if (hwnd == IntPtr.Zero)
+            {
+                _log.LogDebug("[异次元惩戒] 按 ESC 键前未绑定游戏窗口句柄，无法按键");
+                return false;
+            }
+
+            return _guard.TryPressKey(hwnd, YiciyuanFacts.EscKeyVirtualKey, RunToken);
+        }
+
+        /// <summary>
+        /// 前往嘉年华：ROI 内「图片_嘉年华活动」和「文字_嘉年华活动」两个模板都命中才算找到，连续命中 2 次后点击图片中心。
+        /// 已经在异次元活动界面（例如重试时画面已走到下一步）直接跳过，不重复点。
+        /// </summary>
+        private void TickClickCarnival(long now)
+        {
+            if (IsTemplateVisible(YiciyuanTemplateId.YiciyuanPage, now, out _))
+            {
+                _log.LogDebug("[异次元惩戒] 已在异次元活动界面，跳过前往嘉年华");
+                AdvanceNavStep(now, string.Empty, isAction: false);
+                return;
+            }
+
+            Mat? frame = CurrentFrame(now);
+            if (frame == null)
+            {
+                LogWaitingFrameDebug(now, "前往嘉年华");
+                UpdateMessageIfChanged("等待截图帧…");
+                return;
+            }
+
+            if (!EnsureNavTemplateReady(YiciyuanTemplateId.CarnivalImage)
+                || !EnsureNavTemplateReady(YiciyuanTemplateId.CarnivalText))
+                return;
+
+            if (!TryMatchCarnivalEntry(frame, out var imageMatch, out _))
+            {
+                _navHits = 0;
+                return;
+            }
+
+            _navHits++;
+            if (_navHits < TemplateConfirmHits) return;
+
+            if (!ClickMatch(imageMatch!)) return;
+            AdvanceNavStep(now, "前往嘉年华", isAction: true);
+        }
+
+        /// <summary>
+        /// 同一个画面里同时匹配嘉年华入口的图片模板和文字模板（两个模板的「找到了/没找到」各记一条 DEBUG），
+        /// 两个都命中才返回 true，imageMatch 输出图片模板的命中位置（点击图片中心用）。
+        /// </summary>
+        private bool TryMatchCarnivalEntry(Mat frame, out TemplateMatchResult? imageMatch, out TemplateMatchResult? textMatch)
+        {
+            imageMatch = null;
+            textMatch = null;
+            var imageDef = YiciyuanTemplateCatalog.Find(YiciyuanTemplateId.CarnivalImage);
+            var textDef = YiciyuanTemplateCatalog.Find(YiciyuanTemplateId.CarnivalText);
+            if (imageDef == null || textDef == null) return false;
+
+            var image = _matcher.Match(frame, YiciyuanTemplateId.CarnivalImage, out double imageScore);
+            LogTemplateCheckDebug(imageDef, image != null, imageScore);
+            var text = _matcher.Match(frame, YiciyuanTemplateId.CarnivalText, out double textScore);
+            LogTemplateCheckDebug(textDef, text != null, textScore);
+
+            if (image == null || text == null) return false;
+            imageMatch = image;
+            textMatch = text;
+            return true;
+        }
+
+        /// <summary>
+        /// 切换到异次元：点击 Btu_Carnival_YiciyuanTab 中心。已经在异次元活动界面（Btu_Carnival_YiciyuanPage 可见）时直接跳过。
+        /// </summary>
+        private void TickClickYiciyuanTab(long now)
+        {
+            if (IsTemplateVisible(YiciyuanTemplateId.YiciyuanPage, now, out _))
+            {
+                _log.LogDebug("[异次元惩戒] 已在异次元活动界面，跳过切换到异次元");
+                AdvanceNavStep(now, string.Empty, isAction: false);
+                return;
+            }
+            TickClickNavTemplate(now, YiciyuanTemplateId.YiciyuanTab, "切换到异次元");
+        }
+
+        /// <summary>在模板 ROI 内找到 → 点击模板中心坐标 → 记 info 日志 → 进入下一步。</summary>
+        private void TickClickNavTemplate(long now, YiciyuanTemplateId id, string infoText)
+        {
+            if (!TryFindNavTemplate(now, id, out var match)) return;
+
+            _navHits++;
+            if (_navHits < TemplateConfirmHits) return;
+
+            // 前台保护拦截 / 点击未发出去时不推进步骤，下一帧再试
+            if (!ClickMatch(match)) return;
+            AdvanceNavStep(now, infoText, isAction: true);
+        }
+
+        /// <summary>在模板 ROI 内找到 → 仅判断不点击 → 记 info 日志 → 进入下一步。</summary>
+        private void TickCheckNavTemplate(long now, YiciyuanTemplateId id, string infoText)
+        {
+            if (!TryFindNavTemplate(now, id, out _)) return;
+
+            _navHits++;
+            if (_navHits < TemplateConfirmHits) return;
+
+            AdvanceNavStep(now, infoText, isAction: false);
+        }
+
+        /// <summary>
+        /// 导航步骤公共的模板检查：模板缺失记错误日志并中止；写 debug「找到了 / 未找到」；
+        /// 命中返回 true（match 非空）；未命中把 _navHits 清零返回 false。
+        /// </summary>
+        private bool TryFindNavTemplate(long now, YiciyuanTemplateId id, out TemplateMatchResult match)
+        {
+            match = null!;
+            var def = YiciyuanTemplateCatalog.Find(id);
+            if (def == null)
+            {
+                _log.LogDebug($"[异次元惩戒] 模板未定义：{id}");
+                Fault("模板未定义，自动化已中止");
+                return false;
+            }
+
+            if (!EnsureNavTemplateReady(id)) return false;
+
+            Mat? frame = CurrentFrame(now);
+            if (frame == null)
+            {
+                LogWaitingFrameDebug(now, $"模板 {def.FileName}");
+                UpdateMessageIfChanged("等待截图帧…");
+                return false;
+            }
+
+            var result = _matcher.Match(frame, id, out double bestScore);
+            LogTemplateCheckDebug(def, result != null, bestScore);
+
+            if (result == null)
+            {
+                _navHits = 0;
+                return false;
+            }
+
+            match = result;
+            return true;
+        }
+
+        /// <summary>模板文件缺失时记错误日志并中止自动化；就绪返回 true。</summary>
+        private bool EnsureNavTemplateReady(YiciyuanTemplateId id)
+        {
+            if (_matcher.IsAvailable(id)) return true;
+            var def = YiciyuanTemplateCatalog.Find(id);
+            if (def != null) LogTemplateMissing(def);
+            Fault("模板文件缺失，无法继续导航");
+            return false;
+        }
+
+        private void LogTemplateMissing(YiciyuanTemplateDef def)
+        {
+            _log.LogError("[异次元惩戒] 模板文件缺失，自动化流程已停止。");
+            _log.LogDebug($"[异次元惩戒] 缺失模板：{def.FileName}（{def.Description}），路径 {YiciyuanTemplateCatalog.FullPathOf(def)}");
+        }
+
+        /// <summary>debug 日志「找到了没有找到？」——每个模板单独去重，命中 / 未找到状态变化时才记一条，避免 20fps 刷屏。</summary>
+        private void LogTemplateCheckDebug(YiciyuanTemplateDef def, bool found, double bestScore)
+        {
+            if (_lastFoundById.TryGetValue(def.Id, out bool last) && last == found) return;
+            _lastFoundById[def.Id] = found;
+            if (found)
+                _log.LogDebug($"[异次元惩戒] 找到了模板：{def.FileName}（相似度 {bestScore:F2}）");
+            else
+                _log.LogDebug($"[异次元惩戒] 没有找到模板：{def.FileName}（最高相似度 {bestScore:F2}）");
+        }
+
+        private void TickWaitArrival(long now)
+        {
+            if (IsNearNpc())
+            {
+                _navPlan = null;
+                SetState(YiciyuanState.WaitingInteract, "已到达 NPC 咪夏旁");
+                return;
+            }
+
+            if (now - _navStepEnteredAtMs > NavArrivalTimeoutMs)
+            {
+                if (_navAttempt < 2)
+                {
+                    _log.LogWarning("[异次元惩戒] 导航到达 NPC 超时，重试整条导航");
+                    StartNavigation();
+                    return;
+                }
+                Fault("导航自动前往 NPC 咪夏超时");
+                return;
+            }
+
+            // 缺德地图自动寻路可能只走一段 / 停在半路：先看坐标是否还在被它带动，停住后再用 WASD 走到 NPC 旁
+            var st = _playerState.Current;
+            if (!_arrivalWatchInitialized)
+            {
+                _arrivalWatchInitialized = true;
+                _arrivalWatchLastX = st.HasPosition ? st.X : 0;
+                _arrivalWatchLastZ = st.HasPosition ? st.Z : 0;
+                _arrivalWatchLastMoveAtMs = now;
+            }
+            else if (st.HasPosition)
+            {
+                double mx = st.X - _arrivalWatchLastX;
+                double mz = st.Z - _arrivalWatchLastZ;
+                if (mx * mx + mz * mz >= 0.25 * 0.25)
+                {
+                    _arrivalWatchLastX = st.X;
+                    _arrivalWatchLastZ = st.Z;
+                    _arrivalWatchLastMoveAtMs = now;
+                }
+            }
+
+            bool autoNavMoving = now - _arrivalWatchLastMoveAtMs < ArrivalAutoNavIdleMs;
+            if (now - _navStepEnteredAtMs < ArrivalAutoNavGraceMs || autoNavMoving)
+            {
+                UpdateMessageIfChanged("缺德地图导航中…自动前往 NPC 咪夏");
+                return;
+            }
+
+            if (!st.HasPosition)
+            {
+                UpdateMessageIfChanged("自动导航未到 NPC 旁，等待玩家坐标…");
+                return;
+            }
+
+            double dist = YiciyuanFacts.NpcMixiaPos.DistanceXZ(st.X, st.Z);
+            UpdateMessageIfChanged($"自动导航未到 NPC 旁，WASD 走向 NPC 咪夏（剩余 {dist:F1}m）");
+            TryWalkToward("NPC 咪夏", YiciyuanFacts.NpcMixiaPos);
+        }
+
+        private void AdvanceNavStep(long now, string infoText, bool isAction = false)
+        {
+            if (_navPlan != null && _navPlan.Count > 0) _navPlan.Dequeue();
+            _navStepEnteredAtMs = now;
+            _navHits = 0;
+            _lastFoundById.Clear();
+            _mainCheckMinFrameAtMs = 0;
+            _arrivalWatchInitialized = false;
+            _arrivalWatchLastMoveAtMs = 0;
+            if (string.IsNullOrEmpty(infoText)) return;
+            if (isAction)
+                _log.LogInfo($"[异次元惩戒] {infoText}");
+            else
+                _log.LogDebug($"[异次元惩戒] {infoText}");
+        }
+
+        private static string DescribeNavStep(NavStep step) => step switch
+        {
+            NavStep.PressEscKey => "按 ESC 键",
+            NavStep.ClickCarnival => "前往嘉年华",
+            NavStep.ClickYiciyuanTab => "切换到异次元",
+            NavStep.CheckYiciyuanPage => "异次元活动界面",
+            NavStep.ClickGoNow => "立即前往",
+            NavStep.ClickNav => "导航",
+            NavStep.WaitArrival => "自动寻路 + WASD 到达 NPC 旁",
+            _ => step.ToString(),
+        };
+
+        // ───────────── 状态：站在 NPC 咪夏旁等按 F ─────────────
+
+        private void TickWaitingInteract(long now)
+        {
+            if (now < _nextPressAllowedAtMs) return;
+
+            // 不需要交互提示模板：NPC 咪夏旁边一圈范围内就能按 F 交互，只按距离判断
+            bool nearNpc = IsNearNpc();
+            if (!nearNpc)
+            {
+                if (now - _stateEnteredAtMs > 3000)
+                    SetState(YiciyuanState.DecidingBranch, "不在 NPC 附近，重新判位");
+                return;
+            }
+
+            // 按 F 三条件：③ 站在 NPC 咪夏旁边（nearNpc）→ ② 报名内置 CD 已过 → ① 场地里没人，全满足才按 F
+            long cooldownRemain = RegisterCooldownRemainMs(now);
+            if (cooldownRemain > 0)
+            {
+                string cdText = $"报名冷却中，剩余 {Math.Ceiling(cooldownRemain / 1000.0):0} 秒";
+                if (!string.Equals(_lastMessage, cdText, StringComparison.Ordinal))
+                    _log.LogDebug($"[异次元惩戒] 暂不按 F：{cdText}");
+                UpdateMessageIfChanged(cdText);
+                return;
+            }
+
+            if (IsFieldOccupied(now, out string occupyDetail))
+            {
+                string blockText = $"场地里有人（{occupyDetail}），等待场地空出";
+                if (!string.Equals(_lastMessage, blockText, StringComparison.Ordinal))
+                    _log.LogDebug($"[异次元惩戒] 暂不按 F：{blockText}");
+                UpdateMessageIfChanged(blockText);
+                return;
+            }
+
+            if (now - _lastFPressAtMs < FPressIntervalMs) return;
+            if (!TryPressKey(YiciyuanFacts.VkF)) return;
+            _lastFPressAtMs = now;
+            _log.LogDebug("[异次元惩戒] F 交互三条件满足（在 NPC 旁 / 报名冷却已过 / 场地无人），按 F 报名");
+            SetState(YiciyuanState.Registering, "已按 F 报名");
+        }
+
+        // ───────────── 状态：已按 F，等进场 ─────────────
+
+        private void TickRegistering(long now)
+        {
+            if (_lastTeleportInAtMs > _stateEnteredAtMs)
+            {
+                // 没读到读秒直接进场也算报名成功：150 秒报名冷却从这一刻起算
+                _cooldownStartAtMs = _lastTeleportInAtMs;
+                SetState(YiciyuanState.MovingToDummy, "收到 0x05 进场传送(295)");
+                return;
+            }
+            if (_lastCountdownAtMs > _stateEnteredAtMs)
+            {
+                // 读秒 1004452 = 报名成功：150 秒报名冷却从这一刻起算
+                _cooldownStartAtMs = _lastCountdownAtMs;
+                string sec = _lastCountdownSeconds >= 0 ? $" {_lastCountdownSeconds}s" : string.Empty;
+                SetState(YiciyuanState.WaitingTeleportIn, $"已开始读秒（1004452{sec}）");
+                return;
+            }
+            if (_lastNotInWaitAtMs > _stateEnteredAtMs)
+            {
+                _log.LogDebug("[异次元惩戒] 提示 7621：当前不在等待阶段，稍后重试按 F");
+                _nextPressAllowedAtMs = now + RetryAfterNotInWaitMs;
+                SetState(YiciyuanState.WaitingInteract, "7621 不在等待阶段，稍后重试");
+                return;
+            }
+            if (_lastCooldownNoticeAtMs > _stateEnteredAtMs)
+            {
+                _cooldownStartAtMs = now;
+                SetState(YiciyuanState.Cooldown, "报名冷却提示 16003013，重新计时 150s");
+                return;
+            }
+            if (now - _stateEnteredAtMs > RegisterTimeoutMs)
+            {
+                _nextPressAllowedAtMs = now + RetryAfterNotInWaitMs;
+                SetState(YiciyuanState.WaitingInteract, "按 F 后无响应，稍后重试");
+            }
+        }
+
+        private void TickWaitingTeleportIn(long now)
+        {
+            if (_lastTeleportInAtMs > _stateEnteredAtMs)
+            {
+                SetState(YiciyuanState.MovingToDummy, "收到 0x05 进场传送(295)");
+                return;
+            }
+            if (now - _stateEnteredAtMs > TeleportInTimeoutMs)
+            {
+                SetState(YiciyuanState.DecidingBranch, "等进场传送超时，重新判位");
+            }
+        }
+
+        // ───────────── 状态：走向木桩 ─────────────
+
+        private void TickMovingToDummy(long now)
+        {
+            if (_lastTeleportOutAtMs > _stateEnteredAtMs)
+            {
+                BeginRoundEnd(_lastTeleportOutAtMs, "收到 0x05 出场传送(298)");
+                return;
+            }
+            if (_lastEndAtMs > _stateEnteredAtMs || HasRoundEnded())
+            {
+                // 没走到木桩/没开打就被踢出来时，按活动结束处理，等 298 出场后走正常冷却轮次
+                SetState(YiciyuanState.WaitingGameEnd, "活动结束（1004454）");
+                return;
+            }
+
+            var st = _playerState.Current;
+            if (st.HasPosition)
+            {
+                if (!_landingConfirmed)
+                {
+                    // 295 进场通知已到，但坐标快照可能还是进场前的；等落点坐标刷新后再走，避免拿旧地图坐标下令
+                    if (YiciyuanFacts.TeleportInPos.DistanceXZ(st.X, st.Z) <= 4.0)
+                    {
+                        _landingConfirmed = true;
+                    }
+                    else
+                    {
+                        UpdateMessageIfChanged("已进场，等待落点坐标刷新…");
+                        return;
+                    }
+                }
+
+                double dist = YiciyuanFacts.DummyPos.DistanceXZ(st.X, st.Z);
+                if (dist <= YiciyuanFacts.DummyArriveRadiusMeters)
+                {
+                    if (HasRoundStarted())
+                        SetState(YiciyuanState.Fighting, $"已到木桩旁（活动已开始，距离 {dist:F1}m）");
+                    else
+                        SetState(YiciyuanState.WaitingGameStart, $"已到木桩旁（距离 {dist:F1}m）");
+                    return;
+                }
+                UpdateMessageIfChanged($"WASD 走向木桩（剩余 {dist:F1}m）");
+                TryWalkToward("木桩", YiciyuanFacts.DummyPos);
+            }
+            else
+            {
+                UpdateMessageIfChanged("已进场，等待玩家坐标…");
+            }
+
+            if (now - _stateEnteredAtMs > WalkToDummyTimeoutMs)
+            {
+                Fault("未能走到木桩旁：WASD 移动超时");
+            }
+        }
+
+        // ───────────── 状态：等开局 / 战斗 / 等结束 ─────────────
+
+        private void TickWaitingGameStart(long now)
+        {
+            if (_lastEndAtMs > _stateEnteredAtMs || HasRoundEnded())
+            {
+                SetState(YiciyuanState.WaitingGameEnd, "收到 1004454 结束（未先收到开始，按结束处理）");
+                return;
+            }
+            if (_lastStartAtMs > _stateEnteredAtMs || HasRoundStarted())
+            {
+                SetState(YiciyuanState.Fighting, "活动开始（1004453）");
+                return;
+            }
+            if (now - _stateEnteredAtMs > GameStartTimeoutMs)
+            {
+                Fault("等待活动开始（1004453）超时");
+            }
+        }
+
+        /// <summary>本轮是否已收到 1004453「开始」：开始时间在本轮进场传送之后、且晚于上一轮出场传送。</summary>
+        private bool HasRoundStarted() =>
+            _lastStartAtMs > 0
+            && _lastStartAtMs > _lastTeleportInAtMs
+            && _lastStartAtMs > _lastTeleportOutAtMs;
+
+        /// <summary>本轮是否已收到 1004454「结束」：结束时间在本轮进场传送之后、且晚于上一轮出场传送。</summary>
+        private bool HasRoundEnded() =>
+            _lastEndAtMs > 0
+            && _lastEndAtMs > _lastTeleportInAtMs
+            && _lastEndAtMs > _lastTeleportOutAtMs;
+
+        private void TickFighting(long now)
+        {
+            if (_lastTeleportOutAtMs > _stateEnteredAtMs)
+            {
+                BeginRoundEnd(_lastTeleportOutAtMs, "收到 0x05 出场传送(298)");
+                return;
+            }
+            if (_lastEndAtMs > _stateEnteredAtMs)
+            {
+                SetState(YiciyuanState.WaitingGameEnd, "活动结束（1004454）");
+                return;
+            }
+            if (now - _stateEnteredAtMs > FightFallbackEndMs)
+            {
+                SetState(YiciyuanState.WaitingGameEnd, "战斗超时兜底（未收到 1004454）");
+                return;
+            }
+
+            // 静默挂机：战斗阶段不发送任何按键 / 点击
+            if (_mode == YiciyuanRunMode.SilentAfk) return;
+
+            AttackTick(now);
+        }
+
+        private void AttackTick(long now)
+        {
+            IntPtr hwnd = _window.Handle;
+            if (hwnd == IntPtr.Zero) return;
+
+            // 1 技能：脚踢 5250（实测最短施放间隔 1.59s → 1.6s 冷却）
+            if (now - _lastKickAtMs >= YiciyuanFacts.KickIntervalMs)
+            {
+                if (TryPressKey(YiciyuanFacts.KickKeyVirtualKey))
+                {
+                    _lastKickAtMs = now;
+                    _kickCasts++;
+                }
+                return;
+            }
+
+            // 2 技能：拳打 5251（实测连发间隔约 0.1s）
+            if (now - _lastPunchAtMs >= YiciyuanFacts.PunchIntervalMs)
+            {
+                if (TryPressKey(YiciyuanFacts.PunchKeyVirtualKey))
+                {
+                    _lastPunchAtMs = now;
+                    _punchCasts++;
+                }
+                return;
+            }
+
+            // 1、2 技能都在冷却 → 左键普攻（前台保护没放行时不记时间戳，下一 tick 再试）
+            if (now - _lastLeftClickAtMs >= YiciyuanFacts.LeftClickIntervalMs)
+            {
+                var (cx, cy) = _coordMapper.LogicalToClient(
+                    hwnd, (int)YiciyuanFacts.AttackClickLogicalX, (int)YiciyuanFacts.AttackClickLogicalY);
+                if (_guard.TryClickWindow(hwnd, cx, cy, RunToken))
+                    _lastLeftClickAtMs = now;
+            }
+        }
+
+        private void TickWaitingGameEnd(long now)
+        {
+            if (_lastTeleportOutAtMs > _stateEnteredAtMs)
+            {
+                BeginRoundEnd(_lastTeleportOutAtMs, "收到 0x05 出场传送(298)");
+                return;
+            }
+            if (now - _stateEnteredAtMs > GameEndTimeoutMs)
+            {
+                _log.LogWarning("[异次元惩戒] 未等到出场传送，已按超时兜底开始冷却");
+                _log.LogDebug("[异次元惩戒] 未等到 0x05 出场传送(298)，按超时兜底");
+                BeginRoundEnd(now, "等出场传送超时兜底");
+            }
+        }
+
+        private void BeginRoundEnd(long teleportOutAtMs, string reason)
+        {
+            int round;
+            int target;
+            lock (_gate)
+            {
+                _round++;
+                round = _round;
+                target = _targetRounds;
+                // 报名冷却从「报名成功」起算；没见到报名成功回包（中途启动等）时按出场时刻兜底
+                if (_cooldownStartAtMs <= 0) _cooldownStartAtMs = teleportOutAtMs;
+            }
+
+            // 执行次数（刷周长默认 12 次 / 刷经验 0 = 无限循环）：达到目标轮数即自动停止，不再进冷却
+            if (target > 0 && round >= target)
+            {
+                _log.LogDebug($"[异次元惩戒] 达到目标轮数：{reason}，已执行 {round}/{target} 次");
+                StopInternal(YiciyuanState.Stopped, $"已执行 {round}/{target} 次，自动停止", warn: false);
+                return;
+            }
+
+            string progress = target > 0 ? $"第 {round}/{target} 轮" : $"第 {round} 轮";
+            long cooldownRemain = RegisterCooldownRemainMs(Environment.TickCount64);
+            if (cooldownRemain <= 0)
+            {
+                SetState(YiciyuanState.DecidingBranch, $"{reason}，{progress}结束，报名冷却已过，重新判位");
+                return;
+            }
+            SetState(YiciyuanState.Cooldown, $"{reason}，{progress}结束，报名冷却剩余 {Math.Ceiling(cooldownRemain / 1000.0):0} 秒");
+        }
+
+        // ───────────── 状态：冷却 + 走回 NPC ─────────────
+
+        private void TickCooldown(long now)
+        {
+            long remain = _cooldownStartAtMs + YiciyuanFacts.RegisterCooldownMs - now;
+            if (remain > 0)
+            {
+                var st = _playerState.Current;
+                if (st.HasPosition)
+                {
+                    double dist = YiciyuanFacts.NpcMixiaPos.DistanceXZ(st.X, st.Z);
+                    if (dist <= YiciyuanFacts.NpcArriveRadiusMeters)
+                    {
+                        // 已经走回 NPC 旁：松开方向键按键并释放临时置顶，冷却期间不再占着窗口
+                        _walker.EndWalk();
+                        UpdateMessageIfChanged($"报名冷却中，已回到 NPC 咪夏旁，剩余 {Math.Ceiling(remain / 1000.0):0} 秒");
+                    }
+                    else
+                    {
+                        if (!_landingConfirmed)
+                        {
+                            // 298 出场落点固定 (366.80, 60.15, 103.40)：等坐标刷新到落点附近再走，避免拿副本里的旧坐标下令
+                            if (YiciyuanFacts.TeleportOutPos.DistanceXZ(st.X, st.Z) <= 4.0)
+                            {
+                                _landingConfirmed = true;
+                            }
+                            else
+                            {
+                                UpdateMessageIfChanged("已出场，等待落点坐标刷新…");
+                                return;
+                            }
+                        }
+                        UpdateMessageIfChanged($"报名冷却中，剩余 {Math.Ceiling(remain / 1000.0):0} 秒；WASD 走回 NPC 咪夏（剩余 {dist:F1}m）");
+                        TryWalkToward("NPC 咪夏", YiciyuanFacts.NpcMixiaPos);
+                    }
+                }
+                else
+                {
+                    UpdateMessageIfChanged($"报名冷却中，剩余 {Math.Ceiling(remain / 1000.0):0} 秒");
+                }
+                return;
+            }
+            SetState(YiciyuanState.DecidingBranch, "报名冷却结束，重新判位");
+        }
+
+        // ───────────── 抓包判据：报名内置 CD / 场地里有没有人 ─────────────
+
+        /// <summary>报名内置冷却剩余毫秒（0 = 已过）：从报名成功（1004452 读秒 / 0x05 进场）时刻起算 150 秒。</summary>
+        private long RegisterCooldownRemainMs(long now)
+        {
+            if (_cooldownStartAtMs <= 0) return 0;
+            long remain = _cooldownStartAtMs + YiciyuanFacts.RegisterCooldownMs - now;
+            return remain > 0 ? remain : 0;
+        }
+
+        /// <summary>
+        /// 场地里有没有人：
+        /// ① 其他玩家（uuid≠自己）最近坐标距木桩 ≤ FieldOccupyRadiusMeters（0x06 快照 / 0x2d 增量 attr 52，超时未刷新视为离开）；
+        /// ② 木桩 attr 11 = 9（结束阶段，约 10 秒）或 12（出场阶段，约 1 秒），等 11 清空为 0 才算场地空出。
+        /// </summary>
+        private bool IsFieldOccupied(long now, out string detail)
+        {
+            if (_dummyEntityState == YiciyuanFacts.DummyStateEndStage)
+            {
+                detail = "木桩结束阶段";
+                return true;
+            }
+            if (_dummyEntityState == YiciyuanFacts.DummyStateExitStage)
+            {
+                detail = "木桩出场阶段";
+                return true;
+            }
+
+            foreach (var kv in _otherPlayers)
+            {
+                var p = kv.Value;
+                if (!p.HasPosition) continue;
+                if (now - p.UpdatedAtMs > YiciyuanFacts.FieldPlayerStaleMs) continue;
+                double dist = YiciyuanFacts.DummyPos.DistanceXZ(p.X, p.Z);
+                if (dist <= YiciyuanFacts.FieldOccupyRadiusMeters)
+                {
+                    detail = $"其他玩家距木桩 {dist:F1}m";
+                    return true;
+                }
+            }
+
+            detail = string.Empty;
+            return false;
+        }
+
+        // ───────────── 移动（WASD 走位，见 YiciyuanWalkController）─────────────
+
+        /// <summary>
+        /// 朝目标点走动的唯一入口：按自身坐标闭环，用 W/A/S/D 短按逐步靠近目标。
+        /// 按键走 IForegroundInputGuard 的租约 + TryHoldKeys（连续行走只临时置顶一次，结束/换状态立即释放并归还焦点）。
+        /// </summary>
+        private bool TryWalkToward(string targetName, WorldPoint target)
+        {
+            IntPtr hwnd = _window.Handle;
+            if (hwnd == IntPtr.Zero) return false;
+            return _walker.TryStepToward(targetName, target, hwnd, RunToken);
+        }
+
+        // ───────────── 输入 / 模板 / 状态辅助 ─────────────
+
+/// <summary>本次运行的取消令牌：停止时取消，让前台保护「暂停等待」立刻放弃本次输入。</summary>
+        private CancellationToken RunToken => _runCts?.Token ?? CancellationToken.None;
+
+        private bool TryPressKey(ushort vk)
+        {
+            if (vk == 0) return false;
+            IntPtr hwnd = _window.Handle;
+            if (hwnd == IntPtr.Zero) return false;
+            return _guard.TryPressKey(hwnd, vk, RunToken);
+        }
+
+        private bool ClickMatch(TemplateMatchResult match)
+        {
+            IntPtr hwnd = _window.Handle;
+            if (hwnd == IntPtr.Zero) return false;
+            var (clientX, clientY) = _coordMapper.LogicalToClient(hwnd, match.Center.X, match.Center.Y);
+            return _guard.TryClickWindow(hwnd, clientX, clientY, RunToken);
+        }
+
+        private bool IsTemplateVisible(YiciyuanTemplateId id, long now, out TemplateMatchResult? match)
+        {
+            match = null;
+            if (!_matcher.IsAvailable(id)) return false;
+            Mat? frame = CurrentFrame(now);
+            if (frame == null) return false;
+            match = _matcher.Match(frame, id);
+            return match != null;
+        }
+
+        private bool IsNearNpc()
+        {
+            var st = _playerState.Current;
+            return st.HasPosition
+                   && YiciyuanFacts.NpcMixiaPos.DistanceXZ(st.X, st.Z) <= YiciyuanFacts.NpcArriveRadiusMeters;
+        }
+
+        private void SetState(YiciyuanState newState, string reason)
+        {
+            long now = Environment.TickCount64;
+            // 离开当前状态就结束这段连续行走：释放临时置顶、归还焦点并清掉旧方向标定
+            _walker.EndWalk();
+            lock (_gate)
+            {
+                _state = newState;
+                _stateEnteredAtMs = now;
+                _lastMessage = reason;
+                _navHits = 0;
+                _lastFoundById.Clear();
+                _landingConfirmed = false;
+                _arrivalWatchInitialized = false;
+                _arrivalWatchLastMoveAtMs = 0;
+                if (newState != YiciyuanState.NavigatingToNpc) _navPlan = null;
+                if (newState == YiciyuanState.Fighting)
+                {
+                    _kickCasts = 0;
+                    _punchCasts = 0;
+                    _lastKickAtMs = 0;
+                    _lastPunchAtMs = 0;
+                    _lastLeftClickAtMs = 0;
+                }
+            }
+            _log.LogDebug($"[异次元惩戒] {YiciyuanSnapshot.DescribeState(newState)}：{reason}");
+            RaiseSnapshotChanged();
+        }
+
+        /// <summary>等帧排障：每 2 秒记一条 DEBUG，区分是引擎没开、抓帧需求没置上还是帧过期，避免静默等到 10 秒超时看不出原因。</summary>
+        private void LogWaitingFrameDebug(long now, string stage)
+        {
+            if (now - _lastWaitingFrameLogAtMs < 2000) return;
+            _lastWaitingFrameLogAtMs = now;
+            long readyAtMs;
+            lock (_frameGate) readyAtMs = _readyFrameAtMs;
+            string frameAge = readyAtMs > 0 ? $"{now - readyAtMs}ms" : "无帧";
+            _log.LogDebug($"[异次元惩戒] 等待截图帧（{stage}）：截图引擎运行中={_capture.IsRunning}，抓帧需求={_capture.TriggerDemand}，最近帧距今={frameAge}");
+        }
+
+        private void UpdateMessageIfChanged(string message)
+        {
+            bool changed;
+            lock (_gate)
+            {
+                changed = !string.Equals(_lastMessage, message, StringComparison.Ordinal);
+                if (changed) _lastMessage = message;
+            }
+            if (changed) RaiseSnapshotChanged();
+        }
+
+        private void RaiseSnapshotChanged()
+        {
+            try { SnapshotChanged?.Invoke(); } catch { }
+        }
+
+        private YiciyuanSnapshot BuildSnapshot()
+        {
+            long now = Environment.TickCount64;
+            lock (_gate)
+            {
+                long cooldownRemain = 0;
+                if (_state == YiciyuanState.Cooldown && _cooldownStartAtMs > 0)
+                    cooldownRemain = Math.Max(0, _cooldownStartAtMs + YiciyuanFacts.RegisterCooldownMs - now);
+
+                double distNpc = -1;
+                double distDummy = -1;
+                var st = _playerState.Current;
+                if (st.HasPosition)
+                {
+                    distNpc = YiciyuanFacts.NpcMixiaPos.DistanceXZ(st.X, st.Z);
+                    distDummy = YiciyuanFacts.DummyPos.DistanceXZ(st.X, st.Z);
+                }
+
+                return new YiciyuanSnapshot
+                {
+                    IsRunning = _isRunning,
+                    State = _state,
+                    Branch = _branch,
+                    Mode = _mode,
+                    Round = _round,
+                    TargetRounds = _targetRounds,
+                    FarmModeText = _farmModeText,
+                    CooldownRemainMs = cooldownRemain,
+                    DistanceToNpc = distNpc,
+                    DistanceToDummy = distDummy,
+                    KickCasts = _kickCasts,
+                    PunchCasts = _punchCasts,
+                    LastMessage = _lastMessage,
+                };
+            }
+        }
+
+        public static YiciyuanRunMode ParseMode(string? text) =>
+            string.Equals(text, AppConfig.YiciyuanModeSilentAfk, StringComparison.Ordinal)
+                ? YiciyuanRunMode.SilentAfk
+                : YiciyuanRunMode.AutoAttack;
+
+        private static string ModeText(YiciyuanRunMode mode) =>
+            mode == YiciyuanRunMode.SilentAfk ? AppConfig.YiciyuanModeSilentAfk : AppConfig.YiciyuanModeAutoAttack;
+
+        /// <summary>执行模式归一化：只认「2 刷经验模式」，其余一律按默认「1 刷周长模式」。</summary>
+        public static string NormalizeFarmMode(string? text) =>
+            string.Equals(text, AppConfig.YiciyuanFarmModeExp, StringComparison.Ordinal)
+                ? AppConfig.YiciyuanFarmModeExp
+                : AppConfig.YiciyuanFarmModeWeekly;
+
+        /// <summary>取当前执行模式对应的执行次数（刷周长→周长次数默认 12；刷经验→经验次数默认 0 = 无限循环）。</summary>
+        private static int ResolveTargetRounds(AppConfig cfg, string farmMode) =>
+            farmMode == AppConfig.YiciyuanFarmModeExp
+                ? Math.Max(0, cfg.YiciyuanExpRunCount)
+                : Math.Max(0, cfg.YiciyuanWeeklyRunCount);
+    }
+}

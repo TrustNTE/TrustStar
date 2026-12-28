@@ -33,8 +33,11 @@
                     <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
                 <StackPanel>
-                    <ui:TextBlock FontTypography="Subtitle" Text="实时触发" />
-                    <ui:TextBlock FontTypography="Caption" Foreground="{ui:ThemeResource TextFillColorSecondaryBrush}" Margin="0,4,0,0"
+                    <Border Style="{StaticResource AppTitlePlate}">
+                        <ui:TextBlock FontTypography="Subtitle" Text="实时触发"
+                                      Foreground="{StaticResource AppTextPrimaryBrush}" />
+                    </Border>
+                    <ui:TextBlock FontTypography="Caption" Foreground="{ui:ThemeResource TextFillColorSecondaryBrush}" Margin="0,8,0,0"
                                   TextWrapping="Wrap"
                                   Text="识别游戏画面模板与抓包协议，自动执行跳过剧情、进入副本、队伍确认和复活操作。" />
                 </StackPanel>

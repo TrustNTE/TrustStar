@@ -40,7 +40,8 @@ namespace TrustStar.Services.Implementations
                 string path = CatalogPath;
                 if (!File.Exists(path))
                 {
-                    _log.LogWarning($"[DUNGEON] 赛季副本目录缺失: {path}（副本监控页将没有赛季分类）");
+                    _log.LogWarning("[DUNGEON] 赛季副本目录缺失，副本监控页将没有赛季分类");
+            _log.LogDebug($"[DUNGEON] 赛季副本目录路径：{path}");
                     _seasons = new List<DungeonSeasonInfo>();
                     return;
                 }

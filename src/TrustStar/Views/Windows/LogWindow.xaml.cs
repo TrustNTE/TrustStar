@@ -41,14 +41,8 @@ namespace TrustStar.Views.Windows
         private void OnLogReceived(string message)
         {
             if (_closed || MainConsole == null) return;
-            if (!Dispatcher.CheckAccess())
-            {
-                Dispatcher.BeginInvoke(new Action(() =>
-                {
-                    if (!_closed) MainConsole.EnqueueLine(message);
-                }));
-                return;
-            }
+            // 日志控制台内部已加锁并按 200ms 在 UI 线程批量刷新，这里直接入线程安全队列即可，
+            // 不需要每条日志单独 Dispatcher.BeginInvoke（高频 PKT 时会产生海量调度操作拖慢界面线程）。
             MainConsole.EnqueueLine(message);
         }
 

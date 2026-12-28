@@ -138,7 +138,7 @@
                                         ToolTip="点击查看键鼠驱动方式说明" />
                     <ComboBox Width="180" ItemsSource="{Binding MouseDriveTypes}"
                               SelectedItem="{Binding SelectedMouseDrive, Mode=TwoWay}" VerticalAlignment="Center"
-                              ToolTip="物理键鼠：需游戏前台；通用键鼠：默认，前后台均可用；后台键鼠：纯窗口消息" />
+                              ToolTip="物理键鼠：默认（游戏需在前台）；通用键鼠 / 后台键鼠：星痕共鸣不支持，选择后会提示使用桌面分身" />
                 </StackPanel>
             </Grid>
 

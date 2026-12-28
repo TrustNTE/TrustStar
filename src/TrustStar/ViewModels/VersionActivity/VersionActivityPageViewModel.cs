@@ -4,6 +4,7 @@ using CommunityToolkit.Mvvm.Input;
 using Microsoft.Extensions.DependencyInjection;
 using TrustStar.Models.VersionActivity;
 using TrustStar.Services.Interfaces;
+using TrustStar.ViewModels.Yiciyuan;
 
 namespace TrustStar.ViewModels.VersionActivity
 {
@@ -12,6 +13,7 @@ namespace TrustStar.ViewModels.VersionActivity
     {
         Favorites,
         Likes,
+        Youxingdao,
         Current,
         All,
         History,
@@ -27,6 +29,7 @@ namespace TrustStar.ViewModels.VersionActivity
             new(StringComparer.OrdinalIgnoreCase)
             {
                 ["SoftballQuiz"] = typeof(TrustStar.Views.Pages.SoftballQuizPage),
+                ["Yiciyuan"] = typeof(TrustStar.Views.Pages.YiciyuanPage),
             };
 
         private readonly IVersionActivityCatalogService _catalogService;
@@ -34,12 +37,16 @@ namespace TrustStar.ViewModels.VersionActivity
         private readonly ILogService _log;
         private readonly IServiceProvider _serviceProvider;
         private readonly SoftballQuizViewModel _quizViewModel;
+        private readonly YiciyuanViewModel _yiciyuanViewModel;
 
         private CancellationTokenSource? _searchCts;
         private bool _disposed;
 
         private readonly List<VersionActivityItemViewModel> _orderedItems = new();
         private readonly Dictionary<string, VersionActivityItemViewModel> _itemsById =
+            new(StringComparer.OrdinalIgnoreCase);
+        // 行内设置页按路由复用同一个实例：目录刷新重建活动项时不重复创建页面，也不丢失页面内部状态。
+        private readonly Dictionary<string, object> _settingsContentByRoute =
             new(StringComparer.OrdinalIgnoreCase);
 
         public ObservableCollection<VersionActivityItemViewModel> FilteredItems { get; } = new();
@@ -65,13 +72,15 @@ namespace TrustStar.ViewModels.VersionActivity
             IVersionActivityStateService stateService,
             ILogService log,
             IServiceProvider serviceProvider,
-            SoftballQuizViewModel quizViewModel)
+            SoftballQuizViewModel quizViewModel,
+            YiciyuanViewModel yiciyuanViewModel)
         {
             _catalogService = catalogService;
             _stateService = stateService;
             _log = log;
             _serviceProvider = serviceProvider;
             _quizViewModel = quizViewModel;
+            _yiciyuanViewModel = yiciyuanViewModel;
             _catalogService.CatalogChanged += OnCatalogChanged;
             _stateService.StateChanged += OnStateChanged;
             RebuildItems();
@@ -83,6 +92,7 @@ namespace TrustStar.ViewModels.VersionActivity
 
         private void RebuildItems()
         {
+            if (_disposed) return;
             foreach (var old in _itemsById.Values)
                 old.Detach();
 
@@ -95,10 +105,17 @@ namespace TrustStar.ViewModels.VersionActivity
                     !string.IsNullOrWhiteSpace(info.Route)
                     && RouteViewTypes.ContainsKey(info.Route);
 
-                var item = new VersionActivityItemViewModel(info, detailEnabled, _stateService, _log, _quizViewModel);
+                var item = new VersionActivityItemViewModel(info, detailEnabled, _stateService, _log, _quizViewModel, _yiciyuanViewModel);
 
                 if (detailEnabled)
-                    item.SetSettingsContent(_serviceProvider.GetRequiredService(RouteViewTypes[info.Route]));
+                {
+                    if (!_settingsContentByRoute.TryGetValue(info.Route, out var settingsContent))
+                    {
+                        settingsContent = _serviceProvider.GetRequiredService(RouteViewTypes[info.Route]);
+                        _settingsContentByRoute[info.Route] = settingsContent;
+                    }
+                    item.SetSettingsContent(settingsContent);
+                }
 
                 _itemsById[info.Id] = item;
                 _orderedItems.Add(item);
@@ -129,11 +146,12 @@ namespace TrustStar.ViewModels.VersionActivity
             {
                 await Task.Delay(SearchDebounceMilliseconds, token);
             }
-            catch (TaskCanceledException)
+            catch (OperationCanceledException)
             {
                 return;
             }
 
+            if (_disposed || token.IsCancellationRequested) return;
             RefreshFiltered();
         }
 
@@ -145,6 +163,7 @@ namespace TrustStar.ViewModels.VersionActivity
             {
                 VersionActivityCategory.Favorites => query.Where(i => i.IsFavorited),
                 VersionActivityCategory.Likes => query.Where(i => i.IsLiked),
+                VersionActivityCategory.Youxingdao => query.Where(i => i.StageKind == VersionStage.Youxingdao),
                 VersionActivityCategory.Current => query.Where(i => i.StageKind == VersionStage.Current),
                 VersionActivityCategory.History => query.Where(i => i.StageKind == VersionStage.History),
                 _ => query,
@@ -198,10 +217,17 @@ namespace TrustStar.ViewModels.VersionActivity
         {
             if (_disposed) return;
             _disposed = true;
+            try { _searchCts?.Cancel(); } catch { }
+            _searchCts?.Dispose();
+            _searchCts = null;
             _catalogService.CatalogChanged -= OnCatalogChanged;
             _stateService.StateChanged -= OnStateChanged;
             foreach (var item in _itemsById.Values)
                 item.Detach();
+            _itemsById.Clear();
+            _orderedItems.Clear();
+            _settingsContentByRoute.Clear();
+            FilteredItems.Clear();
         }
     }
 }

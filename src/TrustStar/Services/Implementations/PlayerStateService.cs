@@ -7,7 +7,7 @@ namespace TrustStar.Services.Implementations
     /// <summary>
     /// 玩家当前状态聚合：订阅抓包层的自身坐标（0x2e attr 52/53）与场景属性（attr 340~343），
     /// 用场景目录把场景 ID/场景名解析成大世界地图或副本名称，并维护分线与世界坐标快照。
-    /// 在大世界且坐标已知时按节流频率输出日志，避免每个移动包都刷屏。
+    /// 大世界坐标属于调试细节，按节流频率写入 DEBUG，不进入 INFO，避免移动时刷屏并遵守日志分级规范。
     /// </summary>
     public sealed class PlayerStateService : IPlayerStateService, IDisposable
     {
@@ -105,7 +105,10 @@ namespace TrustStar.Services.Implementations
             }
 
             if (snapshot.HasSceneInfo)
-                _log.LogInfo($"[玩家状态] 场景信息：{snapshot.FormatSummary()}");
+            {
+                _log.LogDebug($"[玩家状态] 场景信息：{snapshot.CategoryText} · {snapshot.DisplayLocation}");
+                _log.LogDebug($"[玩家状态] 场景信息详情：{snapshot.FormatSummary()}");
+            }
 
             RaiseStateChanged(snapshot);
 
@@ -236,7 +239,7 @@ namespace TrustStar.Services.Implementations
             }
 
             if (shouldLog)
-                _log.LogInfo($"[玩家状态] {snapshot.FormatLogLine()}");
+                _log.LogDebug($"[玩家状态] {snapshot.FormatLogLine()}");
         }
 
         private void ClearSceneLocked()

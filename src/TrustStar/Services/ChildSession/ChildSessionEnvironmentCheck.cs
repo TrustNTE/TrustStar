@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
+using System.Runtime.InteropServices;
 using System.Security;
 using System.Text;
 using System.Threading;
@@ -191,6 +192,8 @@ internal static class ChildSessionEnvironmentCheck
         CollectServiceKeyIssue(issues);
         CollectToolPersistenceIssue(issues);
         CollectTermsrvIssue(issues);
+        CollectFirewallIssue(issues);
+        CollectUuRemoteConflictIssue(issues);
         return issues;
     }
 
@@ -275,7 +278,19 @@ internal static class ChildSessionEnvironmentCheck
                 "rdp-disabled",
                 "远程桌面主机已关闭",
                 () => $"fDenyTSConnections：{DescribeRdpDenyValue()}",
-                () => "检查项：注册表 fDenyTSConnections 是否为 1（关闭远程桌面）。"),
+                () => "仅作参考：fDenyTSConnections = 1 在部分机器上仍可建立桌面分身，"
+                      + "只有连接失败时才需要进一步排查；不再默认引导关闭远程桌面安全开关。"),
+            new IssueSpec(
+                "firewall-rdp",
+                "防火墙可能拦截本机 RDP 连接",
+                () => "未发现阻止 TCP 3389 的入站放行缺失",
+                () => "排查项：Windows 防火墙开启时是否存在放行 TCP 3389 的入站允许规则（仅作连接失败后的排查提示）。"),
+            new IssueSpec(
+                "uu-remote-conflict",
+                "UU远程主会话冲突",
+                () => "未发现运行在其他会话的 GameViewerServer",
+                () => "排查项：UU远程的 GameViewerServer 是否运行在非当前主会话，"
+                      + "该状态可能干扰桌面分身建立连接。"),
             new IssueSpec(
                 "hello-only",
                 "Windows Hello 登录配置",
@@ -377,6 +392,11 @@ internal static class ChildSessionEnvironmentCheck
             return;
         }
 
+        if (state == "Running")
+        {
+            return;
+        }
+
         if (state == "Stopped")
         {
             issues.Add(new Issue(
@@ -389,7 +409,53 @@ internal static class ChildSessionEnvironmentCheck
                 + "处理：启动服务；若启动后立刻又停下，检查系统日志中 TermService 的错误。",
                 ChildSessionIssueSeverity.Warning,
                 CanAutoFix: true));
+            return;
         }
+
+        if (state == "StartPending")
+        {
+            issues.Add(new Issue(
+                "termservice-stopped",
+                "远程桌面服务卡在启动中",
+                "TermService 运行状态为 StartPending，未进入运行状态，分身无法建立会话。",
+                "远程桌面服务（TermService）当前卡在「启动中」（StartPending），"
+                + "SCM 一直等不到它进入运行状态。"
+                + "常见原因是之前的 ServiceDll 篡改虽然已经还原，但服务没有重新加载模块，"
+                + "或者新的 termsrv.dll 启动失败。"
+                + Environment.NewLine + Environment.NewLine
+                + "处理：重启电脑后再打开诊断确认；重启后若仍停在 StartPending，"
+                + "请检查系统事件日志中的 TermService 错误和 termsrv.dll 完整性。"
+                + "卡在启动中的服务无法直接停止或重启，本面板不会自动处理。",
+                ChildSessionIssueSeverity.Warning,
+                CanAutoFix: false));
+            return;
+        }
+
+        if (state == "StopPending")
+        {
+            issues.Add(new Issue(
+                "termservice-stopped",
+                "远程桌面服务正在停止",
+                "TermService 运行状态为 StopPending，尚未完全停止，分身暂时无法建立会话。",
+                "远程桌面服务（TermService）当前处于「正在停止」（StopPending）状态。"
+                + "等它完全停止后可以重新启动；如果长时间停在这个状态，说明服务收尾卡住了。"
+                + Environment.NewLine + Environment.NewLine
+                + "处理：稍等后重新检测；若一直不变，重启电脑后再试。",
+                ChildSessionIssueSeverity.Warning,
+                CanAutoFix: false));
+            return;
+        }
+
+        issues.Add(new Issue(
+            "termservice-stopped",
+            "远程桌面服务未进入运行状态",
+            $"TermService 运行状态为 {state}，分身无法建立会话。",
+            $"TermService 当前运行状态是「{state}」，不是 Running，桌面分身无法建立 RDP 会话。"
+            + Environment.NewLine + Environment.NewLine
+            + "处理：重新检测一次；如果状态一直是 Unknown，请确认程序以管理员身份运行。"
+            + "若服务停在 Pending / Paused 状态，重启电脑后再试。",
+            ChildSessionIssueSeverity.Warning,
+            CanAutoFix: false));
     }
 
     /// <summary>
@@ -412,24 +478,204 @@ internal static class ChildSessionEnvironmentCheck
 
         var byPolicy = policyValue is not null;
         var detail = byPolicy
-            ? "注册表 fDenyTSConnections = 1，且来自组策略。本机 RDP 监听器不会启动，桌面分身可能无法建立会话。"
+            ? "注册表 fDenyTSConnections = 1，且来自组策略。实测该值在部分机器上仍不影响桌面分身建立会话，"
+              + "因此这里只作排查提示，不要仅为桌面分身去关闭组策略里的远程桌面安全开关。"
               + Environment.NewLine + Environment.NewLine
-              + "处理：该值由组策略下发，修改本机注册表会被覆盖。请在 gpedit.msc 的"
-              + "「计算机配置 - 管理模板 - Windows 组件 - 远程桌面服务 - 远程桌面会话主机 - 连接」中"
-              + "启用「允许用户通过使用远程桌面服务进行远程连接」，或联系域管理员。"
-            : "注册表 fDenyTSConnections = 1，本机 RDP 监听器不会启动，桌面分身可能无法建立会话。"
+              + "处理：只有在桌面分身实际连接失败、且日志指向本机 RDP 监听器没有启动时，"
+              + "才联系管理员在组策略中临时允许远程桌面连接进行验证。"
+            : "注册表 fDenyTSConnections = 1。实测该值在部分机器上仍不影响桌面分身建立会话，"
+              + "所以不再自动把它改成 0，避免无谓地关闭远程桌面安全开关。"
               + Environment.NewLine + Environment.NewLine
-              + "处理：诊断面板可以直接修复（改回 0 并重启远程桌面服务）。";
+              + "处理：只有确认桌面分身连接失败、且排查到本机 RDP 监听器没有启动时，"
+              + "再手动到「系统属性 → 远程」临时开启远程桌面进行验证。";
 
         issues.Add(new Issue(
             "rdp-disabled",
             "远程桌面主机已关闭",
-            $"注册表 fDenyTSConnections = 1（{(byPolicy ? "组策略" : "本机设置")}）。",
+            $"注册表 fDenyTSConnections = 1（{(byPolicy ? "组策略" : "本机设置")}），仅作参考，不一定会阻止桌面分身。",
             detail,
-            ChildSessionIssueSeverity.Warning,
+            ChildSessionIssueSeverity.Notice,
+            CanAutoFix: false));
+    }
 
-            // 组策略下发时改本机值没有意义，不给修复按钮。
-            CanAutoFix: !byPolicy));
+    /// <summary>
+    /// 检查 Windows 防火墙是否缺少放行 TCP 3389 的入站允许规则。
+    /// 仅作为连接失败时的排查提示，不自动改防火墙配置，避免误关用户安全策略。
+    /// </summary>
+    private static void CollectFirewallIssue(List<Issue> issues)
+    {
+        try
+        {
+            var policyType = Type.GetTypeFromProgID("HNetCfg.FwPolicy2");
+            if (policyType is null) return;
+            var policy = Activator.CreateInstance(policyType);
+            if (policy is null) return;
+
+            var currentProfiles = Convert.ToInt32(GetComProperty(policy, "CurrentProfileTypes"));
+            if (currentProfiles == 0) return;
+
+            var firewallEnabled = false;
+            foreach (var profile in new[] { 1, 2, 4 })
+            {
+                if ((currentProfiles & profile) == 0) continue;
+                try
+                {
+                    if (Convert.ToBoolean(GetComProperty(policy, "FirewallEnabled", profile)))
+                    {
+                        firewallEnabled = true;
+                        break;
+                    }
+                }
+                catch
+                {
+                    // 个别系统或第三方防火墙替代实现可能不支持按配置文件查询，跳过即可。
+                }
+            }
+
+            if (!firewallEnabled) return;
+            if (GetComProperty(policy, "Rules") is not System.Collections.IEnumerable rules) return;
+
+            var allowRuleFound = false;
+            try
+            {
+                foreach (var rule in rules)
+                {
+                    if (rule is null) continue;
+                    try
+                    {
+                        if (!Convert.ToBoolean(GetComProperty(rule, "Enabled"))) continue;
+
+                        var direction = Convert.ToInt32(GetComProperty(rule, "Direction")); // 1 = 入站
+                        var action = Convert.ToInt32(GetComProperty(rule, "Action"));       // 1 = 允许
+                        var protocol = Convert.ToInt32(GetComProperty(rule, "Protocol"));   // 6 = TCP
+                        var profiles = Convert.ToInt32(GetComProperty(rule, "Profiles"));
+                        if (direction != 1 || action != 1 || protocol != 6 || (profiles & currentProfiles) == 0)
+                            continue;
+
+                        var localPorts = Convert.ToString(GetComProperty(rule, "LocalPorts")) ?? string.Empty;
+                        if (!PortRuleMatches(localPorts, 3389)) continue;
+                        allowRuleFound = true;
+                        break;
+                    }
+                    catch
+                    {
+                        // 单条规则字段读取失败不影响继续查后面的规则。
+                    }
+                    finally
+                    {
+                        // 防火墙规则是 COM 对象，逐条释放 RCW 避免长期运行/反复诊断累积 COM 引用。
+                        if (Marshal.IsComObject(rule))
+                        {
+                            try { Marshal.FinalReleaseComObject(rule); } catch { }
+                        }
+                    }
+                }
+            }
+            catch
+            {
+                return;
+            }
+
+            if (allowRuleFound) return;
+
+            issues.Add(new Issue(
+                "firewall-rdp",
+                "防火墙可能拦截本机 RDP 连接",
+                "Windows 防火墙已开启，但未发现放行 TCP 3389 的入站允许规则。",
+                "桌面分身的 RDP ActiveX 会连接本机 3389 端口；如果 Windows 防火墙没有对应的入站放行规则，"
+                + "可能表现为连接超时或内部错误。"
+                + Environment.NewLine + Environment.NewLine
+                + "处理：仅在桌面分身实际连接失败时再检查防火墙设置，"
+                + "确认「远程桌面」组规则或 TCP 3389 入站规则已启用；本程序不会自动修改防火墙。",
+                ChildSessionIssueSeverity.Notice,
+                CanAutoFix: false));
+        }
+        catch (Exception exception)
+        {
+            // 防火墙规则读取依赖系统 COM 组件，任何失败都只跳过这条可选提示，不能影响其他诊断项。
+            Logger.LogDebug($"读取 Windows 防火墙规则失败，跳防火墙提示：{exception.Message}");
+        }
+    }
+
+    private static object? GetComProperty(object target, string propertyName, params object[] args)
+    {
+        return target.GetType().InvokeMember(
+            propertyName,
+            System.Reflection.BindingFlags.GetProperty,
+            null,
+            target,
+            args.Length == 0 ? null : args);
+    }
+
+    private static bool PortRuleMatches(string localPorts, int port)
+    {
+        if (string.IsNullOrWhiteSpace(localPorts)) return false;
+        var text = localPorts.Trim();
+        if (text == "*" || text.Equals("Any", StringComparison.OrdinalIgnoreCase)) return true;
+
+        var portText = port.ToString();
+        foreach (var segment in text.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        {
+            if (segment == portText) return true;
+            var dashIndex = segment.IndexOf('-');
+            if (dashIndex <= 0 || dashIndex >= segment.Length - 1) continue;
+            if (int.TryParse(segment[..dashIndex].Trim(), out var start)
+                && int.TryParse(segment[(dashIndex + 1)..].Trim(), out var end)
+                && port >= start && port <= end)
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /// <summary>
+    /// 检查 UU远程的 GameViewerServer 是否被迁移到了非当前主会话。
+    /// 该进程运行在子会话/其他会话时会抢占或干扰 RDP 子会话连接，这里只提示不自动杀进程。
+    /// </summary>
+    private static void CollectUuRemoteConflictIssue(List<Issue> issues)
+    {
+        try
+        {
+            using var currentProcess = Process.GetCurrentProcess();
+            var currentSessionId = currentProcess.SessionId;
+            var conflictSessions = new HashSet<int>();
+            foreach (var process in Process.GetProcessesByName("GameViewerServer"))
+            {
+                using (process)
+                {
+                    try
+                    {
+                        if (process.SessionId != currentSessionId)
+                            conflictSessions.Add(process.SessionId);
+                    }
+                    catch (InvalidOperationException)
+                    {
+                        // 进程刚好退出，忽略。
+                    }
+                }
+            }
+
+            if (conflictSessions.Count == 0) return;
+
+            issues.Add(new Issue(
+                "uu-remote-conflict",
+                "UU远程主会话冲突",
+                $"GameViewerServer 运行在会话 {string.Join(", ", conflictSessions.OrderBy(id => id))}"
+                + $"（当前主会话 {currentSessionId}）。",
+                "检测到 UU远程的 GameViewerServer 不在当前主会话中。它可能接管或迁移到桌面分身的子会话，"
+                + "导致桌面分身连接失败或画面异常。"
+                + Environment.NewLine + Environment.NewLine
+                + "处理：如果桌面分身连接异常，先退出 UU远程并确认托盘/任务管理器中没有残留 GameViewerServer，"
+                + "再重新启动桌面分身；本程序不会自动结束该进程。",
+                ChildSessionIssueSeverity.Notice,
+                CanAutoFix: false));
+        }
+        catch (Exception exception)
+        {
+            // 进程枚举受权限与进程退出竞争影响，查询失败只跳过提示，不影响桌面分身诊断主流程。
+            Logger.LogDebug($"检查 UU远程 GameViewerServer 失败：{exception.Message}");
+        }
     }
 
     /// <summary>
@@ -811,6 +1057,9 @@ internal static class ChildSessionEnvironmentCheck
                     2 => "StartPending",
                     3 => "StopPending",
                     4 => "Running",
+                    5 => "ContinuePending",
+                    6 => "PausePending",
+                    7 => "Paused",
                     _ => "Unknown"
                 }
                 : "Unknown";

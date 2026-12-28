@@ -71,7 +71,8 @@ namespace TrustStar.Services.Implementations
             {
                 if (!File.Exists(BankFilePath))
                 {
-                    _log.LogWarning($"[QUIZ] 题库文件不存在：{BankFilePath}");
+                    _log.LogWarning("[QUIZ] 题库文件不存在，无法加载题库");
+            _log.LogDebug($"[QUIZ] 题库文件路径：{BankFilePath}");
                     lock (_gate) { _byQuestionMsgId.Clear(); _byAnswerMsgId.Clear(); _bankLoaded = false; }
                     return false;
                 }
@@ -121,8 +122,12 @@ namespace TrustStar.Services.Implementations
                     _bankLoaded = _byQuestionMsgId.Count > 0;
                 }
 
-                if (_bankLoaded) _log.LogInfo($"[QUIZ] 题库已加载：{byQuestion.Count} 题（{BankFilePath}）");
-                else _log.LogWarning($"[QUIZ] 题库为空或格式不符：{BankFilePath}");
+                if (_bankLoaded) _log.LogDebug($"[QUIZ] 题库已加载：{byQuestion.Count} 题（{BankFilePath}）");
+                else
+                {
+                    _log.LogWarning("[QUIZ] 题库为空或格式不符，无法加载");
+                    _log.LogDebug($"[QUIZ] 题库文件：{BankFilePath}");
+                }
                 return _bankLoaded;
             }
             catch (Exception ex)
@@ -204,7 +209,7 @@ namespace TrustStar.Services.Implementations
                         };
                         changed = _snapshot;
                     }
-                    _log.LogInfo("[QUIZ] 收到活动结束语（50329012）");
+                    _log.LogDebug("[QUIZ] 收到活动结束语（50329012）");
                 }
                 else if (msgId >= OpeningMsgIdStart && msgId < QuestionMsgIdMin)
                 {

@@ -42,8 +42,8 @@ namespace TrustStar.Services.Capture
 
         [StructLayout(LayoutKind.Sequential)] private struct BITMAPINFO { public BITMAPINFOHEADER bmiHeader; public uint bmiColors; }
 
-        // 线程本地内存池，彻底消除高频 new byte[] 带来的 GC 卡顿
-        [ThreadStatic] private static byte[]? _pixScratch;
+        // 实例级像素缓冲：Capture 由调用方串行化，实例内复用即可；Release 时置空，避免 4K 整帧缓冲跟随后台线程常驻。
+        private byte[]? _pixScratch;
 
         // ============ 引擎化模式（WGC / DWM）：常驻会话，失败回退 PrintWindow ============
         // 每个引擎跨帧复用（Start 成本高）；hwnd 变化重建；连续启动失败 3 次后本实例内固定回退。
@@ -235,6 +235,7 @@ namespace TrustStar.Services.Capture
             StopWgcEngine();
             StopDwmEngine();
             StopBitBltSession();
+            _pixScratch = null;
         }
 
         private void StopBitBltSession()

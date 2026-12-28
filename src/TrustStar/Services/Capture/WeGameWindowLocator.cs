@@ -74,6 +74,7 @@ namespace TrustStar.Services.Capture
         [DllImport("user32.dll")] private static extern bool IsWindow(IntPtr hWnd);
         [DllImport("user32.dll")] private static extern bool IsWindowVisible(IntPtr hWnd);
         [DllImport("user32.dll")] private static extern bool IsIconic(IntPtr hWnd);
+        [DllImport("user32.dll")] private static extern bool IsZoomed(IntPtr hWnd);
         [DllImport("user32.dll")] private static extern bool ShowWindow(IntPtr hWnd, int cmd);
         [DllImport("user32.dll")] private static extern bool SetWindowPos(IntPtr hWnd, IntPtr insertAfter, int x, int y, int cx, int cy, uint flags);
         [DllImport("user32.dll")] private static extern bool SetForegroundWindow(IntPtr hWnd);
@@ -103,6 +104,20 @@ namespace TrustStar.Services.Capture
             public bool WasVisible { get; init; }
             public bool WasTopMost { get; init; }
             public IntPtr PreviousForeground { get; init; }
+        }
+
+        /// <summary>一个 WeGame 顶层窗口及其 CEF 页面内容子窗口的候选信息。</summary>
+        internal sealed class WindowCandidate
+        {
+            public IntPtr Top { get; init; }
+            public IntPtr Content { get; init; }
+            public ScreenRect ContentRect { get; init; }
+            public bool Visible { get; init; }
+            public bool Iconic { get; init; }
+            public bool IsCefTop { get; init; }
+            public bool HitsSelf { get; init; }
+            public bool IsForeground { get; init; }
+            public long Area { get; init; }
         }
 
         public static bool IsAlive(IntPtr hwnd) => hwnd != IntPtr.Zero && IsWindow(hwnd);
@@ -137,15 +152,16 @@ namespace TrustStar.Services.Capture
         }
 
         /// <summary>
-        /// 查找 WeGame 的顶层窗口与页面内容子窗口。优先可见窗口，其次 CefTopWindow，再次内容面积最大的窗口。
+        /// 枚举 WeGame 的顶层窗口与页面内容子窗口。EnumWindows 按 z-order 从上到下回调，
+        /// 同一进程可能同时存在多个 CefTopWindow（主窗口、启动页弹窗等），这里把每个候选都带上
+        /// 是否前台、内容区中心是否真正命中自己等信息，供调用方选出用户当前实际看到的那个窗口。
         /// </summary>
-        public static bool TryFindWeGameWindows(out IntPtr topWindow, out IntPtr contentWindow)
+        public static List<WindowCandidate> EnumerateWeGameWindows()
         {
-            topWindow = IntPtr.Zero;
-            contentWindow = IntPtr.Zero;
-
+            var candidates = new List<WindowCandidate>();
             var browserPaths = new Dictionary<uint, string>();
-            var candidates = new List<(IntPtr Top, IntPtr Content, bool Visible, bool IsCefTop, long Area)>();
+            IntPtr foreground = GetForegroundWindow();
+            IntPtr foregroundRoot = foreground != IntPtr.Zero ? GetAncestorOrSelfRoot(foreground) : IntPtr.Zero;
 
             EnumWindows((top, _) =>
             {
@@ -156,25 +172,69 @@ namespace TrustStar.Services.Capture
                 if (content == IntPtr.Zero) return true;
                 var rect = GetClientArea(content);
                 if (rect.IsEmpty || rect.Width < 200 || rect.Height < 200) return true;
-                long area = (long)rect.Width * rect.Height;
-                bool visible = IsWindowVisible(top);
+
                 string cls = ReadClassName(top);
                 string title = ReadWindowTitle(top);
                 bool isCefTop = cls == CefTopWindowClass || title.Contains("Wegame", StringComparison.OrdinalIgnoreCase);
-                candidates.Add((top, content, visible, isCefTop, area));
+                bool visible = IsWindowVisible(top);
+                bool iconic = IsIconic(top);
+
+                bool hitsSelf = false;
+                if (visible && !iconic)
+                {
+                    int centerX = rect.Left + rect.Width / 2;
+                    int centerY = rect.Top + rect.Height / 2;
+                    IntPtr hit = WindowFromPoint(new POINT { X = centerX, Y = centerY });
+                    if (hit != IntPtr.Zero) hitsSelf = GetAncestorOrSelfRoot(hit) == top;
+                }
+
+                candidates.Add(new WindowCandidate
+                {
+                    Top = top,
+                    Content = content,
+                    ContentRect = rect,
+                    Visible = visible,
+                    Iconic = iconic,
+                    IsCefTop = isCefTop,
+                    HitsSelf = hitsSelf,
+                    IsForeground = foregroundRoot == top || foreground == top,
+                    Area = (long)rect.Width * rect.Height
+                });
                 return true;
             }, IntPtr.Zero);
 
+            return candidates;
+        }
+
+        private static bool IsBetterCandidate(WindowCandidate c, WindowCandidate best)
+        {
+            // 1) 内容区中心真正命中自己的窗口优先，避免选到被压在后面的另一个 CEF 窗口
+            if (c.HitsSelf != best.HitsSelf) return c.HitsSelf;
+            // 2) 用户当前正在看的 WeGame 窗口优先（多 CefTopWindow 同时存在时最关键）
+            if (c.IsForeground != best.IsForeground) return c.IsForeground;
+            bool cUsable = c.Visible && !c.Iconic;
+            bool bestUsable = best.Visible && !best.Iconic;
+            if (cUsable != bestUsable) return cUsable;
+            if (c.Visible != best.Visible) return c.Visible;
+            if (c.IsCefTop != best.IsCefTop) return c.IsCefTop;
+            return c.Area > best.Area;
+        }
+
+        /// <summary>
+        /// 查找 WeGame 的顶层窗口与页面内容子窗口。优先前台窗口，其次内容区中心可见的窗口，再次可见且面积最大的 CefTopWindow。
+        /// </summary>
+        public static bool TryFindWeGameWindows(out IntPtr topWindow, out IntPtr contentWindow)
+        {
+            topWindow = IntPtr.Zero;
+            contentWindow = IntPtr.Zero;
+
+            var candidates = EnumerateWeGameWindows();
             if (candidates.Count == 0) return false;
 
-            var best = candidates[0];
+            WindowCandidate best = candidates[0];
             for (int i = 1; i < candidates.Count; i++)
             {
-                var c = candidates[i];
-                bool better = c.Visible != best.Visible ? c.Visible
-                    : c.IsCefTop != best.IsCefTop ? c.IsCefTop
-                    : c.Area > best.Area;
-                if (better) best = c;
+                if (IsBetterCandidate(candidates[i], best)) best = candidates[i];
             }
 
             topWindow = best.Top;
@@ -190,7 +250,9 @@ namespace TrustStar.Services.Capture
         {
             topWindow = IntPtr.Zero;
             var browserPaths = new Dictionary<uint, string>();
-            var candidates = new List<(IntPtr Top, bool Visible, bool IsMainCef, long Area)>();
+            IntPtr foreground = GetForegroundWindow();
+            IntPtr foregroundRoot = foreground != IntPtr.Zero ? GetAncestorOrSelfRoot(foreground) : IntPtr.Zero;
+            var candidates = new List<(IntPtr Top, bool Visible, bool Iconic, bool IsMainCef, bool IsForeground, long Area)>();
 
             EnumWindows((top, _) =>
             {
@@ -206,7 +268,8 @@ namespace TrustStar.Services.Capture
                 GetWindowRect(top, out RECT rect);
                 long width = Math.Max(0, rect.Right - rect.Left);
                 long height = Math.Max(0, rect.Bottom - rect.Top);
-                candidates.Add((top, IsWindowVisible(top), isMainCef, width * height));
+                candidates.Add((top, IsWindowVisible(top), IsIconic(top), isMainCef,
+                    foregroundRoot == top || foreground == top, width * height));
                 return true;
             }, IntPtr.Zero);
 
@@ -216,14 +279,45 @@ namespace TrustStar.Services.Capture
             for (int i = 1; i < candidates.Count; i++)
             {
                 var c = candidates[i];
-                bool better = c.IsMainCef != best.IsMainCef ? c.IsMainCef
-                    : c.Visible != best.Visible ? c.Visible
+                bool better = c.IsForeground != best.IsForeground ? c.IsForeground
+                    : (c.Visible && !c.Iconic) != (best.Visible && !best.Iconic) ? (c.Visible && !c.Iconic)
+                    : c.IsMainCef != best.IsMainCef ? c.IsMainCef
                     : c.Area > best.Area;
                 if (better) best = c;
             }
 
             topWindow = best.Top;
             return true;
+        }
+
+        /// <summary>
+        /// 唤醒 WeGame：优先按完整窗口找，找不到内容子窗口时退回只找顶层窗口。
+        /// 只恢复可见性/最小化状态，不改变置顶，因此不会破坏调用方后续的还原快照。
+        /// </summary>
+        public static bool TryWakeWeGame(out IntPtr topWindow, out IntPtr contentWindow, out bool wasVisible)
+        {
+            topWindow = IntPtr.Zero;
+            contentWindow = IntPtr.Zero;
+            wasVisible = false;
+
+            if (TryFindWeGameWindows(out IntPtr top, out IntPtr content))
+            {
+                topWindow = top;
+                contentWindow = content;
+                wasVisible = IsWindowVisible(top) && !IsIconic(top);
+                RestoreWindowVisibility(top);
+                return true;
+            }
+
+            if (TryFindWeGameTopWindow(out IntPtr topOnly))
+            {
+                topWindow = topOnly;
+                wasVisible = IsWindowVisible(topOnly) && !IsIconic(topOnly);
+                RestoreWindowVisibility(topOnly);
+                return true;
+            }
+
+            return false;
         }
 
         /// <summary>在指定顶层窗口内找面积最大的页面内容子窗口。</summary>
@@ -262,37 +356,60 @@ namespace TrustStar.Services.Capture
             };
         }
 
-        /// <summary>强制把 WeGame 顶层窗口置顶并激活（含最小化/托盘唤出），返回当前是否已处于前台。</summary>
+        /// <summary>强制把 WeGame 顶层窗口置顶并激活（含最小化/托盘唤出、离屏窗口拉回），返回当前是否已处于前台。</summary>
         public static bool ForceTopMostForeground(IntPtr topWindow)
         {
             if (!IsAlive(topWindow)) return false;
             if (IsIconic(topWindow)) ShowWindow(topWindow, SwRestore);
             else if (!IsWindowVisible(topWindow)) ShowWindow(topWindow, SwShow);
+            EnsureWindowOnScreen(topWindow);
             SetWindowPos(topWindow, HwndTopMost, 0, 0, 0, 0, SwpNoMove | SwpNoSize | SwpShowWindow);
 
             if (GetForegroundWindow() != topWindow)
             {
                 IntPtr fg = GetForegroundWindow();
                 uint fgThread = fg == IntPtr.Zero ? 0 : GetWindowThreadProcessId(fg, out _);
+                uint targetThread = GetWindowThreadProcessId(topWindow, out _);
                 uint curThread = GetCurrentThreadId();
-                bool attached = false;
+                bool attachedFg = false;
+                bool attachedTarget = false;
                 try
                 {
                     if (fgThread != 0 && fgThread != curThread)
-                        attached = AttachThreadInput(curThread, fgThread, true);
+                        attachedFg = AttachThreadInput(curThread, fgThread, true);
+                    if (targetThread != 0 && targetThread != curThread)
+                        attachedTarget = AttachThreadInput(curThread, targetThread, true);
+                    ShowWindow(topWindow, SwShow);
                     BringWindowToTop(topWindow);
                     SetForegroundWindow(topWindow);
                 }
                 finally
                 {
-                    if (attached) AttachThreadInput(curThread, fgThread, false);
+                    if (attachedTarget) AttachThreadInput(curThread, targetThread, false);
+                    if (attachedFg) AttachThreadInput(curThread, fgThread, false);
                 }
             }
 
             if (GetForegroundWindow() != topWindow)
                 SwitchToThisWindow(topWindow, true);
 
+            // 激活后再确认一次置顶，避免切换前台时被其他窗口抢到上面
+            SetWindowPos(topWindow, HwndTopMost, 0, 0, 0, 0, SwpNoMove | SwpNoSize | SwpShowWindow);
             return GetForegroundWindow() == topWindow;
+        }
+
+        /// <summary>取消窗口置顶（多窗口切换时先释放旧目标，避免旧窗口压在游戏上方）。</summary>
+        public static void ReleaseTopMost(IntPtr topWindow)
+        {
+            if (!IsAlive(topWindow)) return;
+            try
+            {
+                SetWindowPos(topWindow, HwndNotTopMost, 0, 0, 0, 0, SwpNoMove | SwpNoSize | SwpNoActivate);
+            }
+            catch
+            {
+                // 释放失败不影响主流程
+            }
         }
 
         /// <summary>仅把最小化/隐藏的 WeGame 窗口恢复可见（不置顶、不抢前台，前台释放交给后续流程统一还原）。</summary>
@@ -318,7 +435,34 @@ namespace TrustStar.Services.Capture
             IntPtr hit = WindowFromPoint(new POINT { X = screenX, Y = screenY });
             if (hit == IntPtr.Zero) return false;
             if (hit == topWindow || IsChild(topWindow, hit)) return true;
-            return GetAncestor(hit, GaRoot) == topWindow;
+            return GetAncestorOrSelfRoot(hit) == topWindow;
+        }
+
+        /// <summary>屏幕物理坐标处最上层窗口的根窗口是否属于 WeGame（用于多 CefTopWindow 落点校验）。</summary>
+        public static bool TryGetWeGameRootAtPoint(int screenX, int screenY, out IntPtr rootWindow, out IntPtr contentWindow)
+        {
+            rootWindow = IntPtr.Zero;
+            contentWindow = IntPtr.Zero;
+            IntPtr hit = WindowFromPoint(new POINT { X = screenX, Y = screenY });
+            if (hit == IntPtr.Zero) return false;
+            IntPtr root = GetAncestorOrSelfRoot(hit);
+            if (!IsWeGameWindowRoot(root)) return false;
+            rootWindow = root;
+            contentWindow = FindContentWindow(root);
+            return true;
+        }
+
+        /// <summary>该顶层窗口是否属于 WeGame（按进程与窗口类型判断，不绑定具体句柄）。</summary>
+        public static bool IsWeGameWindowRoot(IntPtr hwnd)
+        {
+            if (!IsAlive(hwnd)) return false;
+            GetWindowThreadProcessId(hwnd, out uint pid);
+            if (!IsWeGameRelatedProcess(pid, new Dictionary<uint, string>())) return false;
+            string cls = ReadClassName(hwnd);
+            string title = ReadWindowTitle(hwnd);
+            return cls == CefTopWindowClass
+                || title.Contains("Wegame", StringComparison.OrdinalIgnoreCase)
+                || FindContentWindow(hwnd) != IntPtr.Zero;
         }
 
         /// <summary>描述屏幕坐标处实际命中的窗口，点击前置校验失败时用于日志排查。</summary>
@@ -326,7 +470,7 @@ namespace TrustStar.Services.Capture
         {
             IntPtr hit = WindowFromPoint(new POINT { X = screenX, Y = screenY });
             if (hit == IntPtr.Zero) return "无窗口";
-            IntPtr root = GetAncestor(hit, GaRoot);
+            IntPtr root = GetAncestorOrSelfRoot(hit);
             return $"hit=0x{hit.ToInt64():X} class={ReadClassName(hit)} title=\"{ReadWindowTitle(hit)}\" root=0x{root.ToInt64():X} rootClass={ReadClassName(root)} rootTitle=\"{ReadWindowTitle(root)}\"";
         }
 
@@ -359,6 +503,13 @@ namespace TrustStar.Services.Capture
             if (!IsAlive(topWindow) || !IsAlive(contentWindow) || targetWidth <= 0 || targetHeight <= 0)
                 return false;
 
+            // 最大化窗口直接 SetWindowPos 不会改变实际大小，先还原为普通窗口再调整
+            if (IsZoomed(topWindow))
+            {
+                ShowWindow(topWindow, SwRestore);
+                Thread.Sleep(180);
+            }
+
             for (int attempt = 0; attempt < 2; attempt++)
             {
                 var content = GetClientArea(contentWindow);
@@ -382,8 +533,11 @@ namespace TrustStar.Services.Capture
                 && Math.Abs(final.Height - targetHeight) <= 2;
         }
 
-        /// <summary>恢复窗口原位置/大小/最小化/托盘状态，取消置顶，并把前台归还给之前的窗口。</summary>
-        public static void RestoreAfterCapture(IntPtr topWindow, PlacementSnapshot snapshot)
+        /// <summary>
+        /// 恢复窗口原位置/大小/最小化/托盘状态并取消置顶；restoreForeground=false 时只还原窗口本身，
+        /// 由调用方在所有被操作窗口都还原完成后统一归还前台。
+        /// </summary>
+        public static void RestoreAfterCapture(IntPtr topWindow, PlacementSnapshot snapshot, bool restoreForeground = true)
         {
             if (!IsAlive(topWindow)) return;
             try
@@ -395,20 +549,81 @@ namespace TrustStar.Services.Capture
                 SetWindowPlacement(topWindow, ref placement);
                 if (!snapshot.WasVisible) ShowWindow(topWindow, SwHide);
 
-                // 仅在当前前台仍是 WeGame（或没有前台）时归还，避免把用户正在使用的新窗口再抢走
-                IntPtr foreground = GetForegroundWindow();
-                if ((foreground == topWindow || foreground == IntPtr.Zero)
-                    && snapshot.PreviousForeground != IntPtr.Zero
-                    && snapshot.PreviousForeground != topWindow
-                    && IsWindow(snapshot.PreviousForeground))
+                if (restoreForeground)
                 {
-                    SetForegroundWindow(snapshot.PreviousForeground);
+                    // 仅在当前前台仍是 WeGame（或没有前台）时归还，避免把用户正在使用的新窗口或刚启动的游戏抢走
+                    IntPtr foreground = GetForegroundWindow();
+                    if ((foreground == topWindow || foreground == IntPtr.Zero)
+                        && snapshot.PreviousForeground != IntPtr.Zero
+                        && snapshot.PreviousForeground != topWindow
+                        && IsWindow(snapshot.PreviousForeground))
+                    {
+                        SetForegroundWindow(snapshot.PreviousForeground);
+                    }
                 }
             }
             catch
             {
                 // 恢复失败不影响主流程
             }
+        }
+
+        /// <summary>
+        /// 所有被操作窗口都还原后归还前台：仅当当前前台仍是 WeGame（或为空）时，
+        /// 且启动前的前台不是 WeGame 自己，才恢复到启动前的窗口，避免把即将进入前台的游戏抢走。
+        /// </summary>
+        public static void RestoreForeground(IntPtr previousForeground, ICollection<IntPtr> weGameWindows)
+        {
+            try
+            {
+                IntPtr foreground = GetForegroundWindow();
+                bool foregroundIsWeGame = foreground == IntPtr.Zero
+                    || weGameWindows.Contains(foreground)
+                    || IsWeGameWindowRoot(foreground);
+                if (!foregroundIsWeGame) return;
+                if (previousForeground == IntPtr.Zero
+                    || previousForeground == foreground
+                    || weGameWindows.Contains(previousForeground)
+                    || IsWeGameWindowRoot(previousForeground)
+                    || !IsWindow(previousForeground))
+                    return;
+                SetForegroundWindow(previousForeground);
+            }
+            catch
+            {
+                // 归还前台失败不影响主流程
+            }
+        }
+
+        private static IntPtr GetAncestorOrSelfRoot(IntPtr hwnd)
+        {
+            if (hwnd == IntPtr.Zero) return IntPtr.Zero;
+            IntPtr root = GetAncestor(hwnd, GaRoot);
+            return root != IntPtr.Zero ? root : hwnd;
+        }
+
+        private static void EnsureWindowOnScreen(IntPtr topWindow)
+        {
+            if (!GetWindowRect(topWindow, out RECT rc)) return;
+            int width = rc.Right - rc.Left;
+            int height = rc.Bottom - rc.Top;
+            if (width <= 0 || height <= 0) return;
+
+            IntPtr monitor = MonitorFromWindow(topWindow, MonitorDefaultToNearest);
+            if (monitor == IntPtr.Zero) return;
+            var info = new MONITORINFO { Size = Marshal.SizeOf<MONITORINFO>() };
+            if (!GetMonitorInfo(monitor, ref info)) return;
+
+            bool intersects = rc.Right > info.Work.Left && rc.Left < info.Work.Right
+                && rc.Bottom > info.Work.Top && rc.Top < info.Work.Bottom;
+            if (intersects) return;
+
+            // 托盘隐藏有时会把窗口挪到屏幕外，显示时拉回当前显示器工作区中央
+            int workWidth = info.Work.Right - info.Work.Left;
+            int workHeight = info.Work.Bottom - info.Work.Top;
+            int x = info.Work.Left + Math.Max(0, (workWidth - width) / 2);
+            int y = info.Work.Top + Math.Max(0, (workHeight - height) / 2);
+            SetWindowPos(topWindow, IntPtr.Zero, x, y, width, height, SwpNoZOrder | SwpNoActivate);
         }
 
         private static bool IsWeGameRelatedProcess(uint pid, Dictionary<uint, string> browserPaths)

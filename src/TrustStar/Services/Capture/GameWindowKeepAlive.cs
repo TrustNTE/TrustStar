@@ -94,7 +94,7 @@ namespace TrustStar.Services.Capture
                     if (!_restoreLogged)
                     {
                         _restoreLogged = true;
-                        _log.LogInfo("[截图引擎] 检测到游戏窗口被缩小到任务栏，已强制唤醒并保持窗口显示");
+                        _log.LogInfo("[截图引擎] 已恢复被最小化的游戏窗口并保持显示");
                     }
                 }
                 else

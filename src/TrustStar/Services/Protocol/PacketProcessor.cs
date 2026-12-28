@@ -30,6 +30,8 @@ namespace TrustStar.Services.Protocol
         private const int MsgReturn = 3;
         private const int MsgFrameDown = 6;
 
+        private const int MethodSyncSceneInfo = 0x03;
+        private const int MethodTeleportNotice = 0x05;
         private const int MethodSyncNearEntities = 0x06;
         private const int MethodShowMessage = 0x08;
         private const int MethodSyncContainerData = 0x15;
@@ -63,11 +65,21 @@ namespace TrustStar.Services.Protocol
             public long TargetUuid;
             public long Hp;
             public long MaxHp;
+            public DateTime LastUpdateUtc;
         }
+        private const int MaxEnemyStateEntries = 512;
+        private const double EnemyStateTtlSeconds = 120;
         private readonly object _enemyGate = new();
         private readonly Dictionary<long, EnemyEntityState> _enemyStates = new();
+        private DateTime _lastEnemyPruneUtc = DateTime.MinValue;
 
         public long CurrentUserUid => _currentUserUuid != 0 ? _currentUserUuid >> 16 : 0;
+
+        /// <summary>场景服 0x15 SyncContainerData 原始字节（已解压）。在抓包线程触发。</summary>
+        public event Action<byte[]>? SyncContainerDataReceived;
+
+        /// <summary>场景服 0x05 传送通知（异次元惩戒进场 295 / 出场 298，带落点坐标）。在抓包线程触发。</summary>
+        public event Action<TeleportNoticeEvent>? TeleportNoticeReceived;
 
         /// <summary>场景服 0x08 文本消息推送（软弹弹问答出题/公布答案等）。在抓包线程触发。</summary>
         public event Action<ShowMessageEvent>? ShowMessageReceived;
@@ -92,6 +104,9 @@ namespace TrustStar.Services.Protocol
 
         /// <summary>自身实体的场景属性变化（attr 340/341/342/343）。在抓包线程触发。</summary>
         public event Action<SelfSceneInfo>? SelfSceneUpdated;
+
+        /// <summary>其他玩家实体（type=10，uuid≠自己）的观测：0x06 近邻快照 / 0x2d 增量。在抓包线程触发。</summary>
+        public event Action<OtherPlayerObservedEvent>? OtherPlayerObserved;
 
         /// <summary>TeamNtf 队伍基础信息（队长/队伍 ID/成员数）变化。在抓包线程触发。</summary>
         public event Action<TeamInfoUpdatedEvent>? TeamInfoUpdated;
@@ -124,6 +139,12 @@ namespace TrustStar.Services.Protocol
         /// <summary>清空已累计的自身场景属性，换场景后等待新场景的首包属性重新建立状态。</summary>
         public void ResetSelfSceneContext()
         {
+            // 换场景后旧怪物的实体 UUID 不再出现，若一直保留会随跨场景挂机无限增长；随场景上下文一起清掉。
+            lock (_enemyGate)
+            {
+                _enemyStates.Clear();
+                _lastEnemyPruneUtc = DateTime.MinValue;
+            }
             lock (_selfSceneGate)
             {
                 _selfSceneName = null;
@@ -165,6 +186,8 @@ namespace TrustStar.Services.Protocol
             }
             return methodId switch
             {
+                MethodSyncSceneInfo => "SyncSceneInfo",
+                MethodTeleportNotice => "TeleportNotice",
                 MethodSyncNearEntities => "SyncNearEntities",
                 MethodShowMessage => "ShowMessage",
                 MethodSyncContainerData => "SyncContainerData",
@@ -183,10 +206,20 @@ namespace TrustStar.Services.Protocol
             return data.Length > n ? hex + "..." : hex;
         }
 
+        private void LogEventHandlerError(string eventName, Exception ex)
+        {
+            _log.LogError($"[PROTO] {eventName} 事件处理异常：{ex.GetType().Name}: {ex.Message}");
+            _log.LogDebug($"[PROTO] {eventName} 事件处理异常堆栈：{ex}");
+        }
+
         public void ProcessPacket(byte[] packets)
         {
             try { ProcessPacketCore(packets, 0); }
-            catch (Exception ex) { _log.LogPacket($"[PROTO] 解析失败：{ex.Message}"); }
+            catch (Exception ex)
+            {
+                _log.LogError($"[PROTO] 解析数据包失败：{ex.GetType().Name}: {ex.Message}");
+                _log.LogDebug($"[PROTO] 解析数据包失败堆栈：{ex}");
+            }
         }
 
         private void ProcessPacketCore(byte[] buf, int depth)
@@ -225,6 +258,8 @@ namespace TrustStar.Services.Protocol
                                 var decompressed = TryDecompress(nested);
                                 if (decompressed == null)
                                 {
+                                    _log.LogWarning("[PROTO] FrameDown 数据解压失败，已跳过该帧");
+                                    _log.LogDebug($"[PROTO] FrameDown 解压失败 len={nestedRawLen}");
                                     _log.LogPacket($"FrameDown 解压失败 len={nestedRawLen}");
                                     break;
                                 }
@@ -273,6 +308,8 @@ namespace TrustStar.Services.Protocol
                 var decompressed = TryDecompress(payload);
                 if (decompressed == null)
                 {
+                    _log.LogWarning("[PROTO] 数据帧解压失败，已跳过该数据帧");
+                    _log.LogDebug($"[PROTO] 数据帧解压失败：{svcName} method=0x{methodId:X}({methodName}) len={rawLen}");
                     _log.LogPacket($"RX 解压失败 {svcName} method=0x{methodId:X}({methodName}) len={rawLen}");
                     return;
                 }
@@ -302,6 +339,8 @@ namespace TrustStar.Services.Protocol
 
             switch (methodId)
             {
+                case MethodSyncSceneInfo: ProcessSyncSceneInfo(payload); break;
+                case MethodTeleportNotice: ProcessTeleportNotice(payload); break;
                 case MethodSyncNearEntities: ProcessSyncNearEntities(payload); break;
                 case MethodShowMessage: ProcessShowMessage(payload); break;
                 case MethodSyncContainerData: ProcessSyncContainerData(payload); break;
@@ -416,8 +455,63 @@ namespace TrustStar.Services.Protocol
             }
             catch (Exception ex)
             {
-                _log.LogPacket($"[PROTO] TeamNtf method={methodId} 解析异常：{ex.Message}");
+                _log.LogError($"[PROTO] TeamNtf 通知处理异常（method={methodId}）：{ex.GetType().Name}: {ex.Message}");
+                _log.LogDebug($"[PROTO] TeamNtf 通知处理异常堆栈（method={methodId}）：{ex}");
             }
+        }
+
+        /// <summary>
+        /// 场景服 Notify method 0x03：场景全量同步（切图 / 回到大世界 / 场景重载时下发）。
+        /// field1 是场景属性（340 场景名 / 341 场景基础 ID / 342 场景实例 UUID / 343 分线），
+        /// field2 是自身实体全量属性（含 attr 52 坐标、attr 53 朝向、场景属性等）。
+        /// 注意：其他地图切到游星岛后 0x2e 不会带场景属性，场景/坐标就靠这里的全量同步刷新。
+        /// </summary>
+        private void ProcessSyncSceneInfo(byte[] payload)
+        {
+            var info = DecodeSceneSyncInfo(payload);
+            if (info == null)
+            {
+                _log.LogWarning("[PROTO] SyncSceneInfo 解码失败，已忽略该数据包");
+                _log.LogDebug($"[PROTO] SyncSceneInfo 解码失败 len={payload.Length}");
+                _log.LogPacket($"SyncSceneInfo 解码失败 len={payload.Length} payload={HexPreview(payload)}");
+                return;
+            }
+            _log.LogPacket($"SyncSceneInfo sceneAttrs={info.SceneAttrs?.Attrs.Count ?? 0} self={(info.Self != null ? $"uuid={info.Self.Uuid} type={info.Self.EntType} attrs={info.Self.Attrs?.Attrs.Count ?? 0}" : "无")}");
+
+            if (info.SceneAttrs != null)
+                ExtractSelfSceneFromAttrs(info.SceneAttrs);
+
+            if (info.Self != null && info.Self.Uuid != 0)
+            {
+                if (info.Self.Uuid != _currentUserUuid)
+                {
+                    _currentUserUuid = info.Self.Uuid;
+                    string uid = (_currentUserUuid >> 16).ToString();
+                    _stats.CurrentPlayerUid = uid;
+                    _log.LogPacket($"识别当前玩家 UID：{uid}");
+                }
+                // 自身实体的场景属性 / 坐标与 0x2e 同一份格式，复用同一套处理（同一份属性只通知一次）
+                ExtractSelfSceneFromAttrs(info.Self.Attrs);
+                var selfDelta = new AoiSyncDelta { Uuid = info.Self.Uuid, Attrs = info.Self.Attrs };
+                ProcessAoiSyncDelta(selfDelta);
+                ExtractSelfPose(selfDelta);
+            }
+        }
+
+        private void ProcessTeleportNotice(byte[] payload)
+        {
+            var evt = DecodeTeleportNotice(payload);
+            if (evt == null)
+            {
+                _log.LogWarning("[PROTO] TeleportNotice 解码失败，已忽略该数据包");
+                _log.LogDebug($"[PROTO] TeleportNotice 解码失败 len={payload.Length}");
+                _log.LogPacket($"TeleportNotice 解码失败 len={payload.Length} payload={HexPreview(payload)}");
+                return;
+            }
+            string rot = evt.HasRotation ? evt.Rotation.ToString("F1") : "-";
+            _log.LogPacket($"TeleportNotice sceneId={evt.SceneId} type={(evt.HasTeleportType ? evt.TeleportType.ToString() : "-")} fxId={evt.FxId} pos=({evt.X:F2},{evt.Y:F2},{evt.Z:F2}) rot={rot}");
+            try { TeleportNoticeReceived?.Invoke(evt); }
+            catch (Exception ex) { LogEventHandlerError("TeleportNotice", ex); }
         }
 
         private void ProcessShowMessage(byte[] payload)
@@ -428,31 +522,42 @@ namespace TrustStar.Services.Protocol
             {
                 _log.LogPacket($"BossDeadlySkillCD kind={dbm.Kind} skillLevelId={dbm.SkillLevelId} skillId={dbm.SkillId} 持续={dbm.DurationSeconds}s 次数={dbm.ValidCount} serverTime={dbm.ServerTimeMs}");
                 try { BossDeadlySkillCdReceived?.Invoke(dbm); }
-                catch (Exception ex) { _log.LogPacket($"[PROTO] BossDeadlySkillCD 事件处理异常：{ex.Message}"); }
+                catch (Exception ex) { LogEventHandlerError("BossDeadlySkillCd", ex); }
                 return;
             }
 
             var message = DecodeShowMessage(payload);
             if (message == null)
             {
+                _log.LogWarning("[PROTO] ShowMessage 解码失败，已忽略该数据包");
+                _log.LogDebug($"[PROTO] ShowMessage 解码失败 len={payload.Length}");
                 _log.LogPacket($"ShowMessage 解码失败 len={payload.Length} payload={HexPreview(payload)}");
                 return;
             }
             _log.LogPacket($"ShowMessage code={message.Code} msgId={message.MessageId} args=[{string.Join(",", message.Args)}]");
             try { ShowMessageReceived?.Invoke(message); }
-            catch (Exception ex) { _log.LogPacket($"[PROTO] ShowMessage 事件处理异常：{ex.Message}"); }
+            catch (Exception ex) { LogEventHandlerError("ShowMessage", ex); }
         }
 
         private void ProcessSyncNearDeltaInfo(byte[] payload)
         {
             List<AoiSyncDelta> deltas;
             try { deltas = DecodeSyncNearDeltaInfo(payload); }
-            catch (Exception ex) { _log.LogPacket($"[PROTO] SyncNearDeltaInfo 外层解析失败：{ex.Message}"); return; }
+            catch (Exception ex)
+            {
+                _log.LogError($"[PROTO] SyncNearDeltaInfo 外层解析失败：{ex.GetType().Name}: {ex.Message}");
+                _log.LogDebug($"[PROTO] SyncNearDeltaInfo 外层解析失败堆栈：{ex}");
+                return;
+            }
             _log.LogPacket($"SyncNearDeltaInfo deltas={deltas.Count}");
             foreach (var delta in deltas)
             {
                 try { ProcessAoiSyncDelta(delta); }
-                catch (Exception ex) { _log.LogPacket($"[PROTO] 单条 delta 处理失败：{ex.Message}"); }
+                catch (Exception ex)
+                {
+                    _log.LogWarning($"[PROTO] 单条 delta 处理失败：{ex.GetType().Name}: {ex.Message}");
+                    _log.LogDebug($"[PROTO] 单条 delta 处理失败堆栈：{ex}");
+                }
             }
         }
 
@@ -501,7 +606,7 @@ namespace TrustStar.Services.Protocol
             _log.LogPacket($"自身坐标 X={x:F1} Y={y:F1} Z={z:F1}" + (hasForward ? $" 朝向=({fx:F1},{fy:F1},{fz:F1})" : string.Empty));
             var pose = new SelfWorldPose(x, y, z, hasForward, fx, fy, fz);
             try { SelfPoseUpdated?.Invoke(pose); }
-            catch (Exception ex) { _log.LogPacket($"[PROTO] SelfPose 事件处理异常：{ex.Message}"); }
+            catch (Exception ex) { LogEventHandlerError("SelfPose", ex); }
         }
 
         /// <summary>
@@ -604,7 +709,7 @@ namespace TrustStar.Services.Protocol
 
             _log.LogPacket($"自身场景属性：name={info.RawSceneName ?? "-"} id={info.SceneBasicId} uuid={info.SceneUuid} channel={info.Channel}");
             try { SelfSceneUpdated?.Invoke(info); }
-            catch (Exception ex) { _log.LogPacket($"[PROTO] SelfScene 事件处理异常：{ex.Message}"); }
+            catch (Exception ex) { LogEventHandlerError("SelfScene", ex); }
         }
 
         private void ProcessAoiSyncDelta(AoiSyncDelta delta)
@@ -617,7 +722,11 @@ namespace TrustStar.Services.Protocol
             long targetUid = delta.Uuid >> 16;
 
             // AOI 增量里的 Attrs 同样会携带 AttrName 等玩家属性，之前漏解析导致部分玩家一直显示「玩家 UID」
-            if (isTargetPlayer) ApplyPlayerAttrs(targetUid, delta.Attrs);
+            if (isTargetPlayer)
+            {
+                ApplyPlayerAttrs(targetUid, delta.Attrs);
+                RaiseOtherPlayerObserved(delta.Uuid, delta.Attrs);
+            }
             else ApplyEnemyAttrs(delta.Uuid, delta.Attrs);
 
             // 场景流 field11 = BuffEffectSync：AddTo 携带 BuffID，Remove 只有运行时 BuffUuid，由 DpsStatistics 按 Uuid 关联
@@ -639,7 +748,7 @@ namespace TrustStar.Services.Protocol
                         TriggerTime = buff.TriggerTime
                     });
                 }
-                catch (Exception ex) { _log.LogPacket($"[PROTO] BuffEffect 事件处理异常：{ex.Message}"); }
+                catch (Exception ex) { LogEventHandlerError("BuffEffect", ex); }
             }
 
             var skillEffect = delta.SkillEffects;
@@ -685,7 +794,7 @@ namespace TrustStar.Services.Protocol
                                     BuffId = skillId
                                 });
                             }
-                            catch (Exception ex) { _log.LogPacket($"[PROTO] 敌方 Debuff 事件处理异常：{ex.Message}"); }
+                            catch (Exception ex) { LogEventHandlerError("敌方 Debuff", ex); }
                         }
                     }
                 }
@@ -699,6 +808,41 @@ namespace TrustStar.Services.Protocol
             }
         }
 
+        /// <summary>
+        /// 其他玩家实体观测（0x06 快照与 0x2d 增量共用的出口）：uuid≠自己才转发。
+        /// 带 attr 52 时解析出世界坐标；不带坐标的增量也发一条 HasPosition=false，订阅方据此知道该玩家仍在场景内。
+        /// </summary>
+        private void RaiseOtherPlayerObserved(long uuid, AttrCollection? attrs)
+        {
+            if (_currentUserUuid != 0 && uuid == _currentUserUuid) return;
+
+            bool hasPosition = false;
+            float x = 0f, y = 0f, z = 0f;
+            if (attrs != null)
+            {
+                foreach (var attr in attrs.Attrs)
+                {
+                    if (attr.Id != AttrPosition || attr.RawData == null || attr.RawData.Length == 0) continue;
+                    hasPosition = TryDecodeAttrFloat3(attr.RawData, out x, out y, out z);
+                    break;
+                }
+            }
+
+            try
+            {
+                OtherPlayerObserved?.Invoke(new OtherPlayerObservedEvent
+                {
+                    Uuid = uuid,
+                    Uid = uuid >> 16,
+                    HasPosition = hasPosition,
+                    X = x,
+                    Y = y,
+                    Z = z
+                });
+            }
+            catch (Exception ex) { LogEventHandlerError("OtherPlayerObserved", ex); }
+        }
+
         private void ProcessSyncNearEntities(byte[] payload)
         {
             var entities = DecodeSyncNearEntities(payload);
@@ -710,6 +854,7 @@ namespace TrustStar.Services.Protocol
                 {
                     long playerUid = entity.Uuid >> 16;
                     ApplyPlayerAttrs(playerUid, entity.Attrs);
+                    RaiseOtherPlayerObserved(entity.Uuid, entity.Attrs);
                     if (_currentUserUuid != 0 && entity.Uuid == _currentUserUuid)
                         ExtractSelfSceneFromAttrs(entity.Attrs);
                 }
@@ -735,7 +880,18 @@ namespace TrustStar.Services.Protocol
                 EnemyEntityState? st = null;
                 foreach (var attr in attrs.Attrs)
                 {
-                    if (attr.RawData == null || attr.RawData.Length == 0) continue;
+                    if (attr.Id == 0) continue;
+                    if (attr.RawData == null || attr.RawData.Length == 0)
+                    {
+                        // 清空属性（如木桩 19071040 的 attr 11 从 12 清成空）：实体状态归 0 = 空闲
+                        if (attr.Id == AttrEntityState)
+                        {
+                            st ??= GetEnemyState(entityUuid);
+                            st.State = 0;
+                            any = true;
+                        }
+                        continue;
+                    }
                     switch (attr.Id)
                     {
                         case AttrEntityState:
@@ -786,18 +942,50 @@ namespace TrustStar.Services.Protocol
             if (snapshot != null)
             {
                 try { EnemyEntityAttrsReceived?.Invoke(snapshot); }
-                catch (Exception ex) { _log.LogPacket($"[PROTO] EnemyEntityAttrs 事件处理异常：{ex.Message}"); }
+                catch (Exception ex) { LogEventHandlerError("EnemyEntityAttrs", ex); }
             }
         }
 
         private EnemyEntityState GetEnemyState(long uuid)
         {
+            var nowUtc = DateTime.UtcNow;
             if (!_enemyStates.TryGetValue(uuid, out var st))
             {
-                st = new EnemyEntityState();
+                if ((nowUtc - _lastEnemyPruneUtc).TotalSeconds >= 5 || _enemyStates.Count >= 256)
+                    PruneEnemyStatesLocked(nowUtc);
+                st = new EnemyEntityState { LastUpdateUtc = nowUtc };
                 _enemyStates[uuid] = st;
             }
+            else
+            {
+                st.LastUpdateUtc = nowUtc;
+            }
             return st;
+        }
+
+        /// <summary>按最近更新时间清理长期未再出现的实体，超过硬上限时淘汰最旧条目，保证字典容量有界。</summary>
+        private void PruneEnemyStatesLocked(DateTime nowUtc)
+        {
+            _lastEnemyPruneUtc = nowUtc;
+            if (_enemyStates.Count == 0) return;
+
+            List<long>? expired = null;
+            foreach (var kv in _enemyStates)
+            {
+                if ((nowUtc - kv.Value.LastUpdateUtc).TotalSeconds <= EnemyStateTtlSeconds) continue;
+                (expired ??= new List<long>()).Add(kv.Key);
+            }
+            if (expired != null)
+            {
+                foreach (var key in expired) _enemyStates.Remove(key);
+            }
+            if (_enemyStates.Count <= MaxEnemyStateEntries) return;
+
+            var ordered = new List<KeyValuePair<long, EnemyEntityState>>(_enemyStates);
+            ordered.Sort((a, b) => a.Value.LastUpdateUtc.CompareTo(b.Value.LastUpdateUtc));
+            var removeCount = _enemyStates.Count - MaxEnemyStateEntries;
+            for (int i = 0; i < removeCount; i++)
+                _enemyStates.Remove(ordered[i].Key);
         }
 
         /// <summary>把玩家属性集合（SyncNearEntities 与 AoiSyncDelta.Attrs 共用）写入统计层。</summary>
@@ -832,6 +1020,9 @@ namespace TrustStar.Services.Protocol
 
         private void ProcessSyncContainerData(byte[] payload)
         {
+            try { SyncContainerDataReceived?.Invoke(payload); }
+            catch (Exception ex) { LogEventHandlerError("SyncContainerData", ex); }
+
             var info = DecodeSyncContainerData(payload);
             if (info == null || info.CharId == 0) return;
             _log.LogPacket($"SyncContainerData charId={info.CharId} name={info.Name ?? "-"} profession={info.CurProfessionId} fightPoint={(info.HasFightPoint ? info.FightPoint.ToString() : "-")} stage={info.StageCfgId}");
@@ -874,7 +1065,7 @@ namespace TrustStar.Services.Protocol
 
             var evt = new TeamRosterUpdatedEvent { SelfUid = info.CharId, Members = members };
             try { TeamRosterUpdated?.Invoke(evt); }
-            catch (Exception ex) { _log.LogPacket($"[PROTO] TeamRoster 事件处理异常：{ex.Message}"); }
+            catch (Exception ex) { LogEventHandlerError("TeamRoster", ex); }
         }
 
         private void ApplySocialDataInfo(SocialDataInfo info)

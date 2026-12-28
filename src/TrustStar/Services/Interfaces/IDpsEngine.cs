@@ -7,6 +7,12 @@ namespace TrustStar.Services.Interfaces
         event Action<DpsSnapshot>? StatsUpdated;
         event Action? StateChanged;
 
+        /// <summary>场景服 0x15 SyncContainerData 原始字节（已解压），供模组数据解析使用。在抓包线程触发。</summary>
+        event Action<byte[]>? SyncContainerDataReceived;
+
+        /// <summary>场景服 0x05 传送通知（异次元惩戒进场 295 / 出场 298，带落点坐标）。在抓包线程触发。</summary>
+        event Action<TeleportNoticeEvent>? TeleportNoticeReceived;
+
         /// <summary>场景服 0x08 文本消息推送（MessageTable 消息 ID + 参数）。在抓包线程触发，订阅方自行切 UI 线程。</summary>
         event Action<ShowMessageEvent>? ShowMessageReceived;
 
@@ -30,6 +36,9 @@ namespace TrustStar.Services.Interfaces
 
         /// <summary>自身场景属性（场景名/场景 ID/实例 UUID/分线）更新。在抓包线程触发。</summary>
         event Action<SelfSceneInfo>? SelfSceneUpdated;
+
+        /// <summary>其他玩家实体（type=10，uuid≠自己）的观测：0x06 近邻快照 / 0x2d 增量（带 attr 52 时含坐标）。在抓包线程触发。</summary>
+        event Action<OtherPlayerObservedEvent>? OtherPlayerObserved;
 
         /// <summary>场景上下文被重置（换场景、停止/清空抓包）：此前累计的场景与坐标作废。在抓包线程触发。</summary>
         event Action? SceneContextReset;
@@ -64,6 +73,12 @@ namespace TrustStar.Services.Interfaces
         DpsSnapshot ResetStats();
 
         DpsSnapshot GetSnapshot();
+
+        /// <summary>
+        /// 当前玩家身份（职业 / 流派 / 天赋阶段），来自 DPS 统计已识别的资料与缓存；
+        /// 需要先通过抓包识别过当前玩家 UID，未抓包且无识别记录时返回 null。
+        /// </summary>
+        PlayerIdentitySnapshot? GetCurrentPlayerIdentity();
     }
 
     public sealed class CaptureDeviceInfo

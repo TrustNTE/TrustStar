@@ -65,5 +65,14 @@ namespace TrustStar.Services.Interfaces
 
         /// <summary>尝试把已绑定的游戏窗口切回前台（必要时恢复最小化），返回最终是否处于前台。</summary>
         bool ActivateGameWindow();
+
+        /// <summary>
+        /// 临时强制置顶并激活游戏窗口（最小化/隐藏则先恢复），用于物理按键、点击前防止窗口不在最前导致输入失效；
+        /// 返回最终是否处于前台。只是临时置顶：操作完成后必须调用 <see cref="ReleaseTopMost"/> 释放，不要一直强占窗口置顶。
+        /// </summary>
+        bool ForceTopMostForeground();
+
+        /// <summary>释放 <see cref="ForceTopMostForeground"/> 加的临时置顶（窗口原本就已置顶时不会取消其置顶）。</summary>
+        void ReleaseTopMost();
     }
 }

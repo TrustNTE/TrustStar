@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using System.IO;
 using System.Text.Json;
 using TrustStar.Models.VersionActivity;
@@ -9,7 +8,6 @@ namespace TrustStar.Services.Implementations
     public sealed class VersionActivityCatalogService : IVersionActivityCatalogService
     {
         private const string OfficialFileName = "activities.json";
-        private const string TestFileName = "activities.test.json";
 
         private static readonly string CatalogDir =
             Path.Combine(AppContext.BaseDirectory, "UserData", "VersionActivities");
@@ -22,7 +20,6 @@ namespace TrustStar.Services.Implementations
         };
 
         private readonly ILogService _log;
-        private readonly IConfigService _config;
         private readonly object _lock = new();
         private List<VersionActivityInfo> _activities = new();
 
@@ -30,10 +27,9 @@ namespace TrustStar.Services.Implementations
 
         public IReadOnlyList<VersionActivityInfo> Activities => _activities;
 
-        public VersionActivityCatalogService(ILogService log, IConfigService config)
+        public VersionActivityCatalogService(ILogService log)
         {
             _log = log;
-            _config = config;
             LoadCore();
         }
 
@@ -58,14 +54,10 @@ namespace TrustStar.Services.Implementations
                 var list = new List<VersionActivityInfo>();
                 var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
-                AppendFile(Path.Combine(CatalogDir, OfficialFileName), seen, list, official: true);
-
-                var cfg = _config.Current;
-                if (cfg.IsDeveloperMode || Debugger.IsAttached)
-                    AppendFile(Path.Combine(CatalogDir, TestFileName), seen, list, official: false);
+                AppendFile(Path.Combine(CatalogDir, OfficialFileName), seen, list);
 
                 _activities = list
-                    .OrderByDescending(a => a.StageKind == VersionStage.Current)
+                    .OrderBy(a => StageRank(a.StageKind))
                     .ThenByDescending(a => a, VersionComparer.Instance)
                     .ThenBy(a => a.SortOrder)
                     .ThenBy(a => a.Title, StringComparer.CurrentCulture)
@@ -73,14 +65,12 @@ namespace TrustStar.Services.Implementations
             }
         }
 
-        private void AppendFile(string path, HashSet<string> seen, List<VersionActivityInfo> sink, bool official)
+        private void AppendFile(string path, HashSet<string> seen, List<VersionActivityInfo> sink)
         {
             string file = Path.GetFileName(path);
             if (!File.Exists(path))
             {
-                _log.LogWarning(official
-                    ? $"[版本活动] 官方目录缺失: {path}（页面将显示空态）"
-                    : $"[版本活动] 测试目录不存在，跳过: {path}");
+                _log.LogWarning($"[版本活动] 官方目录缺失: {path}（页面将显示空态）");
                 return;
             }
 
@@ -99,7 +89,7 @@ namespace TrustStar.Services.Implementations
 
             foreach (var info in catalog.Activities)
             {
-                if (!Validate(info, seen, official, file)) continue;
+                if (!Validate(info, seen, file)) continue;
                 sink.Add(info);
             }
 
@@ -116,31 +106,30 @@ namespace TrustStar.Services.Implementations
             }
         }
 
-        private bool Validate(VersionActivityInfo info, HashSet<string> seen, bool official, string file)
+        private bool Validate(VersionActivityInfo info, HashSet<string> seen, string file)
         {
-            string src = official ? "官方" : "测试";
             if (info == null) return false;
 
             if (string.IsNullOrWhiteSpace(info.Id))
             {
-                _log.LogWarning($"[版本活动] {src}目录({file}) 存在空 Id 条目，已跳过");
+                _log.LogWarning($"[版本活动] 目录({file}) 存在空 Id 条目，已跳过");
                 return false;
             }
             if (!seen.Add(info.Id))
             {
-                _log.LogWarning($"[版本活动] {src}目录({file}) Id 重复: {info.Id}，已跳过后出现的条目");
+                _log.LogWarning($"[版本活动] 目录({file}) Id 重复: {info.Id}，已跳过后出现的条目");
                 return false;
             }
             if (string.IsNullOrWhiteSpace(info.Title) || string.IsNullOrWhiteSpace(info.Version))
             {
-                _log.LogWarning($"[版本活动] {src}目录({file}) 条目 {info.Id} 缺少 Title/Version，已跳过");
+                _log.LogWarning($"[版本活动] 目录({file}) 条目 {info.Id} 缺少 Title/Version，已跳过");
                 return false;
             }
             if (!Enum.TryParse<VersionStage>(info.Stage, ignoreCase: true, out var stage) ||
-                (stage != VersionStage.Current && stage != VersionStage.History))
+                stage is not (VersionStage.Current or VersionStage.History or VersionStage.Youxingdao))
             {
                 _log.LogWarning(
-                    $"[版本活动] {src}目录({file}) 条目 {info.Id} stage 非法: \"{info.Stage}\"（仅允许 Current/History），已跳过");
+                    $"[版本活动] 目录({file}) 条目 {info.Id} stage 非法: \"{info.Stage}\"（仅允许 Current/History/Youxingdao），已跳过");
                 return false;
             }
             if (!info.Enabled) return false;
@@ -148,6 +137,14 @@ namespace TrustStar.Services.Implementations
             info.StageKind = stage;
             return true;
         }
+
+        /// <summary>列表展示顺序：当前版本 → 游星岛 → 历史版本。</summary>
+        private static int StageRank(VersionStage stage) => stage switch
+        {
+            VersionStage.Current => 0,
+            VersionStage.Youxingdao => 1,
+            _ => 2,
+        };
 
         private sealed class VersionComparer : IComparer<VersionActivityInfo>
         {

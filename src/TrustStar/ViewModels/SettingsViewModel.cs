@@ -25,8 +25,8 @@ namespace TrustStar.ViewModels
         public string[] Themes { get; } = { "浅色", "深色", "跟随系统" };
         public string[] RealtimeNotForegroundOptions { get; } =
         {
-            AppConfig.RealtimeNotForegroundPause,
-            AppConfig.RealtimeNotForegroundActivate
+            AppConfig.RealtimeNotForegroundActivate,
+            AppConfig.RealtimeNotForegroundPause
         };
 
         [ObservableProperty] private string _appTheme = "深色";
@@ -38,7 +38,7 @@ namespace TrustStar.ViewModels
         [ObservableProperty] private int _dummyTimerSeconds = 180;
         [ObservableProperty] private int _dpsIdleResetSeconds = 30;
         [ObservableProperty] private bool _dpsResetOnSceneChange = true;
-        [ObservableProperty] private string _realtimeNotForegroundAction = AppConfig.RealtimeNotForegroundPause;
+        [ObservableProperty] private string _realtimeNotForegroundAction = AppConfig.RealtimeNotForegroundActivate;
 
         // 伤害排行显示设置（拖动即时生效并保存）
         [ObservableProperty] private double _rankingBackgroundOpacity = 1.0;
@@ -107,9 +107,9 @@ namespace TrustStar.ViewModels
             DummyTimerSeconds = c.DummyTimerSeconds;
             DpsIdleResetSeconds = c.DpsIdleResetSeconds;
             DpsResetOnSceneChange = c.DpsResetOnSceneChange;
-            RealtimeNotForegroundAction = c.RealtimeNotForegroundAction == AppConfig.RealtimeNotForegroundActivate
-                ? AppConfig.RealtimeNotForegroundActivate
-                : AppConfig.RealtimeNotForegroundPause;
+            RealtimeNotForegroundAction = c.RealtimeNotForegroundAction == AppConfig.RealtimeNotForegroundPause
+                ? AppConfig.RealtimeNotForegroundPause
+                : AppConfig.RealtimeNotForegroundActivate;
             EnableDebugLog = c.EnableDebugLog;
             EnablePacketLog = c.EnablePacketLog;
             SelfOnlyMode = c.SelfOnlyMode;
@@ -181,9 +181,9 @@ namespace TrustStar.ViewModels
         partial void OnRealtimeNotForegroundActionChanged(string value)
         {
             if (_isInitializing || string.IsNullOrWhiteSpace(value)) return;
-            string normalized = value == AppConfig.RealtimeNotForegroundActivate
-                ? AppConfig.RealtimeNotForegroundActivate
-                : AppConfig.RealtimeNotForegroundPause;
+            string normalized = value == AppConfig.RealtimeNotForegroundPause
+                ? AppConfig.RealtimeNotForegroundPause
+                : AppConfig.RealtimeNotForegroundActivate;
             if (normalized != value)
             {
                 _isInitializing = true;
@@ -192,8 +192,8 @@ namespace TrustStar.ViewModels
             }
             _config.Current.RealtimeNotForegroundAction = normalized;
             _config.Save();
-            SaveStatusText = $"实时触发（游戏未在前台）：{normalized}";
-            _log.Log($"[设置] 实时触发游戏未在前台处理方式已更新为：{normalized}");
+            SaveStatusText = $"游戏未在前台时：{normalized}";
+            _log.Log($"[设置] 游戏未在前台时处理方式已更新为：{normalized}");
         }
 
         partial void OnEnableDebugLogChanged(bool value)

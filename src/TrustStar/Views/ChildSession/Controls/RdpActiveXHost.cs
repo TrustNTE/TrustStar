@@ -80,6 +80,7 @@ internal sealed class RdpActiveXHost : AxHost
         SetComProperty(client, "ColorDepth", 32);
         SetComProperty(client, "ConnectingText", "正在创建 TrustStar 桌面分身...");
         SetComProperty(client, "DisconnectedText", "TrustStar 桌面分身已断开");
+        TryApplySavedCredential(client);
 
         var securedSettings = GetComProperty(client, "SecuredSettings2")
             ?? throw new COMException("RDP ActiveX 未返回 SecuredSettings2。");
@@ -349,7 +350,29 @@ internal sealed class RdpActiveXHost : AxHost
             ref keyData[0]);
     }
 
-    private static int CreateRdpScanCode(RemoteKey key)
+    private static void TryApplySavedCredential(object client)
+        {
+            try
+            {
+                using var credential = ChildSessionCredentialStore.TryRead();
+                if (credential is null)
+                    return;
+
+                // 用户名保留凭据管理器里输入的原样格式（域\账户、MicrosoftAccount\邮箱等），由 RDP 自行拆分。
+                SetComProperty(client, "UserName", credential.UserName);
+                if (client is IMsRdpClientNonScriptable nonScriptableClient)
+                    nonScriptableClient.put_ClearTextPassword(credential.GetPasswordString());
+            }
+            catch (Exception exception) when (exception is COMException
+                                                  or System.ComponentModel.Win32Exception
+                                                  or TargetInvocationException
+                                                  or InvalidCastException)
+            {
+                // 凭据注入失败时回退到系统默认登录流程，不因为一个可选的自动登录设置阻断连接。
+            }
+        }
+
+        private static int CreateRdpScanCode(RemoteKey key)
     {
         const int extendedScanCodeFlag = 0x0100;
         return key.ScanCode | (key.IsExtended ? extendedScanCodeFlag : 0);

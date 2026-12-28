@@ -57,7 +57,11 @@ internal static class ChildSessionEnvironmentFixer
             case "termservice-disabled":
                 return FixTermServiceDisabled();
             case "rdp-disabled":
-                return FixRdpDisabled(cancellationToken);
+                // 该开关在部分机器上为 1 时桌面分身仍能正常运行，不再自动修改以免无谓关闭远程桌面安全设置。
+                return new ChildSessionFixResult(
+                    false,
+                    "该设置不再自动修改：fDenyTSConnections = 1 不一定会阻止桌面分身，"
+                    + "只有确认连接失败后再按诊断说明手动排查。");
             case "rdp-wrapper":
                 return FixServiceDll(cancellationToken);
             case "termservice-dll-type":
@@ -78,6 +82,21 @@ internal static class ChildSessionEnvironmentFixer
     /// </summary>
     private static ChildSessionFixResult FixTermServiceStopped()
     {
+        var (state, _) = ChildSessionEnvironmentCheck.QueryTermService();
+        if (state == "Running")
+        {
+            return new ChildSessionFixResult(true, "远程桌面服务已经在运行。");
+        }
+
+        // 卡在启动中的服务不能通过 TryStart 再次拉起：StartService 会失败或一直等到超时，
+        // 而 SCM 已经把它标记为不可停止，继续等只会让诊断面板误以为修复过程本身出错。
+        if (state == "StartPending" || state == "StopPending")
+        {
+            return new ChildSessionFixResult(
+                false,
+                $"TermService 当前处于 {state}，无法直接启动；请重启电脑后再试。");
+        }
+
         return ChildSessionServiceNativeMethods.TryStart("TermService", out var error)
             ? new ChildSessionFixResult(true, "远程桌面服务已启动。")
             : new ChildSessionFixResult(false, error);
@@ -93,54 +112,20 @@ internal static class ChildSessionEnvironmentFixer
             return new ChildSessionFixResult(false, configError);
         }
 
+        var (state, _) = ChildSessionEnvironmentCheck.QueryTermService();
+        if (state == "StartPending" || state == "StopPending")
+        {
+            return new ChildSessionFixResult(
+                false,
+                $"启动类型已改为「手动」，但 TermService 仍处于 {state}，请重启电脑后再试。");
+        }
+
         if (!ChildSessionServiceNativeMethods.TryStart("TermService", out var startError))
         {
             return new ChildSessionFixResult(false, $"启动类型已改为「手动」，但{startError}");
         }
 
         return new ChildSessionFixResult(true, "TermService 启动类型已改为「手动」并已启动。");
-    }
-
-    /// <summary>
-    /// 打开远程桌面主机：fDenyTSConnections 改 0，然后重启 TermService 让监听器生效。
-    /// </summary>
-    private static ChildSessionFixResult FixRdpDisabled(CancellationToken cancellationToken)
-    {
-        // 组策略下发时改本机值没有意义，直接拒绝，避免造成「改过了但没用」的错觉。
-        var policyValue = ChildSessionEnvironmentCheck.ReadInt(
-            RegistryHive.LocalMachine,
-            ChildSessionEnvironmentCheck.TerminalServerPolicyRegistryPath,
-            "fDenyTSConnections");
-        if (policyValue is not null)
-        {
-            return new ChildSessionFixResult(
-                false,
-                "该设置由组策略下发，改本机注册表会被覆盖。请改用 gpedit.msc 或联系管理员。");
-        }
-
-        if (!TryWriteDword(
-                ChildSessionEnvironmentCheck.TerminalServerRegistryPath,
-                "fDenyTSConnections",
-                0,
-                out var writeError))
-        {
-            return new ChildSessionFixResult(false, writeError);
-        }
-
-        // 回读确认：写入成功不等于生效。
-        var after = ChildSessionEnvironmentCheck.ReadInt(
-            RegistryHive.LocalMachine,
-            ChildSessionEnvironmentCheck.TerminalServerRegistryPath,
-            "fDenyTSConnections");
-        if (after != 0)
-        {
-            return new ChildSessionFixResult(false, "注册表写入后回读不是 0，修复未生效。");
-        }
-
-        var restart = RestartTermService(cancellationToken);
-        return restart.Success
-            ? new ChildSessionFixResult(true, "已开启远程桌面并重启服务。如果正在使用分身，需要重新点一次「启动」。")
-            : new ChildSessionFixResult(false, $"注册表已改回 0，但{restart.Message}");
     }
 
     /// <summary>

@@ -53,7 +53,8 @@ namespace TrustStar.Services.Implementations
                 string path = CatalogPath;
                 if (!File.Exists(path))
                 {
-                    _log.LogWarning($"[玩家状态] 场景目录缺失：{path}（只保留服务端下发的场景名，无法按 ID 解析地图/副本名）");
+                    _log.LogWarning("[玩家状态] 场景目录缺失，只能保留服务端下发的场景名，无法按 ID 解析地图/副本名");
+            _log.LogDebug($"[玩家状态] 场景目录路径：{path}");
                     return;
                 }
 
@@ -83,7 +84,7 @@ namespace TrustStar.Services.Implementations
 
                     _byId = byId;
                     _byName = byName;
-                    _log.LogInfo($"[玩家状态] 场景目录已加载：{byId.Count} 个场景");
+                    _log.LogDebug($"[玩家状态] 场景目录已加载：{byId.Count} 个场景");
                 }
                 catch (Exception ex)
                 {

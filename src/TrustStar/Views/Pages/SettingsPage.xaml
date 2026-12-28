@@ -162,10 +162,10 @@
                     </StackPanel>
                 </ui:CardExpander>
 
-                <!-- 实时触发设置 -->
-                <ui:CardExpander Margin="0,0,0,12" ContentPadding="0" Icon="{ui:SymbolIcon Flash24}" IsExpanded="False">
+                <!-- 窗口前台保护：所有按键/点击的统一策略（设置页「游戏未在前台时」） -->
+                <ui:CardExpander Margin="0,0,0,12" ContentPadding="0" Icon="{ui:SymbolIcon DesktopCursor24}" IsExpanded="False">
                     <ui:CardExpander.Header>
-                        <ui:TextBlock FontTypography="Body" Text="实时触发" />
+                        <ui:TextBlock FontTypography="Body" Text="窗口前台保护" />
                     </ui:CardExpander.Header>
                     <StackPanel>
                         <Separator Margin="-18,0" BorderThickness="0,1,0,0" />
@@ -178,7 +178,7 @@
                                 <ui:TextBlock FontTypography="Body" Text="游戏未在前台时" />
                                 <ui:TextBlock FontTypography="Caption" Foreground="{ui:ThemeResource TextFillColorSecondaryBrush}"
                                               TextWrapping="Wrap" Margin="0,4,24,0"
-                                              Text="仅物理键鼠要求游戏处于前台；通用键鼠和后台键鼠可直接在后台执行。选择「暂停并等待」时只抓包不操作，切回游戏后自动继续；「自动切回游戏并继续」会在物理键鼠需要操作时激活游戏窗口（会抢焦点）。" />
+                                              Text="所有按键/点击执行前都会检查游戏窗口是否在前台。「临时置顶」（默认）：临时置顶并激活游戏窗口执行，执行完立即释放置顶并把焦点归还给原窗口；「暂停等待」：等待游戏回到前台再执行，超时或停止则本次不执行。" />
                             </StackPanel>
                             <ComboBox Grid.Column="1" Width="220" Margin="0,0,36,0" VerticalAlignment="Center"
                                       ItemsSource="{Binding RealtimeNotForegroundOptions}"

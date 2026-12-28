@@ -22,5 +22,12 @@ namespace TrustStar.Services.Implementations
             if (!string.IsNullOrWhiteSpace(title)) dialog.Title = title;
             return dialog.ShowDialog() == true ? dialog.FileName : null;
         }
+
+        public string? PickFolder(string description, string? initialDirectory = null)
+        {
+            var dialog = new OpenFolderDialog { Title = description };
+            if (!string.IsNullOrWhiteSpace(initialDirectory)) dialog.InitialDirectory = initialDirectory;
+            return dialog.ShowDialog() == true ? dialog.FolderName : null;
+        }
     }
 }

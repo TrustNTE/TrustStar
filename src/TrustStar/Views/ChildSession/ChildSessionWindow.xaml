@@ -127,11 +127,15 @@
                                           Command="{Binding ToggleSmallWindowModeCommand}"
                                           ToolTip="{Binding WindowSizeModeMenuToolTip}" />
                                 <Separator />
-                                <MenuItem Header="桌面分辨率">
-                                    <MenuItem Header="1920 × 1080"
-                                              Command="{Binding SelectDefaultResolutionCommand}"
-                                              IsCheckable="True"
-                                              IsChecked="{Binding IsDefaultResolutionSelected, Mode=OneWay}" />
+                                <MenuItem Header="桌面分辨率" ItemsSource="{Binding ResolutionOptions}">
+                                    <MenuItem.ItemContainerStyle>
+                                        <Style TargetType="{x:Type MenuItem}">
+                                            <Setter Property="Header" Value="{Binding DisplayText}" />
+                                            <Setter Property="Command" Value="{Binding SelectCommand}" />
+                                            <Setter Property="IsCheckable" Value="True" />
+                                            <Setter Property="IsChecked" Value="{Binding IsSelected, Mode=OneWay}" />
+                                        </Style>
+                                    </MenuItem.ItemContainerStyle>
                                 </MenuItem>
                                 <MenuItem Header="窗口">
                                     <MenuItem Header="自适应"
@@ -147,6 +151,12 @@
                                               Command="{Binding ToggleKeepAspectRatioCommand}"
                                               IsCheckable="True"
                                               IsChecked="{Binding KeepAspectRatio, Mode=OneWay}" />
+                                    <Separator />
+                                    <MenuItem Header="{Binding FullScreenMenuHeader}"
+                                              Command="{Binding ToggleFullScreenCommand}"
+                                              IsCheckable="True"
+                                              IsChecked="{Binding IsFullScreen, Mode=OneWay}"
+                                              ToolTip="无边框全屏显示桌面分身画面，可用 F11 或标题栏按钮切换" />
                                 </MenuItem>
                                 <MenuItem Header="快捷键">
                                     <MenuItem Header="系统组合键发送到桌面分身"
@@ -162,6 +172,11 @@
                                     <MenuItem Header="使用说明…" Command="{Binding ShowHelpCommand}" />
                                     <MenuItem Header="以管理员权限启动…" Command="{Binding LaunchExecutableCommand}" />
                                     <Separator />
+                                    <MenuItem Header="设置自动登录密码…" Command="{Binding ConfigureSavedCredentialCommand}" />
+                                    <MenuItem Header="清除已保存的自动登录密码"
+                                              Command="{Binding ClearSavedCredentialCommand}"
+                                              IsEnabled="{Binding HasSavedCredential}" />
+                                    <Separator />
                                     <MenuItem Header="诊断与修复…"
                                               Command="{Binding OpenDiagnosticsCommand}"
                                               ToolTip="检查并修复影响桌面分身启动的系统设置（远程桌面服务、RDP 补丁残留等）" />
@@ -169,6 +184,28 @@
                             </ContextMenu>
                         </ui:DropDownButton.Flyout>
                     </ui:DropDownButton>
+                    <ui:Button Width="40"
+                               Height="32"
+                               Background="Transparent"
+                               BorderBrush="Transparent"
+                               CornerRadius="0"
+                               Command="{Binding ToggleFullScreenCommand}"
+                               ToolTip="全屏模式（F11）">
+                        <ui:Button.Icon>
+                            <ui:SymbolIcon>
+                                <ui:SymbolIcon.Style>
+                                    <Style TargetType="{x:Type ui:SymbolIcon}">
+                                        <Setter Property="Symbol" Value="FullScreenMaximize24" />
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding IsFullScreen}" Value="True">
+                                                <Setter Property="Symbol" Value="FullScreenMinimize24" />
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </ui:SymbolIcon.Style>
+                            </ui:SymbolIcon>
+                        </ui:Button.Icon>
+                    </ui:Button>
                     <ui:Button Width="40"
                                Height="32"
                                Background="Transparent"
@@ -263,6 +300,10 @@
                         <Style.Triggers>
                             <DataTrigger Binding="{Binding WindowState, RelativeSource={RelativeSource AncestorType={x:Type ui:FluentWindow}}}"
                                          Value="Maximized">
+                                <Setter Property="Margin" Value="0" />
+                            </DataTrigger>
+                            <DataTrigger Binding="{Binding DataContext.IsFullScreen, RelativeSource={RelativeSource AncestorType={x:Type ui:FluentWindow}}}"
+                                         Value="True">
                                 <Setter Property="Margin" Value="0" />
                             </DataTrigger>
                         </Style.Triggers>

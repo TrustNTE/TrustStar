@@ -137,7 +137,7 @@ namespace TrustStar.Services.Ocr
             }
 
             _ready = true;
-            _log.LogInfo($"{LogTag} 引擎就绪 | 模型 {modelPath} | EP=CPU | 输入 {_inputH}x" +
+            _log.LogDebug($"{LogTag} 引擎就绪 | 模型 {modelPath} | EP=CPU | 输入 {_inputH}x" +
                          $"{(_fixedInputW > 0 ? _fixedInputW.ToString() : "动态")} | 字典 {_dict.Length} 字" +
                          $"{(_hasSpace ? " + 空格" : "")} | 输出 {classes} 类");
         }
@@ -276,7 +276,7 @@ namespace TrustStar.Services.Ocr
                 {
                     _dict = entries.ToArray();
                     _hasSpace = classes == entries.Count + 2;
-                    _log.LogInfo($"{LogTag} 使用 rec.yml 字典（{entries.Count} 字，输出 {classes} 类）");
+                    _log.LogDebug($"{LogTag} 使用 rec.yml 字典（{entries.Count} 字，输出 {classes} 类）");
                     return true;
                 }
                 _log.LogWarning($"{LogTag} rec.yml 字典（{entries.Count} 行）与输出 {classes} 类不符，跳过");

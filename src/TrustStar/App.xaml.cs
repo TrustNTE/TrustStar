@@ -2,8 +2,11 @@ using System.Windows;
 using Microsoft.Extensions.DependencyInjection;
 using TrustStar.Helpers;
 using TrustStar.Services;
+using TrustStar.Services.Automation;
+using TrustStar.Services.ChildSession;
 using TrustStar.Services.Implementations;
 using TrustStar.Services.Interfaces;
+using TrustStar.Services.Yiciyuan;
 using TrustStar.ViewModels;
 using TrustStar.Views;
 
@@ -20,11 +23,14 @@ namespace TrustStar
         public static bool IsChildSessionInstance { get; private set; }
 
         private Mutex? _instanceMutex;
+        private CancellationTokenSource? _cliPipeCancellationTokenSource;
 
         protected override void OnStartup(StartupEventArgs e)
         {
             IsChildSessionInstance = e.Args.Any(arg =>
                 string.Equals(arg, "--child-session", StringComparison.OrdinalIgnoreCase));
+            var childSessionCliArguments = ChildSessionCli.TryExtractStartChildSessionArguments(e.Args);
+            var isChildSessionCli = childSessionCliArguments is not null;
 
             // 更新器自更新落地：更新器运行时无法覆盖自身，发布包把新版更新器同时放成 TrustStar.update.exe.new，
             // 由主程序在更新器已退出后启动时换成正式文件，避免主程序内置的 UpdaterSha256 与磁盘上的旧更新器对不上
@@ -37,6 +43,9 @@ namespace TrustStar
                 _instanceMutex = new Mutex(true, @"Global\TrustStar_SingleInstance", out bool createdNew);
                 if (!createdNew)
                 {
+                    // 命令行 startChildSession 在已有主实例时转交给主实例执行，不重复加载一整套界面。
+                    if (isChildSessionCli)
+                        ChildSessionCli.TryForwardToRunningInstance(childSessionCliArguments!);
                     Shutdown();
                     return;
                 }
@@ -45,6 +54,12 @@ namespace TrustStar
             var services = new ServiceCollection();
             services.AddStarTrustServices();
             Services = services.BuildServiceProvider();
+
+            if (!IsChildSessionInstance)
+            {
+                _cliPipeCancellationTokenSource = new CancellationTokenSource();
+                ChildSessionCli.StartPipeServer(_cliPipeCancellationTokenSource.Token);
+            }
 
             // 设置页（移植自 TrustSP）：先于任何窗口创建应用保存的界面字体与主题外观。
             // 应用主题时 WPF-UI 会把 Application.MainWindow 的合成背景重刷为不透明底色，而 WPF 会把应用里第一个
@@ -88,6 +103,9 @@ namespace TrustStar
             // 启动即启动实时触发执行引擎：自动剧情与不稳定空间不依赖打开「实时触发」页面
             Services.GetRequiredService<IRealtimeTriggerService>();
 
+            // 启动即创建游星岛 · 异次元惩戒自动化状态机：订阅 0x05 传送 / 0x08 消息，未打开活动页也能启动
+            Services.GetRequiredService<IYiciyuanAutomationService>();
+
             // 启动即启动全局键盘监听：无需进入快捷键页，已绑定的快捷键随软件启动立即生效
             Services.GetRequiredService<HotkeyCoordinatorService>();
 
@@ -96,6 +114,12 @@ namespace TrustStar
 
             // 启动即订阅玩家状态：大世界坐标日志不依赖打开任何页面
             Services.GetRequiredService<IPlayerStateService>();
+
+            // 启动即订阅模组数据抓包事件：未打开模组计算器时也持续缓存最新模组库存
+            Services.GetRequiredService<IModuleInventoryService>();
+
+            // 自动化：调度器绑定到任务车道协调器，启动用户任务前可先停掉正在运行的调度分组
+            Services.GetRequiredService<TaskLaneCoordinator>().Bind(Services.GetRequiredService<SchedulerService>());
 
             DispatcherUnhandledException += (_, args) =>
             {
@@ -126,8 +150,46 @@ namespace TrustStar
                 try { Services.GetRequiredService<ILogService>().LogWarning($"[启动] 启动程序时自动启动截图引擎失败：{ex.Message}"); } catch { }
             }
 
+            if (isChildSessionCli)
+            {
+                mainWindow.Hide();
+                _ = ChildSessionCli.RunStartChildSessionAsync(childSessionCliArguments!);
+            }
+
+            // 子实例可选监听截图引擎停止事件：用于命令行无人值守，任务跑完自动退出 TrustStar 让主实例注销分身。
+            if (IsChildSessionInstance
+                && e.Args.Any(arg => string.Equals(arg, "--exit-on-capture-stop", StringComparison.OrdinalIgnoreCase)))
+            {
+                try
+                {
+                    var captureViewModel = Services.GetRequiredService<CaptureEngineViewModel>();
+                    var seenRunning = captureViewModel.IsRunning;
+                    captureViewModel.PropertyChanged += (_, args) =>
+                    {
+                        if (args.PropertyName != nameof(CaptureEngineViewModel.IsRunning)) return;
+                        if (captureViewModel.IsRunning)
+                        {
+                            seenRunning = true;
+                            return;
+                        }
+
+                        if (!seenRunning) return;
+                        seenRunning = false;
+                        Dispatcher.BeginInvoke(new Action(() =>
+                        {
+                            try { Services.GetRequiredService<ILogService>().LogInfo("[桌面分身] 截图引擎已停止，子实例按命令行参数自动退出。"); } catch { }
+                            Shutdown();
+                        }));
+                    };
+                }
+                catch (Exception ex)
+                {
+                    try { Services.GetRequiredService<ILogService>().LogWarning($"[启动] 订阅截图引擎停止退出失败：{ex.Message}"); } catch { }
+                }
+            }
+
             // --auto：开机自启动（登录静默）→ 隐藏主界面，驻留右下角托盘
-            if (e.Args.Contains("--auto", StringComparer.OrdinalIgnoreCase))
+            if (!isChildSessionCli && e.Args.Contains("--auto", StringComparer.OrdinalIgnoreCase))
             {
                 mainWindow.Hide();
                 try { Services.GetRequiredService<ILogService>().Log("[APP] --auto 登录自启：已静默到系统托盘"); } catch { }
@@ -157,10 +219,11 @@ namespace TrustStar
 
         protected override void OnExit(ExitEventArgs e)
         {
+            LogService? logService = null;
             try
             {
-                if (Services.GetService<ILogService>() is LogService logService)
-                    logService.Flush();
+                logService = Services.GetService<ILogService>() as LogService;
+                logService?.Flush();
             }
             catch { }
 
@@ -170,8 +233,14 @@ namespace TrustStar
             }
             catch { }
 
+            // 容器释放其它单例时产生的日志在 Dispose 期间入队，最后再刷一次，保证退出日志不丢。
+            try { logService?.Flush(); } catch { }
+
             try { _instanceMutex?.ReleaseMutex(); } catch { }
             _instanceMutex?.Dispose();
+
+            try { _cliPipeCancellationTokenSource?.Cancel(); } catch { }
+            _cliPipeCancellationTokenSource?.Dispose();
             base.OnExit(e);
         }
     }

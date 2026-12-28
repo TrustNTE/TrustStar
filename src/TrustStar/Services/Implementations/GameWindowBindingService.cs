@@ -18,6 +18,7 @@ namespace TrustStar.Services.Implementations
         private readonly object _gate = new();
         private Timer? _timer;
         private IntPtr _handle = IntPtr.Zero;
+        private IntPtr _tempTopMostHwnd = IntPtr.Zero;
         private string _title = string.Empty;
         private WindowClientBounds _bounds = WindowClientBounds.Empty;
         private int _polling;
@@ -106,7 +107,8 @@ namespace TrustStar.Services.Implementations
                 _timer.Change(0, PollIntervalMs);
             }
 
-            _log.LogInfo($"[WINDOW] 已绑定游戏窗口：{title}（0x{hwnd.ToInt64():X}），客户区 {bounds.Width}x{bounds.Height} @({bounds.Left},{bounds.Top})，DPI {bounds.DpiScale:0.##}x");
+            _log.LogInfo($"[WINDOW] 已绑定游戏窗口：{title}");
+            _log.LogDebug($"[WINDOW] 绑定详情：句柄=0x{hwnd.ToInt64():X}，客户区 {bounds.Width}x{bounds.Height} @({bounds.Left},{bounds.Top})，DPI {bounds.DpiScale:0.##}x");
             BindingChanged?.Invoke();
             BoundsChanged?.Invoke();
             return true;
@@ -119,6 +121,7 @@ namespace TrustStar.Services.Implementations
             {
                 hadHandle = _handle != IntPtr.Zero;
                 _handle = IntPtr.Zero;
+                _tempTopMostHwnd = IntPtr.Zero;
                 _title = string.Empty;
                 _bounds = WindowClientBounds.Empty;
                 _timer?.Dispose();
@@ -138,7 +141,63 @@ namespace TrustStar.Services.Implementations
             IntPtr hwnd = Handle;
             if (hwnd == IntPtr.Zero || !GameWindowFinder.IsWindowAlive(hwnd)) return false;
             if (GameWindowFinder.IsForeground(hwnd)) return true;
+            return ActivateWindowCore(hwnd);
+        }
 
+        public bool ForceTopMostForeground()
+        {
+            IntPtr hwnd = Handle;
+            if (hwnd == IntPtr.Zero || !GameWindowFinder.IsWindowAlive(hwnd)) return false;
+
+            if (IsIconic(hwnd)) ShowWindow(hwnd, SwRestore);
+            else ShowWindow(hwnd, SwShow);
+
+            // 记录窗口原本是否已置顶：原本就置顶的窗口释放时不取消用户自己的置顶
+            bool wasTopMost = (GetWindowLongPtr(hwnd, GwlExStyle).ToInt64() & WsExTopMost) != 0;
+            if (wasTopMost)
+            {
+                lock (_gate) _tempTopMostHwnd = IntPtr.Zero;
+            }
+            else
+            {
+                lock (_gate) _tempTopMostHwnd = hwnd;
+            }
+
+            // 先强制置顶，再切前台：避免被其他窗口压住导致物理按键 / 点击失效
+            SetWindowPos(hwnd, HwndTopMost, 0, 0, 0, 0, SwpNoMove | SwpNoSize | SwpShowWindow);
+            bool foreground = GameWindowFinder.IsForeground(hwnd) || ActivateWindowCore(hwnd);
+            if (foreground)
+            {
+                // 激活后再确认一次置顶，避免切换前台过程中被其他窗口抢到上面
+                SetWindowPos(hwnd, HwndTopMost, 0, 0, 0, 0, SwpNoMove | SwpNoSize | SwpShowWindow);
+            }
+            Refresh();
+            return foreground;
+        }
+
+        public void ReleaseTopMost()
+        {
+            IntPtr hwnd;
+            lock (_gate)
+            {
+                hwnd = _tempTopMostHwnd;
+                _tempTopMostHwnd = IntPtr.Zero;
+            }
+            if (hwnd == IntPtr.Zero) return;
+            try
+            {
+                if (GameWindowFinder.IsWindowAlive(hwnd))
+                    SetWindowPos(hwnd, HwndNotTopMost, 0, 0, 0, 0, SwpNoMove | SwpNoSize | SwpNoActivate);
+            }
+            catch
+            {
+                // 释放失败不影响主流程
+            }
+        }
+
+        /// <summary>把已置顶/可见的窗口激活到前台（AttachThreadInput + SetForegroundWindow），返回最终是否前台。</summary>
+        private bool ActivateWindowCore(IntPtr hwnd)
+        {
             if (IsIconic(hwnd)) ShowWindow(hwnd, SwRestore);
             else ShowWindow(hwnd, SwShow);
 
@@ -162,7 +221,6 @@ namespace TrustStar.Services.Implementations
             for (int i = 0; i < 15 && !GameWindowFinder.IsForeground(hwnd); i++)
                 Thread.Sleep(20);
 
-            Refresh();
             return GameWindowFinder.IsForeground(hwnd);
         }
 
@@ -265,6 +323,17 @@ namespace TrustStar.Services.Implementations
         [DllImport("user32.dll")] private static extern IntPtr SetActiveWindow(IntPtr hWnd);
         [DllImport("user32.dll")] private static extern IntPtr SetFocus(IntPtr hWnd);
         [DllImport("kernel32.dll")] private static extern uint GetCurrentThreadId();
+        [DllImport("user32.dll")] private static extern bool SetWindowPos(IntPtr hWnd, IntPtr hWndInsertAfter, int x, int y, int cx, int cy, uint flags);
+        [DllImport("user32.dll", EntryPoint = "GetWindowLongPtrW")] private static extern IntPtr GetWindowLongPtr(IntPtr hWnd, int nIndex);
+
+        private static readonly IntPtr HwndTopMost = new(-1);
+        private static readonly IntPtr HwndNotTopMost = new(-2);
+        private const int GwlExStyle = -20;
+        private const long WsExTopMost = 0x00000008L;
+        private const uint SwpNoSize = 0x0001;
+        private const uint SwpNoMove = 0x0002;
+        private const uint SwpNoActivate = 0x0010;
+        private const uint SwpShowWindow = 0x0040;
 
         private const int SwShow = 5;
         private const int SwRestore = 9;

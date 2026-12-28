@@ -75,6 +75,13 @@
                 </Expander>
 
                 <RadioButton Style="{StaticResource CategoryRadio}" GroupName="VersionActivityCategory"
+                             Command="{Binding SelectCategoryCommand}" CommandParameter="Youxingdao">
+                    <StackPanel Orientation="Horizontal">
+                        <ui:SymbolIcon Symbol="Beach24" Margin="0,0,8,0" />
+                        <TextBlock Text="游星岛" VerticalAlignment="Center" />
+                    </StackPanel>
+                </RadioButton>
+                <RadioButton Style="{StaticResource CategoryRadio}" GroupName="VersionActivityCategory"
                              Command="{Binding SelectCategoryCommand}" CommandParameter="Current">
                     <StackPanel Orientation="Horizontal">
                         <ui:SymbolIcon Symbol="Rocket24" Margin="0,0,8,0" />

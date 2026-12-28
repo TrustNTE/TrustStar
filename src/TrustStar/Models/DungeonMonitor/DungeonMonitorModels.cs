@@ -67,6 +67,8 @@ namespace TrustStar.Models.DungeonMonitor
     {
         /// <summary>发起播报的副本方案 Id（决定去 Dungeons\&lt;副本名&gt;\voice\ 哪个目录找素材）。</summary>
         public string ProfileId { get; init; } = string.Empty;
+        /// <summary>播报条目键（skill:{SkillId} / buff:{BuffId}），用于匹配智能播报模式的勾选状态。</summary>
+        public string ItemKey { get; init; } = string.Empty;
         public string ClipKey { get; init; } = string.Empty;
         public string Text { get; init; } = string.Empty;
         public bool IsDangerous { get; init; }

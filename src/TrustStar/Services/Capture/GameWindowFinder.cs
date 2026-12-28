@@ -27,7 +27,49 @@ namespace TrustStar.Services.Capture
 
         public static bool IsWindowAlive(IntPtr hwnd) => hwnd != IntPtr.Zero && IsWindow(hwnd);
 
+        /// <summary>取窗口所属进程 PID；窗口句柄无效或获取失败时返回 0。</summary>
+        public static int GetWindowProcessId(IntPtr hwnd)
+        {
+            if (hwnd == IntPtr.Zero) return 0;
+            try
+            {
+                GetWindowThreadProcessId(hwnd, out uint pid);
+                return pid == 0 || pid > int.MaxValue ? 0 : (int)pid;
+            }
+            catch
+            {
+                return 0;
+            }
+        }
+
         public static bool IsForeground(IntPtr hwnd) => hwnd != IntPtr.Zero && GetForegroundWindow() == hwnd;
+
+        /// <summary>判断窗口是否属于《星痕共鸣》：进程名 Star，或窗口类 UnityWndClass 且标题含「星痕共鸣」（兼容改过进程名的客户端）。</summary>
+        public static bool IsGameWindow(IntPtr hwnd)
+        {
+            if (!IsWindowAlive(hwnd)) return false;
+
+            int pid = GetWindowProcessId(hwnd);
+            if (pid > 0)
+            {
+                try
+                {
+                    using var proc = Process.GetProcessById(pid);
+                    if (string.Equals(proc.ProcessName, GameProcessName, StringComparison.OrdinalIgnoreCase)) return true;
+                }
+                catch
+                {
+                    // 进程已退出或无权查询：继续按窗口类与标题判断
+                }
+            }
+
+            var cls = new StringBuilder(256);
+            GetClassName(hwnd, cls, cls.Capacity);
+            if (!string.Equals(cls.ToString(), GameWindowClass, StringComparison.Ordinal)) return false;
+            var title = new StringBuilder(256);
+            GetWindowText(hwnd, title, title.Capacity);
+            return title.ToString().Contains(GameTitle);
+        }
 
         public static IntPtr FindGameWindow()
         {

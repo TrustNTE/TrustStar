@@ -49,8 +49,11 @@
                     <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
                 <StackPanel>
-                    <ui:TextBlock FontTypography="Subtitle" Text="Buff 监控" />
-                    <ui:TextBlock FontTypography="Caption" Foreground="{ui:ThemeResource TextFillColorSecondaryBrush}" Margin="0,4,0,0" TextWrapping="Wrap"
+                    <Border Style="{StaticResource AppTitlePlate}">
+                        <ui:TextBlock FontTypography="Subtitle" Text="Buff 监控"
+                                      Foreground="{StaticResource AppTextPrimaryBrush}" />
+                    </Border>
+                    <ui:TextBlock FontTypography="Caption" Foreground="{ui:ThemeResource TextFillColorSecondaryBrush}" Margin="0,8,0,0" TextWrapping="Wrap"
                                   Text="实时监控抓包场景流（BuffEffectSync）里的玩家 Buff：AddTo 从 LogicEffect 解析 BuffID，Remove 按运行时 BuffUuid 关联并结算持续时间。" />
                 </StackPanel>
                 <Border Grid.Column="1" Background="#14FFFFFF" BorderBrush="{DynamicResource CardBorderBrush}"

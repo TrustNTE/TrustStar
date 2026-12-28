@@ -1,7 +1,6 @@
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using TrustStar.Models;
-using TrustStar.Services.ChildSession;
 using TrustStar.Services.Interfaces;
 
 namespace TrustStar.ViewModels
@@ -13,28 +12,22 @@ namespace TrustStar.ViewModels
         private readonly ILogService _log;
         private readonly IDialogService _dialog;
         private readonly IWindowService _windows;
-        private readonly IChildSessionService _childSession;
         private bool _isTrayUpdateChecking;
 
         [ObservableProperty] private string _versionText;
-
-        /// <summary>子实例运行在桌面分身内部，不再展示/允许再开一层桌面分身，避免递归创建会话。</summary>
-        public bool CanUseChildSession => !App.IsChildSessionInstance;
 
         public MainWindowViewModel(
             IUpdateService update,
             IConfigService config,
             ILogService log,
             IDialogService dialog,
-            IWindowService windows,
-            IChildSessionService childSession)
+            IWindowService windows)
         {
             _update = update;
             _config = config;
             _log = log;
             _dialog = dialog;
             _windows = windows;
-            _childSession = childSession;
             _versionText = $"v{update.CurrentMainVersion}";
         }
 
@@ -91,13 +84,5 @@ namespace TrustStar.ViewModels
         /// <summary>左侧「伤害排行」：直接打开独立弹窗，不切换主窗口内容页。</summary>
         [RelayCommand]
         private void OpenRanking() => _windows.ShowRankingWindow();
-
-        /// <summary>左侧「桌面分身」：打开独立 RDP 子会话窗口；子实例内不执行，避免递归创建。</summary>
-        [RelayCommand]
-        private void OpenChildSession()
-        {
-            if (!CanUseChildSession) return;
-            _childSession.ShowWindow();
-        }
     }
 }

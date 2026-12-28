@@ -7,6 +7,8 @@ namespace TrustStar.Models.VersionActivity
     {
         Current,
         History,
+        /// <summary>游星岛活动：不随版本更迭，单独归类到「游星岛」分类。</summary>
+        Youxingdao,
     }
 
     /// <summary>版本活动目录条目：只描述活动的静态事实，收藏/喜欢状态由用户状态文件单独保存。</summary>
@@ -19,7 +21,7 @@ namespace TrustStar.Models.VersionActivity
         /// <summary>所属版本号，如 "S5"。</summary>
         public string Version { get; set; } = string.Empty;
 
-        /// <summary>json 中的 stage 原始字符串（"Current"/"History"）。</summary>
+        /// <summary>json 中的 stage 原始字符串（"Current"/"History"/"Youxingdao"）。</summary>
         public string Stage { get; set; } = "History";
 
         /// <summary>解析后的强类型归属，由目录服务加载时填充。</summary>

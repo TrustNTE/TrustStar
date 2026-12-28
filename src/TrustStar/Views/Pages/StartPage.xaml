@@ -3,6 +3,7 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
              xmlns:comp="clr-namespace:TrustStar.Views.Components"
+             xmlns:childSession="clr-namespace:TrustStar.Views.ChildSession"
              Foreground="{ui:ThemeResource TextFillColorPrimaryBrush}">
 
     <!-- 页面骨架对齐 TrustSP StartPage：Margin 42,16,0,12 / 轮播图 / 卡片堆叠 / 底部状态栏 -->
@@ -21,10 +22,13 @@
                 <!-- 2. 截图器（启动按钮下方直接选择抓包引擎/网卡，启动时同时开启网卡抓包） -->
                 <comp:CaptureEngineCard x:Name="CaptureCard" DataContext="{Binding CaptureEngine}" />
 
-                <!-- 3. 同时启动星痕共鸣（通过注册表寻找 WeGame，启动时自动拉起） -->
+                <!-- 3. 桌面分身：独立 RDP 桌面窗口，启动按钮与截图器保持一致 -->
+                <childSession:ChildSessionCard DataContext="{Binding ChildSessionCard}" />
+
+                <!-- 4. 同时启动星痕共鸣（通过注册表寻找 WeGame，启动时自动拉起） -->
                 <comp:LauncherCardControl DataContext="{Binding}" />
 
-                <!-- 4. 日志设置 -->
+                <!-- 5. 日志设置 -->
                 <comp:LogCardControl DataContext="{Binding}" />
 
             </StackPanel>

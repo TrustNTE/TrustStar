@@ -60,6 +60,10 @@ namespace TrustStar.Services.Implementations
         private const double CastStaleSeconds = 30;         // 读条状态超过该时间没更新就当作已结束（Boss 读条最长约 12 秒）
         private const double SameSkillAnnounceGapSeconds = 25;  // 同一技能 DBM 已播报后，读条开始不再重复播报
         private const double TeamAlertVoiceGapSeconds = 2.0;    // 全团同秒中同一个 Buff 时只播报一次
+        private const int MaxEnemyRuntimeEntries = 512;
+        private const double EnemyRuntimeTtlSeconds = 60;
+        private const int MaxPlayerNameEntries = 512;
+        private const int MaxBuffUuidEntries = 4096;
 
         private readonly IDpsEngine _engine;
         private readonly ICatalogService _catalog;
@@ -83,6 +87,7 @@ namespace TrustStar.Services.Implementations
         private long _bossTargetUuid;
         private DateTime _bossTargetSeenUtc = DateTime.MinValue;
         private DateTime _lastTeamAlertVoiceUtc = DateTime.MinValue;
+        private DateTime _lastEnemyPruneUtc = DateTime.MinValue;
         /// <summary>当前阶段 BOSS 名（由最近的 DBM 预告 / 读条技能所属阶段决定，多阶段副本切阶段时随之变化）。</summary>
         private string _activePhaseBossName = string.Empty;
 
@@ -113,7 +118,7 @@ namespace TrustStar.Services.Implementations
             _engine.StatsUpdated += OnStatsUpdated;
             _engine.StateChanged += OnEngineStateChanged;
 
-            log.LogInfo($"[DUNGEON] 副本监控已载入方案「{_profile.Name}」：技能规则 {_profile.Skills.Count} 条，告警 Buff {_profile.AlertBuffs.Count} 条");
+            log.LogDebug($"[DUNGEON] 副本监控已载入方案「{_profile.Name}」：技能规则 {_profile.Skills.Count} 条，告警 Buff {_profile.AlertBuffs.Count} 条");
         }
 
         public void Dispose()
@@ -148,6 +153,9 @@ namespace TrustStar.Services.Implementations
         {
             _timers.Clear();
             _enemies.Clear();
+            // 名字缓存随抓包状态一起清理：长时间挂机跨场景/跨副本遇到的路人不会让字典无限增长。
+            _playerNames.Clear();
+            _lastEnemyPruneUtc = DateTime.MinValue;
             _activeAlerts.Clear();
             _buffUuidToBuffId.Clear();
             _buffUuidOwner.Clear();
@@ -220,6 +228,7 @@ namespace TrustStar.Services.Implementations
                     cue = new DungeonMonitorVoiceCue
                     {
                         ProfileId = _profile.Id,
+                        ItemKey = $"skill:{skillId}",
                         ClipKey = clip,
                         Text = text,
                         IsDangerous = rule?.IsDangerous ?? false,
@@ -234,7 +243,7 @@ namespace TrustStar.Services.Implementations
                 }
             }
 
-            if (logLine != null) _log.LogInfo(logLine);
+            if (logLine != null) _log.LogDungeon(logLine);
             RaiseStateChanged();
             if (cue != null) RaiseVoice(cue);
         }
@@ -250,6 +259,7 @@ namespace TrustStar.Services.Implementations
 
             lock (_gate)
             {
+                PruneEnemiesLocked(nowUtc, force: _enemies.Count >= MaxEnemyRuntimeEntries);
                 if (!_enemies.TryGetValue(e.Uuid, out var st))
                 {
                     st = new EnemyRuntime { LastUpdateUtc = nowUtc };
@@ -303,6 +313,7 @@ namespace TrustStar.Services.Implementations
                         cue = new DungeonMonitorVoiceCue
                         {
                             ProfileId = _profile.Id,
+                            ItemKey = $"skill:{st.SkillId}",
                             ClipKey = clip,
                             Text = text,
                             IsDangerous = rule.IsDangerous,
@@ -322,7 +333,7 @@ namespace TrustStar.Services.Implementations
                 }
             }
 
-            if (logLine != null) _log.LogInfo(logLine);
+            if (logLine != null) _log.LogDungeon(logLine);
             if (changed) RaiseStateChanged();
             if (cue != null) RaiseVoice(cue);
         }
@@ -344,6 +355,12 @@ namespace TrustStar.Services.Implementations
                     case 3: // Replace
                         if (e.BuffId > 0)
                         {
+                            // 漏掉 Remove 事件时 UUID 映射会一直累积；达到上限就整体丢弃旧映射，后续只影响过期 Buff 的精确移除。
+                            if (_buffUuidToBuffId.Count >= MaxBuffUuidEntries || _buffUuidOwner.Count >= MaxBuffUuidEntries)
+                            {
+                                _buffUuidToBuffId.Clear();
+                                _buffUuidOwner.Clear();
+                            }
                             _buffUuidToBuffId[e.BuffUuid] = e.BuffId;
                             _buffUuidOwner[e.BuffUuid] = e.HostUid;
                             var rule = _profile.FindAlertBuff(e.BuffId);
@@ -378,6 +395,7 @@ namespace TrustStar.Services.Implementations
                                         cue = new DungeonMonitorVoiceCue
                                         {
                                             ProfileId = _profile.Id,
+                                            ItemKey = $"buff:{e.BuffId}",
                                             ClipKey = clip,
                                             Text = $"{ResolvePlayerNameLocked(e.HostUid)} 中了 {rule.Name}",
                                             IsDangerous = rule.Severity == EnemySkillSeverity.Deadly,
@@ -409,7 +427,7 @@ namespace TrustStar.Services.Implementations
                 }
             }
 
-            if (logLine != null) _log.LogInfo(logLine);
+            if (logLine != null) _log.LogDungeon(logLine);
             if (changed) RaiseStateChanged();
             if (cue != null) RaiseVoice(cue);
         }
@@ -478,6 +496,7 @@ namespace TrustStar.Services.Implementations
                     cue = new DungeonMonitorVoiceCue
                     {
                         ProfileId = _profile.Id,
+                        ItemKey = $"buff:{e.BuffId}",
                         ClipKey = voiceClip,
                         Text = $"{playerName} 中了 {name}",
                         IsDangerous = severity == EnemySkillSeverity.Deadly,
@@ -486,7 +505,7 @@ namespace TrustStar.Services.Implementations
                 }
             }
 
-            if (logLine != null) _log.LogInfo(logLine);
+            if (logLine != null) _log.LogDungeon(logLine);
             if (changed) RaiseStateChanged();
             if (cue != null) RaiseVoice(cue);
         }
@@ -511,7 +530,7 @@ namespace TrustStar.Services.Implementations
                     string name = !string.IsNullOrWhiteSpace(member.Name)
                         ? member.Name
                         : _playerNames.TryGetValue(member.Uid, out var cached) ? cached : string.Empty;
-                    if (!string.IsNullOrWhiteSpace(name)) _playerNames[member.Uid] = name;
+                    if (!string.IsNullOrWhiteSpace(name)) RememberPlayerNameLocked(member.Uid, name);
                     _rosterScratch.Add((member.Uid, name));
                 }
 
@@ -537,7 +556,7 @@ namespace TrustStar.Services.Implementations
                 }
             }
 
-            if (logLine != null) _log.LogInfo(logLine);
+            if (logLine != null) _log.LogDungeon(logLine);
             if (changed) RaiseStateChanged();
         }
 
@@ -570,8 +589,7 @@ namespace TrustStar.Services.Implementations
                 {
                     if (!long.TryParse(p.Uid, out long uid) || uid == 0) continue;
                     if (string.IsNullOrWhiteSpace(p.Name) || p.Name == "未知玩家") continue;
-                    if (!_playerNames.TryGetValue(uid, out var existing) || existing != p.Name)
-                        _playerNames[uid] = p.Name;
+                    RememberPlayerNameLocked(uid, p.Name);
                 }
             }
         }
@@ -672,6 +690,7 @@ namespace TrustStar.Services.Implementations
         {
             // 超过各自 TTL 没续期的告警先清掉（BuffEffectSync 告警 60 秒；敌方 Debuff 命中告警停跳 3 秒即消退）
             PruneExpiredAlertsLocked(utcNow);
+            PruneEnemiesLocked(utcNow, force: false);
 
             // 1) 倒计时（还没到点的）
             var timers = new List<EnemySkillTimerData>();
@@ -802,6 +821,7 @@ namespace TrustStar.Services.Implementations
         private void PruneExpiredAlertsLocked(DateTime utcNow)
         {
             if (_activeAlerts.Count == 0) return;
+            List<long>? emptyOwners = null;
             foreach (var kv in _activeAlerts)
             {
                 var list = kv.Value;
@@ -812,7 +832,58 @@ namespace TrustStar.Services.Implementations
                     list.RemoveAt(i);
                     _alertAnnounced.Remove((kv.Key, a.BuffId));
                 }
+                if (list.Count == 0) (emptyOwners ??= new List<long>()).Add(kv.Key);
             }
+            if (emptyOwners != null)
+            {
+                foreach (var owner in emptyOwners) _activeAlerts.Remove(owner);
+            }
+        }
+
+        /// <summary>敌方读条实体按最近更新时间淘汰：长时间没再上报属性的实体已不在当前场景，保留只会累积内存。</summary>
+        private void PruneEnemiesLocked(DateTime utcNow, bool force)
+        {
+            if (!force && (utcNow - _lastEnemyPruneUtc).TotalSeconds < 5) return;
+            _lastEnemyPruneUtc = utcNow;
+            if (_enemies.Count == 0) return;
+
+            List<long>? expired = null;
+            foreach (var kv in _enemies)
+            {
+                if ((utcNow - kv.Value.LastUpdateUtc).TotalSeconds <= EnemyRuntimeTtlSeconds) continue;
+                (expired ??= new List<long>()).Add(kv.Key);
+            }
+            if (expired != null)
+            {
+                foreach (var id in expired) _enemies.Remove(id);
+            }
+            if (_enemies.Count <= MaxEnemyRuntimeEntries) return;
+
+            var ordered = new List<KeyValuePair<long, EnemyRuntime>>(_enemies);
+            ordered.Sort((a, b) => a.Value.LastUpdateUtc.CompareTo(b.Value.LastUpdateUtc));
+            int removeCount = _enemies.Count - MaxEnemyRuntimeEntries;
+            for (int i = 0; i < removeCount; i++)
+                _enemies.Remove(ordered[i].Key);
+        }
+
+        /// <summary>玩家名缓存有界：超过上限先清理不在当前队伍里的名字，仍超限才整体清空后按新数据恢复。</summary>
+        private void RememberPlayerNameLocked(long uid, string name)
+        {
+            if (uid == 0 || string.IsNullOrWhiteSpace(name)) return;
+            if (_playerNames.TryGetValue(uid, out var existing) && existing == name) return;
+            if (!_playerNames.ContainsKey(uid) && _playerNames.Count >= MaxPlayerNameEntries)
+            {
+                var rosterIds = new HashSet<long>(_roster.Count);
+                foreach (var (memberUid, _) in _roster) rosterIds.Add(memberUid);
+                var removable = new List<long>();
+                foreach (var key in _playerNames.Keys)
+                {
+                    if (!rosterIds.Contains(key)) removable.Add(key);
+                }
+                foreach (var key in removable) _playerNames.Remove(key);
+                if (_playerNames.Count >= MaxPlayerNameEntries) _playerNames.Clear();
+            }
+            _playerNames[uid] = name;
         }
 
         private string ResolvePlayerNameLocked(long uid)

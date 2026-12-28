@@ -74,7 +74,7 @@
                     </ComboBox>
                     <ui:TextBlock Margin="12,0,0,0" VerticalAlignment="Center" FontTypography="Caption"
                                   Foreground="{ui:ThemeResource TextFillColorSecondaryBrush}"
-                                  Text="默认左侧（X=43, Y=475）；右侧（X=1430, Y=485）；切换位置会清除拖动保存的自定义位置" />
+                                  Text="默认游戏内左侧（距客户区左 43、上 475）；右侧（距右 40、上 485）；切换位置会清除拖动保存的自定义位置" />
                 </StackPanel>
             </Grid>
 

@@ -51,6 +51,7 @@ namespace TrustStar.Services.Implementations
             public int SchoolId;
             public bool SchoolInferred;
             public readonly Dictionary<int, int> SchoolHits = new();
+            public long LastTouchedMs;
 
             /// <summary>清空战斗统计，但保留玩家名字/职业/流派/属性/天赋等身份资料。</summary>
             public void ResetCombat()
@@ -87,6 +88,8 @@ namespace TrustStar.Services.Implementations
         }
 
         private const int MaxBuffEvents = 80;
+        /// <summary>玩家聚合表上限：挂机跨地图/跨副本遇到大量路人时按“无战斗数据优先、最久未访问优先”淘汰，避免内存只增不减。</summary>
+        private const int MaxTrackedUsers = 512;
 
         private readonly object _lock = new();
         private readonly Dictionary<long, UserAgg> _users = new();
@@ -144,18 +147,74 @@ namespace TrustStar.Services.Implementations
         {
             if (!_users.TryGetValue(uid, out var u))
             {
+                EvictUsersIfNeededLocked(uid);
                 u = new UserAgg();
                 if (_playerCache != null && _playerCache.TryGet(uid.ToString(), out var cached))
                     ApplyCacheToUser(u, cached);
                 _users[uid] = u;
             }
+            u.LastTouchedMs = Environment.TickCount64;
             return u;
+        }
+
+        private void EvictUsersIfNeededLocked(long incomingUid)
+        {
+            if (_users.Count < MaxTrackedUsers) return;
+
+            long currentUid = long.TryParse(CurrentPlayerUid, out var parsedCurrent) ? parsedCurrent : 0;
+            long oldestUid = 0;
+            long oldestTouched = long.MaxValue;
+            foreach (var kv in _users)
+            {
+                if (kv.Key == incomingUid || kv.Key == currentUid) continue;
+                var candidate = kv.Value;
+                // 优先淘汰没有任何伤害/治疗贡献的缓存玩家（例如启动时灌入的、当前场景未出现的历史玩家）。
+                if (candidate.TotalDamage == 0 && candidate.TotalHealing == 0)
+                {
+                    EvictUserLocked(kv.Key);
+                    return;
+                }
+                if (candidate.LastTouchedMs < oldestTouched)
+                {
+                    oldestTouched = candidate.LastTouchedMs;
+                    oldestUid = kv.Key;
+                }
+            }
+
+            if (oldestUid != 0)
+                EvictUserLocked(oldestUid);
+        }
+
+        private void EvictUserLocked(long uid)
+        {
+            _users.Remove(uid);
+            if (_activeBuffs.Count == 0 && _buffConfigCache.Count == 0) return;
+            List<(long Uid, int BuffUuid)>? buffKeys = null;
+            foreach (var key in _activeBuffs.Keys)
+            {
+                if (key.Uid != uid) continue;
+                (buffKeys ??= new List<(long, int)>()).Add(key);
+            }
+            if (buffKeys != null)
+            {
+                foreach (var key in buffKeys) _activeBuffs.Remove(key);
+            }
+            List<(long Uid, int BuffUuid)>? cacheKeys = null;
+            foreach (var key in _buffConfigCache.Keys)
+            {
+                if (key.Uid != uid) continue;
+                (cacheKeys ??= new List<(long, int)>()).Add(key);
+            }
+            if (cacheKeys != null)
+            {
+                foreach (var key in cacheKeys) _buffConfigCache.Remove(key);
+            }
         }
 
         private void ApplyCacheEntryToNewUser(PlayerInfoCacheEntry entry)
         {
             if (!long.TryParse(entry.Uid, out long uid) || uid == 0) return;
-            if (_users.ContainsKey(uid)) return;
+            if (_users.ContainsKey(uid) || _users.Count >= MaxTrackedUsers) return;
             var u = new UserAgg();
             ApplyCacheToUser(u, entry);
             _users[uid] = u;
@@ -188,15 +247,23 @@ namespace TrustStar.Services.Implementations
         private void SyncCacheLocked(long uid, UserAgg u)
         {
             if (_playerCache == null) return;
+            string uidText = uid.ToString();
+            bool isCurrent = string.Equals(CurrentPlayerUid, uidText, StringComparison.Ordinal);
+            if (!isCurrent && string.IsNullOrWhiteSpace(CurrentPlayerUid) &&
+                _playerCache.TryGet(uidText, out var previous))
+            {
+                isCurrent = previous.IsCurrentPlayer;
+            }
             _playerCache.Remember(new PlayerInfoCacheEntry
             {
-                Uid = uid.ToString(),
+                Uid = uidText,
                 Name = u.Name,
                 ProfessionId = u.ProfessionId,
                 ProfessionFromEntity = u.ProfessionFromEntity,
                 SchoolName = u.SchoolName,
                 SchoolId = u.SchoolId,
                 SchoolInferred = u.SchoolInferred,
+                IsCurrentPlayer = isCurrent,
                 SeasonStrength = u.SeasonStrength,
                 FightPoint = u.FightPoint,
                 RoleLevel = u.RoleLevel,
@@ -676,6 +743,94 @@ namespace TrustStar.Services.Implementations
                 _combatEpoch++;
             }
             _log.LogInfo("[DPS] 数据已刷新：清空统计并重新开始计算（保留玩家资料与抓包连接）");
+        }
+
+        /// <summary>
+        /// 读取当前玩家身份（职业 / 流派 / 天赋阶段）：优先取 DPS 统计中已识别的资料，
+        /// 不要求玩家参与过战斗；当前 UID 来自抓包，身份可在抓包结束后继续沿用缓存。
+        /// </summary>
+        public PlayerIdentitySnapshot? GetCurrentIdentity()
+        {
+            string? uidText = CurrentPlayerUid;
+            if (string.IsNullOrWhiteSpace(uidText) || !long.TryParse(uidText, out long uid) || uid == 0)
+            {
+                // 未抓包/刚启动时拿不到本次 UID：复用上次 DPS 抓包识别并缓存下来的本人资料。
+                uidText = null;
+                uid = 0;
+                if (_playerCache != null)
+                {
+                    var cachedSelf = _playerCache.GetAll()
+                        .Where(entry => entry.IsCurrentPlayer &&
+                                        (entry.ProfessionId > 0 || entry.SchoolId > 0 || !string.IsNullOrWhiteSpace(entry.SchoolName)))
+                        .OrderByDescending(entry => entry.UpdatedAtUtcTicks)
+                        .FirstOrDefault();
+                    if (cachedSelf != null && long.TryParse(cachedSelf.Uid, out long cachedUid) && cachedUid != 0)
+                    {
+                        uidText = cachedSelf.Uid;
+                        uid = cachedUid;
+                    }
+                }
+                if (uid == 0 || string.IsNullOrWhiteSpace(uidText)) return null;
+            }
+
+            string? name = null;
+            int professionId = 0;
+            int stageCfgId = 0;
+            int schoolId = 0;
+            string? schoolName = null;
+            bool schoolInferred = false;
+            bool found = false;
+
+            lock (_lock)
+            {
+                if (_users.TryGetValue(uid, out var u))
+                {
+                    found = true;
+                    name = u.Name;
+                    professionId = u.ProfessionId;
+                    stageCfgId = u.StageCfgId;
+                    schoolId = u.SchoolId;
+                    schoolName = u.SchoolName;
+                    schoolInferred = u.SchoolInferred;
+                }
+            }
+
+            if (!found && _playerCache != null && _playerCache.TryGet(uidText, out var cached))
+            {
+                found = true;
+                name = cached.Name;
+                professionId = cached.ProfessionId;
+                schoolId = cached.SchoolId;
+                schoolName = cached.SchoolName;
+                schoolInferred = cached.SchoolInferred;
+            }
+
+            if (!found) return null;
+
+            // 天赋阶段最精确（也覆盖职业一阶：一阶在 DPS 统计里不显示流派名，但模组推荐表仍有对应预设）。
+            if (stageCfgId > 0)
+            {
+                var stage = _catalog.ResolveStage(stageCfgId);
+                if (stage != null && stage.SchoolId > 0)
+                {
+                    schoolId = stage.SchoolId;
+                    schoolName = stage.Name;
+                    schoolInferred = false;
+                }
+            }
+
+            if (professionId <= 0 && schoolId > 0)
+                professionId = _catalog.GetSchoolProfessionId(schoolId);
+            if (schoolId > 0 && string.IsNullOrWhiteSpace(schoolName))
+                schoolName = _catalog.GetSchoolName(schoolId);
+
+            string? professionName = professionId > 0 ? _catalog.GetProfessionName(professionId) : null;
+            if (professionId <= 0 && stageCfgId <= 0 && schoolId <= 0 &&
+                string.IsNullOrWhiteSpace(schoolName) && string.IsNullOrWhiteSpace(professionName))
+                return null;
+
+            return new PlayerIdentitySnapshot(
+                uid, name, professionId, professionName, stageCfgId, schoolId, schoolName, schoolInferred);
         }
 
         public DpsSnapshot BuildSnapshot(bool isCapturing)

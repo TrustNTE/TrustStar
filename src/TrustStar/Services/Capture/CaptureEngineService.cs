@@ -22,8 +22,14 @@ namespace TrustStar.Services.Capture
         private Task? _loopTask;
         private volatile string _mode = ScreenCapturer.DefaultMode;
         private volatile int _intervalMs = 50;
+        private const int PreviewFrameIntervalMs = 80;
         private volatile bool _previewDemand;
         private volatile bool _triggerDemand;
+        // 多个业务共用抓帧需求：按来源分别登记，避免后写的一方把别人的需求冲掉
+        private readonly object _triggerDemandLock = new();
+        private readonly HashSet<string> _triggerDemandOwners = new(StringComparer.Ordinal);
+        private bool _legacyTriggerDemand;
+        private long _lastPreviewFrameMs;
         private volatile bool _isRunning;
         private volatile bool _isStopping;
         private IntPtr _gameWindowHandle;
@@ -35,10 +41,44 @@ namespace TrustStar.Services.Capture
 
         public bool IsRunning => _isRunning;
         public IntPtr GameWindowHandle => _gameWindowHandle;
-        public bool PreviewDemand { get => _previewDemand; set => _previewDemand = value; }
-        public bool TriggerDemand { get => _triggerDemand; set => _triggerDemand = value; }
+        public bool PreviewDemand
+        {
+            get => _previewDemand;
+            set
+            {
+                if (value && !_previewDemand) _lastPreviewFrameMs = 0;
+                _previewDemand = value;
+            }
+        }
+        public bool TriggerDemand
+        {
+            get => _triggerDemand;
+            set
+            {
+                lock (_triggerDemandLock)
+                {
+                    _legacyTriggerDemand = value;
+                    RefreshTriggerDemandLocked();
+                }
+            }
+        }
+
+        public void SetTriggerDemand(string owner, bool on)
+        {
+            if (string.IsNullOrWhiteSpace(owner)) return;
+            lock (_triggerDemandLock)
+            {
+                if (on) _triggerDemandOwners.Add(owner);
+                else _triggerDemandOwners.Remove(owner);
+                RefreshTriggerDemandLocked();
+            }
+        }
+
+        private void RefreshTriggerDemandLocked() =>
+            _triggerDemand = _legacyTriggerDemand || _triggerDemandOwners.Count > 0;
 
         public event Action<BitmapSource, long>? FrameCaptured;
+        public event Action<Mat, long>? FrameMatCaptured;
         public event Action? StateChanged;
         public event Action? Stopping;
 
@@ -75,7 +115,8 @@ namespace TrustStar.Services.Capture
                 _windowKeepAlive.Start(hwnd);
                 _loopTask = Task.Run(() => CaptureLoopAsync(_cts.Token));
             }
-            _log.LogInfo($"[截图引擎] 启动：{ScreenCapturer.DescribeEngine(_mode)}，抓帧间隔 {_intervalMs}ms，窗口=0x{hwnd:X}，窗口保活已启用");
+            _log.LogInfo($"[截图引擎] 启动：{ScreenCapturer.DescribeEngine(_mode)}");
+            _log.LogDebug($"[截图引擎] 启动参数：抓帧间隔 {_intervalMs}ms，窗口=0x{hwnd:X}，窗口保活已启用");
             try { StateChanged?.Invoke(); } catch { }
             return true;
         }
@@ -95,40 +136,80 @@ namespace TrustStar.Services.Capture
                 loopTask = _loopTask;
             }
 
-            try
+            // 手动/业务停止时先通知所有业务模块立即终止：避免停止等待期间又被业务自动拉起
+            if (notifyBusiness)
             {
-                // 手动/业务停止时先通知所有业务模块立即终止：避免停止等待期间又被业务自动拉起
-                if (notifyBusiness)
-                {
-                    try { Stopping?.Invoke(); } catch (Exception ex) { _log.LogDebug($"[截图引擎] 停止业务通知异常：{ex.Message}"); }
-                }
-
-                // 释放窗口保活任务，停止后不再强制还原游戏窗口，也不再占用保活线程
-                _windowKeepAlive.Stop();
-
-                try { cts?.Cancel(); } catch { }
-                // 等抓帧循环结束，避免线程仍在使用会话时释放 WGC/DWM 资源
-                try { loopTask?.Wait(500); } catch { }
-                lock (_captureLock)
-                {
-                    _capturer.Release();
-                }
-                try { cts?.Dispose(); } catch { }
+                try { Stopping?.Invoke(); } catch (Exception ex) { _log.LogDebug($"[截图引擎] 停止业务通知异常：{ex.Message}"); }
             }
-            finally
+
+            // 释放窗口保活任务，停止后不再强制还原游戏窗口，也不再占用保活线程
+            _windowKeepAlive.Stop();
+            try { cts?.Cancel(); } catch { }
+
+            // 等抓帧循环真正结束再释放 WGC/DWM/BitBlt 会话；等待超时则让循环退出时自行收尾，
+            // 绝不能在旧循环仍可能调用 Capture 时并发 Release 并允许重新 Start，否则两代循环会重叠使用同一会话。
+            bool loopCompleted = true;
+            if (loopTask is not null)
             {
-                lock (_stateLock)
-                {
-                    _cts = null;
-                    _loopTask = null;
-                    _gameWindowHandle = IntPtr.Zero;
-                    _isStopping = false;
-                }
+                try { loopCompleted = loopTask.Wait(TimeSpan.FromMilliseconds(1500)); }
+                catch { loopCompleted = true; }
+            }
+
+            if (loopCompleted)
+            {
+                CompleteStop(cts, notifyBusiness);
+            }
+            else
+            {
+                _ = loopTask!.ContinueWith(
+                    _ => CompleteStop(cts, notifyBusiness),
+                    CancellationToken.None,
+                    TaskContinuationOptions.ExecuteSynchronously,
+                    TaskScheduler.Default);
+            }
+        }
+
+        private void CompleteStop(CancellationTokenSource? cts, bool notifyBusiness)
+        {
+            lock (_captureLock)
+            {
+                _capturer.Release();
+            }
+            try { cts?.Dispose(); } catch { }
+
+            lock (_stateLock)
+            {
+                _cts = null;
+                _loopTask = null;
+                _gameWindowHandle = IntPtr.Zero;
+                _isStopping = false;
             }
 
             if (!notifyBusiness) return;
             _log.LogInfo("[截图引擎] 已停止，窗口保活与业务模块均已释放");
             try { StateChanged?.Invoke(); } catch { }
+        }
+
+        /// <summary>
+        /// 主动抓取一帧：只取当前一帧，不依赖预览/实时触发订阅；返回三通道 BGR Mat，所有权归调用方。
+        /// </summary>
+        public Mat? CaptureOneFrame()
+        {
+            if (!_isRunning) return null;
+            IntPtr hwnd = _gameWindowHandle;
+            if (hwnd == IntPtr.Zero || !GameWindowFinder.IsWindowAlive(hwnd)) return null;
+            Mat? mat;
+            lock (_captureLock)
+            {
+                if (!_isRunning) return null;
+                mat = _capturer.Capture(hwnd, _mode);
+            }
+            if (mat == null || mat.Empty())
+            {
+                mat?.Dispose();
+                return null;
+            }
+            return mat;
         }
 
         public void UpdateCaptureMode(string mode)
@@ -160,7 +241,8 @@ namespace TrustStar.Services.Capture
                             if (newHandle != IntPtr.Zero && newHandle != oldHandle)
                             {
                                 _windowKeepAlive.UpdateTarget(newHandle);
-                                _log.LogInfo($"[截图引擎] 游戏窗口句柄已更新：0x{newHandle.ToInt64():X}，窗口保活已跟随");
+                                _log.LogDebug("[截图引擎] 游戏窗口句柄已更新，窗口保活已跟随");
+                                _log.LogDebug($"[截图引擎] 新窗口句柄=0x{newHandle.ToInt64():X}");
                             }
                         }
                     }
@@ -177,6 +259,7 @@ namespace TrustStar.Services.Capture
                             Mat? standard = null;
                             try
                             {
+                                if (token.IsCancellationRequested) break;
                                 if (!mat.Empty())
                                 {
                                     UpdateViewportContext(_gameWindowHandle, mat);
@@ -192,8 +275,25 @@ namespace TrustStar.Services.Capture
                                         standard = _renderCtx.SyncRenderFrame(mat);
                                     }
 
-                                    var bmp = ImageHelper.MatToBitmapSource(standard);
-                                    if (bmp != null) FrameCaptured?.Invoke(bmp, Environment.TickCount64);
+                                    long shotAtMs = Environment.TickCount64;
+                                    // 实时触发直接消费 BGR Mat：订阅方在回调内复制到复用缓冲，彻底省掉每帧 Mat→BitmapSource→BGR 的往返和 LOH 分配。
+                                    if (_triggerDemand)
+                                    {
+                                        try { FrameMatCaptured?.Invoke(standard, shotAtMs); }
+                                        catch (Exception ex) { _log.LogDebug($"[截图引擎] 实时触发帧回调异常：{ex.Message}"); }
+                                    }
+
+                                    // 只有预览/画中画可见时才转 WPF 位图，并限制到约 12.5 FPS，避免后台挂机持续分配整帧像素数组。
+                                    if (_previewDemand && shotAtMs - _lastPreviewFrameMs >= PreviewFrameIntervalMs)
+                                    {
+                                        _lastPreviewFrameMs = shotAtMs;
+                                        var bmp = ImageHelper.MatToBitmapSource(standard);
+                                        if (bmp != null)
+                                        {
+                                            try { FrameCaptured?.Invoke(bmp, shotAtMs); }
+                                            catch (Exception ex) { _log.LogDebug($"[截图引擎] 预览帧回调异常：{ex.Message}"); }
+                                        }
+                                    }
                                 }
                             }
                             finally
@@ -233,9 +333,9 @@ namespace TrustStar.Services.Capture
             if (_lastViewportWidth > 0 && now - _lastResizeLogMs >= 1000)
             {
                 _lastResizeLogMs = now;
-                _log.LogInfo($"[分辨率归一化] 检测到窗口变化: 视口 {_lastViewportWidth}x{_lastViewportHeight} → {width}x{height} | 归一化系数已实时同步");
+                _log.LogDebug($"[分辨率归一化] 检测到窗口变化: 视口 {_lastViewportWidth}x{_lastViewportHeight} → {width}x{height} | 归一化系数已实时同步");
                 if (_renderCtx.IsAbnormalAspectRatio)
-                    _log.LogWarning($"[分辨率归一化] 当前视口 {width}x{height} 宽高比偏离 16:9，模板匹配可能失准，建议恢复 16:9 分辨率");
+                    _log.LogWarning($"[分辨率归一化] 当前视口宽高比偏离 16:9，模板匹配可能失准，建议恢复 16:9 分辨率");
             }
             _lastViewportWidth = width;
             _lastViewportHeight = height;
@@ -245,10 +345,10 @@ namespace TrustStar.Services.Capture
         {
             if (_disposed) return;
             _disposed = true;
-            // 应用退出时只释放引擎与保活资源，不触发业务停止回调，避免退出时改写用户保存的实时触发开关
+            // 应用退出时只释放引擎与保活资源，不触发业务停止回调，避免退出时改写用户保存的实时触发开关。
+            // 抓帧会话由停止流程在循环真正退出后统一 Release；这里不再额外释放，避免与仍在收尾的旧循环并发操作。
             StopCore(notifyBusiness: false);
             _windowKeepAlive.Dispose();
-            lock (_captureLock) { _capturer.Release(); }
         }
     }
 }

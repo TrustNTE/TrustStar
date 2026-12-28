@@ -35,13 +35,15 @@ namespace TrustStar.Services.Ocr
 
             if (region.IsEmpty)
             {
-                _log.LogWarning($"[OCR] 区域参数无效（宽高 ≤ 0）：{region}");
+                _log.LogWarning("[OCR] 区域参数无效，已跳过本次识别");
+                _log.LogDebug($"[OCR] 区域参数无效（宽高 ≤ 0）：{region}");
                 return OcrResult.Fail(OcrErrorCode.InvalidRegion, $"区域宽高必须大于 0：{region}", region);
             }
 
             if (!region.TryIntersect(frame.Width, frame.Height, out OcrRegion actual))
             {
-                _log.LogWarning($"[OCR] 区域完全在画面外：{region}，帧 {frame.Width}x{frame.Height}");
+                _log.LogWarning("[OCR] 区域完全在画面外，已跳过本次识别");
+                _log.LogDebug($"[OCR] 区域完全在画面外：{region}，帧 {frame.Width}x{frame.Height}");
                 return OcrResult.Fail(
                     OcrErrorCode.RegionOutOfBounds,
                     $"区域完全在画面外：{region}，帧 {frame.Width}x{frame.Height}",

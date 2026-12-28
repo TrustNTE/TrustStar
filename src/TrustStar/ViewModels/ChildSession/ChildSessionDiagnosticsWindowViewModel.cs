@@ -13,8 +13,11 @@ namespace TrustStar.ViewModels.ChildSession
     /// 检查与修复都在服务层完成，这里只做异步调度、结果分组和展示；
     /// 耗时检测放到线程池，避免打开面板时卡住界面线程。
     /// </summary>
-    public partial class ChildSessionDiagnosticsWindowViewModel : ObservableObject
+    public partial class ChildSessionDiagnosticsWindowViewModel : ObservableObject, IDisposable
     {
+        private readonly CancellationTokenSource _lifetimeCts = new();
+        private bool _disposed;
+
         private static readonly TimeSpan TermsrvWaitTimeout = TimeSpan.FromSeconds(20);
 
         private bool _checkFailed;
@@ -59,15 +62,23 @@ namespace TrustStar.ViewModels.ChildSession
         public ChildSessionDiagnosticsWindowViewModel()
         {
             // 打开窗口走缓存路径：五分钟内的结论直接复用，避免每次开面板都重复跑系统文件校验。
-            _ = RecheckCoreAsync(forceVerify: false);
+            _ = RecheckCoreAsync(forceVerify: false, _lifetimeCts.Token);
+        }
+
+        public void Dispose()
+        {
+            if (_disposed) return;
+            _disposed = true;
+            try { _lifetimeCts.Cancel(); } catch { }
+            _lifetimeCts.Dispose();
         }
 
         [RelayCommand]
-        private Task RecheckAsync() => RecheckCoreAsync(forceVerify: true);
+        private Task RecheckAsync() => RecheckCoreAsync(forceVerify: true, _lifetimeCts.Token);
 
-        private async Task RecheckCoreAsync(bool forceVerify)
+        private async Task RecheckCoreAsync(bool forceVerify, CancellationToken token)
         {
-            if (IsBusy) return;
+            if (IsBusy || _disposed || token.IsCancellationRequested) return;
 
             _refreshAbandonedByDialog = false;
             if (forceVerify)
@@ -80,31 +91,32 @@ namespace TrustStar.ViewModels.ChildSession
 
             try
             {
-                var issues = await Task.Run(() => ChildSessionEnvironmentCheck.CollectAll());
-
-                // termsrv.dll 只能靠 sfc 校验，耗时明显高于注册表读取；等它出结论再渲染，避免先亮出一条很快消失的假警报。
+                // termsrv.dll 只能靠 sfc 校验，耗时明显高于注册表读取。先触发后台校验并等待结果，
+                // 再只做一次 CollectAll，既不会先亮假警报，也避免重复跑整套系统检查拖慢面板。
                 if (ChildSessionEnvironmentCheck.IsElevated())
                 {
-                    if (!ChildSessionEnvironmentCheck.GetTermsrvState().Verified)
+                    var state = await Task.Run(ChildSessionEnvironmentCheck.GetTermsrvState, token);
+                    if (!state.Verified)
                     {
                         var deadline = DateTime.UtcNow + TermsrvWaitTimeout;
                         var noticeShown = false;
 
                         while (ChildSessionEnvironmentCheck.IsTermsrvVerifying && DateTime.UtcNow < deadline)
                         {
+                            token.ThrowIfCancellationRequested();
                             if (!noticeShown)
                             {
                                 noticeShown = true;
                                 StatusText = "正在校验系统组件库（termsrv.dll）…";
                             }
 
-                            await Task.Delay(200);
+                            await Task.Delay(200, token);
                         }
                     }
-
-                    // 校验可能在「收集之后、判断之前」恰好完成，再收一次可避免结论缺少完整性检查。
-                    issues = await Task.Run(() => ChildSessionEnvironmentCheck.CollectAll());
                 }
+
+                var issues = await Task.Run(ChildSessionEnvironmentCheck.CollectAll, token);
+                if (_disposed) return;
 
                 Warnings.Clear();
                 Notices.Clear();
@@ -151,36 +163,44 @@ namespace TrustStar.ViewModels.ChildSession
 
                 // 等待超时但后台校验仍在进行时，等后台结束后自动补刷一次，避免面板长期停留在「未验证」。
                 if (ChildSessionEnvironmentCheck.IsElevated() && ChildSessionEnvironmentCheck.IsTermsrvVerifying)
-                    _ = RefreshAfterVerificationAsync();
+                    _ = RefreshAfterVerificationAsync(token);
+            }
+            catch (OperationCanceledException)
+            {
+                // 窗口已关闭：取消等待并结束诊断，不再回写界面。
             }
             catch (Exception exception)
             {
+                if (_disposed) return;
                 _checkFailed = true;
                 OnPropertyChanged(nameof(IsAllGood));
                 StatusText = $"检查失败：{exception.Message}";
             }
             finally
             {
-                IsChecking = false;
-                IsBusy = false;
+                if (!_disposed)
+                {
+                    IsChecking = false;
+                    IsBusy = false;
+                }
             }
         }
 
-        private async Task RefreshAfterVerificationAsync()
+        private async Task RefreshAfterVerificationAsync(CancellationToken token)
         {
-            if (_refreshAfterVerificationPending) return;
+            if (_refreshAfterVerificationPending || _disposed) return;
             _refreshAfterVerificationPending = true;
 
             try
             {
                 var deadline = DateTime.UtcNow + TimeSpan.FromMinutes(2);
                 while (ChildSessionEnvironmentCheck.IsTermsrvVerifying && DateTime.UtcNow < deadline)
-                    await Task.Delay(500);
+                    await Task.Delay(500, token);
 
                 // 修复确认框打开期间不刷新列表，防止用户确认时列表项已被替换。
                 var dialogDeadline = DateTime.UtcNow + TimeSpan.FromMinutes(5);
                 while (_confirmDialogOpen && DateTime.UtcNow < dialogDeadline)
-                    await Task.Delay(200);
+                    await Task.Delay(200, token);
 
                 if (_confirmDialogOpen)
                 {
@@ -188,9 +208,13 @@ namespace TrustStar.ViewModels.ChildSession
                     return;
                 }
 
-                if (ChildSessionEnvironmentCheck.IsTermsrvVerifying || IsBusy || IsChecking) return;
+                if (ChildSessionEnvironmentCheck.IsTermsrvVerifying || IsBusy || IsChecking || _disposed) return;
 
-                await RecheckCoreAsync(forceVerify: false);
+                await RecheckCoreAsync(forceVerify: false, token);
+            }
+            catch (OperationCanceledException)
+            {
+                // 窗口关闭后停止后续刷新循环，异步链随取消令牌释放，不再保留已关闭窗口的 ViewModel。
             }
             finally
             {
@@ -225,7 +249,7 @@ namespace TrustStar.ViewModels.ChildSession
                     && !IsBusy)
                 {
                     _refreshAbandonedByDialog = false;
-                    _ = RefreshAfterVerificationAsync();
+                    _ = RefreshAfterVerificationAsync(_lifetimeCts.Token);
                 }
                 return;
             }
@@ -256,7 +280,8 @@ namespace TrustStar.ViewModels.ChildSession
                 IsBusy = false;
             }
 
-            await RecheckCoreAsync(forceVerify: false);
+            if (!_disposed)
+                await RecheckCoreAsync(forceVerify: false, _lifetimeCts.Token);
         }
 
         [RelayCommand]

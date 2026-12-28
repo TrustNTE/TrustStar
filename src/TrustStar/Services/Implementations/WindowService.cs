@@ -17,6 +17,7 @@ namespace TrustStar.Services.Implementations
         private LogWindow? _logWindow;
         private Action? _onLogWindowClosed;
         private RankingWindow? _rankingWindow;
+        private ModuleCalculatorWindow? _moduleCalculatorWindow;
         private CapturePreviewWindow? _capturePreviewWindow;
         private CapturePipWindow? _capturePipWindow;
         private OverlayHostWindow? _quizOverlayHost;
@@ -186,6 +187,27 @@ namespace TrustStar.Services.Implementations
             _rankingWindow.Closed += (_, _) => _rankingWindow = null;
             _rankingWindow.Show();
             _rankingWindow.Activate();
+        }
+
+        /// <summary>打开独立模组计算器窗口；不设置 Owner，关闭主窗口不影响使用，任务栏可单独切换。</summary>
+        public void ShowModuleCalculatorWindow()
+        {
+            // 模组计算器依赖截图引擎与抓包，未启动时先弹引导窗，不直接加载窗口
+            if (!EngineGuard.EnsureReady()) return;
+
+            if (_moduleCalculatorWindow is { IsLoaded: true })
+            {
+                if (_moduleCalculatorWindow.WindowState == WindowState.Minimized)
+                    _moduleCalculatorWindow.WindowState = WindowState.Normal;
+                _moduleCalculatorWindow.Activate();
+                return;
+            }
+
+            var window = _services.GetRequiredService<ModuleCalculatorWindow>();
+            _moduleCalculatorWindow = window;
+            window.Closed += (_, _) => _moduleCalculatorWindow = null;
+            window.Show();
+            window.Activate();
         }
 
         public void ShowCapturePreviewWindow(CaptureEngineViewModel viewModel)

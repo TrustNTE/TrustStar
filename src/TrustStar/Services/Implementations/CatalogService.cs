@@ -56,7 +56,7 @@ namespace TrustStar.Services.Implementations
             LoadPlayerIdNames();
             LoadSchools(log);
 
-            log.LogInfo($"[CATALOG] 技能名 {_skillNames.Count} 条、技能效果关联 {_skillEffectToSkill.Count} 条、Buff名 {_buffNames.Count} 条、Buff全量 {_buffInfo.Count} 条、重点监控 {_watchBuffs.Count} 条、职业 {_professions.Count} 个、玩家ID名 {_playerIdNames.Count} 条、流派 {_schoolNames.Count} 个、阶段 {_stages.Count} 个、天赋 Buff 归属 {_buffSchools.Count} 条");
+            log.LogDebug($"[CATALOG] 技能名 {_skillNames.Count} 条、技能效果关联 {_skillEffectToSkill.Count} 条、Buff名 {_buffNames.Count} 条、Buff全量 {_buffInfo.Count} 条、重点监控 {_watchBuffs.Count} 条、职业 {_professions.Count} 个、玩家ID名 {_playerIdNames.Count} 条、流派 {_schoolNames.Count} 个、阶段 {_stages.Count} 个、天赋 Buff 归属 {_buffSchools.Count} 条");
         }
 
         public string GetSkillName(int skillId)
@@ -164,7 +164,12 @@ namespace TrustStar.Services.Implementations
         private void LoadBuffTable(ILogService log)
         {
             string path = Path.Combine(_dataDir, "buff_table.csv");
-            if (!File.Exists(path)) { log.LogWarning($"[CATALOG] 缺少 Buff 全量表：{path}"); return; }
+            if (!File.Exists(path))
+            {
+                log.LogWarning("[CATALOG] 缺少 Buff 全量表，相关 Buff 名称无法解析");
+                log.LogDebug($"[CATALOG] 缺失文件：{path}");
+                return;
+            }
 
             try
             {
@@ -219,7 +224,12 @@ namespace TrustStar.Services.Implementations
         private void LoadBuffWatchlist(ILogService log)
         {
             string path = Path.Combine(_dataDir, "buff_watchlist.csv");
-            if (!File.Exists(path)) { log.LogWarning($"[CATALOG] 缺少 Buff 重点清单：{path}"); return; }
+            if (!File.Exists(path))
+            {
+                log.LogWarning("[CATALOG] 缺少 Buff 重点清单，重点监控 Buff 无法识别");
+                log.LogDebug($"[CATALOG] 缺失文件：{path}");
+                return;
+            }
 
             try
             {
@@ -293,7 +303,12 @@ namespace TrustStar.Services.Implementations
             }
 
             string csvPath = Path.Combine(_dataDir, "skills.csv");
-            if (!File.Exists(csvPath)) { log.LogWarning($"[CATALOG] 缺少技能表：{csvPath}"); return; }
+            if (!File.Exists(csvPath))
+            {
+                log.LogWarning("[CATALOG] 缺少技能表，技能名称无法解析");
+                log.LogDebug($"[CATALOG] 缺失文件：{csvPath}");
+                return;
+            }
             try
             {
                 bool header = true;
@@ -319,7 +334,12 @@ namespace TrustStar.Services.Implementations
         private void LoadSkillEffects(ILogService log)
         {
             string path = Path.Combine(_dataDir, "skill_effects.csv");
-            if (!File.Exists(path)) { log.LogWarning($"[CATALOG] 缺少技能效果关联表：{path}"); return; }
+            if (!File.Exists(path))
+            {
+                log.LogWarning("[CATALOG] 缺少技能效果关联表，技能效果无法关联");
+                log.LogDebug($"[CATALOG] 缺失文件：{path}");
+                return;
+            }
             try
             {
                 bool header = true;
@@ -341,7 +361,12 @@ namespace TrustStar.Services.Implementations
         private void LoadBuffNames(ILogService log)
         {
             string path = Path.Combine(_dataDir, "buffs.csv");
-            if (!File.Exists(path)) { log.LogWarning($"[CATALOG] 缺少 Buff 映射：{path}"); return; }
+            if (!File.Exists(path))
+            {
+                log.LogWarning("[CATALOG] 缺少 Buff 映射表，Buff 名称无法解析");
+                log.LogDebug($"[CATALOG] 缺失文件：{path}");
+                return;
+            }
             try
             {
                 bool header = true;
@@ -363,7 +388,12 @@ namespace TrustStar.Services.Implementations
         private void LoadProfessions(ILogService log)
         {
             string path = Path.Combine(_dataDir, "professions.json");
-            if (!File.Exists(path)) { log.LogWarning($"[CATALOG] 缺少职业映射：{path}"); return; }
+            if (!File.Exists(path))
+            {
+                log.LogWarning("[CATALOG] 缺少职业映射表，职业名称无法解析");
+                log.LogDebug($"[CATALOG] 缺失文件：{path}");
+                return;
+            }
             try
             {
                 using var doc = JsonDocument.Parse(File.ReadAllText(path));
@@ -401,7 +431,12 @@ namespace TrustStar.Services.Implementations
         private void LoadSchools(ILogService log)
         {
             string path = Path.Combine(_dataDir, "schools.json");
-            if (!File.Exists(path)) { log.LogWarning($"[CATALOG] 缺少流派表：{path}"); return; }
+            if (!File.Exists(path))
+            {
+                log.LogWarning("[CATALOG] 缺少流派表，流派名称无法解析");
+                log.LogDebug($"[CATALOG] 缺失文件：{path}");
+                return;
+            }
             try
             {
                 using var doc = JsonDocument.Parse(File.ReadAllText(path));

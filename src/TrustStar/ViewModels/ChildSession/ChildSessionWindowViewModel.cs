@@ -3,6 +3,7 @@ using System.ComponentModel;
 using System.Diagnostics;
 using System.IO;
 using System.Windows;
+using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
@@ -122,7 +123,19 @@ namespace TrustStar.ViewModels.ChildSession
         [NotifyCanExecuteChangedFor(nameof(ToggleAudioMutedCommand))]
         private bool _isAudioReconnectPending;
 
-        public bool IsDefaultResolutionSelected => true;
+        [ObservableProperty]
+        private bool _isResolutionReconnectPending;
+
+        [ObservableProperty]
+        [NotifyPropertyChangedFor(nameof(FullScreenMenuHeader))]
+        private bool _isFullScreen;
+
+        [ObservableProperty]
+        private bool _hasSavedCredential;
+
+        public ObservableCollection<ChildSessionResolutionOption> ResolutionOptions { get; } = [];
+
+        public string FullScreenMenuHeader => IsFullScreen ? "退出全屏（F11）" : "全屏模式（F11）";
 
         public string TopmostButtonToolTip => IsTopmost ? "取消置顶" : "置顶";
 
@@ -146,7 +159,7 @@ namespace TrustStar.ViewModels.ChildSession
             ? SmallWindowWidth
             : DefaultWindowWidth;
 
-        public bool HasChildSession => _childSessionService.ChildSessionId is not null;
+        public bool HasChildSession => _childSessionService.IsOwnedChildSessionActive;
 
         public bool IsSessionInteractionEnabled => !IsSessionClosing;
 
@@ -163,6 +176,14 @@ namespace TrustStar.ViewModels.ChildSession
             _sendSystemShortcutsToRemote = _childSessionService.SendSystemShortcutsToRemote;
             _isAudioMuted = _childSessionService.AudioMuted;
             _isWatchModeEnabled = _childSessionService.WatchModeEnabled;
+            _isFullScreen = _childSessionService.FullScreenEnabled;
+            _hasSavedCredential = _childSessionService.HasSavedCredential;
+
+            foreach (var preset in ChildSessionResolution.Presets)
+            {
+                ResolutionOptions.Add(new ChildSessionResolutionOption(preset, SelectResolution));
+            }
+            SyncResolutionSelection();
 
             _notificationTimer = new DispatcherTimer(DispatcherPriority.Background)
             {
@@ -174,6 +195,7 @@ namespace TrustStar.ViewModels.ChildSession
             _childSessionService.ConnectionFailed += OnChildSessionConnectionFailed;
             _childSessionService.SystemShortcutsReconnectCompleted += OnSystemShortcutsReconnectCompleted;
             _childSessionService.AudioReconnectCompleted += OnAudioReconnectCompleted;
+            _childSessionService.ResolutionReconnectCompleted += OnResolutionReconnectCompleted;
             UpdateConnectionStatus();
         }
 
@@ -245,7 +267,117 @@ namespace TrustStar.ViewModels.ChildSession
         private Task LaunchWeGameAsync() => ExecuteAsync(_childSessionService.LaunchWeGameAsync);
 
         [RelayCommand]
-        private void SelectDefaultResolution() => OnPropertyChanged(nameof(IsDefaultResolutionSelected));
+        private void ToggleFullScreen() => IsFullScreen = !IsFullScreen;
+
+        partial void OnIsFullScreenChanged(bool value)
+        {
+            if (_disposed) return;
+            try
+            {
+                _childSessionService.SetFullScreen(value);
+            }
+            catch (Exception exception)
+            {
+                ShowError(exception);
+            }
+        }
+
+        [RelayCommand]
+        private void ConfigureSavedCredential()
+        {
+            try
+            {
+                var owner = Application.Current.Windows.OfType<ChildSessionWindow>().FirstOrDefault();
+                var ownerHandle = owner is null ? IntPtr.Zero : new WindowInteropHelper(owner).Handle;
+                if (!_childSessionService.PromptAndSaveCredential(ownerHandle)) return;
+
+                HasSavedCredential = true;
+                ShowNotification(
+                    "已保存自动登录密码",
+                    "下次连接桌面分身时会自动使用已保存的凭据登录；密码保存在 Windows 凭据管理器中，不会写入配置文件。",
+                    InfoBarSeverity.Success);
+            }
+            catch (Exception exception)
+            {
+                ShowError(exception);
+            }
+        }
+
+        [RelayCommand]
+        private void ClearSavedCredential()
+        {
+            try
+            {
+                if (!_childSessionService.ClearSavedCredential())
+                {
+                    HasSavedCredential = false;
+                    return;
+                }
+
+                HasSavedCredential = false;
+                ShowNotification(
+                    "已清除自动登录密码",
+                    "之后连接桌面分身时将使用 Windows 默认登录流程。",
+                    InfoBarSeverity.Informational);
+            }
+            catch (Exception exception)
+            {
+                ShowError(exception);
+            }
+        }
+
+        private void SelectResolution(ChildSessionResolution resolution)
+        {
+            try
+            {
+                var reconnectStarted = _childSessionService.SetDesktopResolution(resolution.Width, resolution.Height);
+                IsResolutionReconnectPending = reconnectStarted;
+                SyncResolutionSelection();
+                UpdateConnectionStatus();
+                ShowNotification(
+                    reconnectStarted ? "正在切换桌面分辨率" : "桌面分辨率已保存",
+                    reconnectStarted
+                        ? $"正在切换到 {resolution.DisplayText}，RDP 会自动重新连接，分身里的程序不会退出。"
+                        : $"当前没有桌面分身连接，将在下次连接时使用 {resolution.DisplayText}。",
+                    InfoBarSeverity.Informational);
+            }
+            catch (Exception exception)
+            {
+                IsResolutionReconnectPending = false;
+                SyncResolutionSelection();
+                ShowError(exception);
+            }
+        }
+
+        private void SyncResolutionSelection()
+        {
+            var currentWidth = _childSessionService.DesktopWidth;
+            var currentHeight = _childSessionService.DesktopHeight;
+            foreach (var option in ResolutionOptions)
+            {
+                option.IsSelected = option.Resolution.Width == currentWidth
+                                    && option.Resolution.Height == currentHeight;
+            }
+        }
+
+        private void OnResolutionReconnectCompleted(object? sender, EventArgs e)
+        {
+            if (_disposed) return;
+
+            _ = Application.Current.Dispatcher.BeginInvoke(
+                DispatcherPriority.Normal,
+                new Action(() =>
+                {
+                    if (_disposed) return;
+                    IsResolutionReconnectPending = false;
+                    SyncResolutionSelection();
+                    UpdateConnectionStatus();
+                    ShowNotification(
+                        "桌面分辨率已生效",
+                        $"当前桌面分身分辨率为 {_childSessionService.DesktopWidth} × {_childSessionService.DesktopHeight}。",
+                        InfoBarSeverity.Success);
+                }));
+        }
 
         [RelayCommand]
         private void UseAdaptive()
@@ -504,6 +636,7 @@ namespace TrustStar.ViewModels.ChildSession
                     if (_disposed) return;
                     IsSystemShortcutsReconnectPending = false;
                     IsAudioReconnectPending = false;
+                    IsResolutionReconnectPending = false;
                     UpdateConnectionStatus();
                     ShowNotification(
                         "RDP 连接失败",
@@ -576,6 +709,16 @@ namespace TrustStar.ViewModels.ChildSession
             IsNotificationOpen = false;
         }
 
+        private bool _lastNotifiedHasChildSession;
+
+        private void NotifyHasChildSessionIfChanged()
+        {
+            bool value = HasChildSession;
+            if (_lastNotifiedHasChildSession == value) return;
+            _lastNotifiedHasChildSession = value;
+            OnPropertyChanged(nameof(HasChildSession));
+        }
+
         private void UpdateConnectionStatus()
         {
             if (_disposed) return;
@@ -590,8 +733,10 @@ namespace TrustStar.ViewModels.ChildSession
             SendSystemShortcutsToRemote = _childSessionService.SendSystemShortcutsToRemote;
             IsWatchModeEnabled = _childSessionService.WatchModeEnabled;
             IsAudioMuted = _childSessionService.AudioMuted;
+            IsFullScreen = _childSessionService.FullScreenEnabled;
             IsRdpConnected = connectedState == 1;
             IsConnectionPromptVisible = IsSessionClosing || connectedState == 0 && !_startRequested;
+            SyncResolutionSelection();
 
             if (IsSessionClosing)
             {
@@ -603,7 +748,7 @@ namespace TrustStar.ViewModels.ChildSession
                     ? "正在确认桌面分身会话已注销"
                     : $"正在注销桌面分身会话 {childSessionId.Value}";
                 ConnectionStatusToolTip = "关闭期间已暂停桌面分身操作，完成后窗口会自动隐藏。";
-                OnPropertyChanged(nameof(HasChildSession));
+                NotifyHasChildSessionIfChanged();
                 return;
             }
 
@@ -644,7 +789,7 @@ namespace TrustStar.ViewModels.ChildSession
                 ? "桌面分身会话未创建"
                 : $"桌面分身会话 {childSessionId.Value}";
             ConnectionStatusToolTip = _childSessionService.StatusText;
-            OnPropertyChanged(nameof(HasChildSession));
+            NotifyHasChildSessionIfChanged();
         }
 
         private void ShowError(Exception exception)
@@ -668,6 +813,7 @@ namespace TrustStar.ViewModels.ChildSession
             _childSessionService.ConnectionFailed -= OnChildSessionConnectionFailed;
             _childSessionService.SystemShortcutsReconnectCompleted -= OnSystemShortcutsReconnectCompleted;
             _childSessionService.AudioReconnectCompleted -= OnAudioReconnectCompleted;
+            _childSessionService.ResolutionReconnectCompleted -= OnResolutionReconnectCompleted;
 
             if (_diagnosticsWindow is not null)
             {

@@ -10,8 +10,9 @@ namespace TrustStar.Services.Interfaces
         bool IsWeGameRunning();
 
         /// <summary>
-        /// 游戏未运行时：WeGame 已运行则唤醒已有窗口；WeGame 未运行则取配置/注册表路径执行 wegame.exe /StartFor=2001991
-        /// 把 WeGame 拉到《星痕共鸣》启动页。游戏本来就在运行、或已成功发起启动返回 true。
+        /// 游戏未运行时：WeGame 已运行则唤醒已有窗口，并同样执行 wegame.exe /StartFor=2001991
+        /// 把 WeGame 切到《星痕共鸣》启动页；WeGame 未运行则取配置/注册表/运行中进程路径启动。
+        /// 游戏本来就在运行、或已成功发起启动/切换返回 true。
         /// </summary>
         bool TryLaunchGame(string? configuredLauncherPath);
     }

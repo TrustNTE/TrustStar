@@ -1,0 +1,453 @@
+{
+  "source": "TalentStageTable / schools.json / professions.json（客户端 2026-12-24 解包）",
+  "stages": {
+    "100": {
+      "professionId": 1,
+      "professionName": "雷影剑士",
+      "schoolId": 101,
+      "schoolName": "居合斩流",
+      "talentStage": 0,
+      "bdType": 0,
+      "recommendedEffectIds": [
+        1111,
+        1113,
+        1114,
+        1409,
+        2104,
+        2105,
+        2404
+      ]
+    },
+    "101": {
+      "professionId": 1,
+      "professionName": "雷影剑士",
+      "schoolId": 101,
+      "schoolName": "居合斩流",
+      "talentStage": 1,
+      "bdType": 0,
+      "recommendedEffectIds": [
+        1111,
+        1113,
+        1114,
+        1409,
+        2104,
+        2105,
+        2404
+      ]
+    },
+    "102": {
+      "professionId": 1,
+      "professionName": "雷影剑士",
+      "schoolId": 102,
+      "schoolName": "月刃召唤流",
+      "talentStage": 1,
+      "bdType": 1,
+      "recommendedEffectIds": [
+        1111,
+        1113,
+        1114,
+        1408,
+        1410,
+        2104,
+        2105,
+        2404
+      ]
+    },
+    "103": {
+      "professionId": 2,
+      "professionName": "冰魔导师",
+      "schoolId": 104,
+      "schoolName": "冰矛流",
+      "talentStage": 0,
+      "bdType": 0,
+      "recommendedEffectIds": [
+        1112,
+        1113,
+        1114,
+        1407,
+        1409,
+        1410,
+        2104,
+        2105
+      ]
+    },
+    "104": {
+      "professionId": 2,
+      "professionName": "冰魔导师",
+      "schoolId": 104,
+      "schoolName": "冰矛流",
+      "talentStage": 1,
+      "bdType": 0,
+      "recommendedEffectIds": [
+        1112,
+        1113,
+        1114,
+        1407,
+        1409,
+        1410,
+        2104,
+        2105
+      ]
+    },
+    "105": {
+      "professionId": 2,
+      "professionName": "冰魔导师",
+      "schoolId": 105,
+      "schoolName": "射线流",
+      "talentStage": 1,
+      "bdType": 1,
+      "recommendedEffectIds": [
+        1112,
+        1113,
+        1114,
+        1407,
+        2104,
+        2105
+      ]
+    },
+    "106": {
+      "professionId": 4,
+      "professionName": "青岚骑士",
+      "schoolId": 107,
+      "schoolName": "重装流",
+      "talentStage": 0,
+      "bdType": 0,
+      "recommendedEffectIds": [
+        1110,
+        1113,
+        1114,
+        1408,
+        2104,
+        2105,
+        2404
+      ]
+    },
+    "107": {
+      "professionId": 4,
+      "professionName": "青岚骑士",
+      "schoolId": 107,
+      "schoolName": "重装流",
+      "talentStage": 1,
+      "bdType": 0,
+      "recommendedEffectIds": [
+        1110,
+        1113,
+        1114,
+        1408,
+        2104,
+        2105,
+        2404
+      ]
+    },
+    "108": {
+      "professionId": 4,
+      "professionName": "青岚骑士",
+      "schoolId": 108,
+      "schoolName": "空战流",
+      "talentStage": 1,
+      "bdType": 1,
+      "recommendedEffectIds": [
+        1110,
+        1113,
+        1114,
+        1409,
+        1410,
+        2104,
+        2105,
+        2404
+      ]
+    },
+    "109": {
+      "professionId": 5,
+      "professionName": "森语者",
+      "schoolId": 110,
+      "schoolName": "惩击流",
+      "talentStage": 0,
+      "bdType": 0,
+      "recommendedEffectIds": [
+        1112,
+        1205,
+        1206,
+        1410,
+        2204,
+        2205,
+        2406
+      ]
+    },
+    "110": {
+      "professionId": 5,
+      "professionName": "森语者",
+      "schoolId": 110,
+      "schoolName": "惩击流",
+      "talentStage": 1,
+      "bdType": 0,
+      "recommendedEffectIds": [
+        1112,
+        1205,
+        1206,
+        1410,
+        2204,
+        2205,
+        2406
+      ]
+    },
+    "111": {
+      "professionId": 5,
+      "professionName": "森语者",
+      "schoolId": 111,
+      "schoolName": "愈合流",
+      "talentStage": 1,
+      "bdType": 1,
+      "recommendedEffectIds": [
+        1205,
+        1206,
+        1407,
+        2204,
+        2205,
+        2406
+      ]
+    },
+    "112": {
+      "professionId": 9,
+      "professionName": "巨刃守护者",
+      "schoolId": 113,
+      "schoolName": "岩盾流",
+      "talentStage": 0,
+      "bdType": 0,
+      "recommendedEffectIds": [
+        1307,
+        1308,
+        2304
+      ]
+    },
+    "113": {
+      "professionId": 9,
+      "professionName": "巨刃守护者",
+      "schoolId": 113,
+      "schoolName": "岩盾流",
+      "talentStage": 1,
+      "bdType": 0,
+      "recommendedEffectIds": [
+        1307,
+        1308,
+        2304
+      ]
+    },
+    "114": {
+      "professionId": 9,
+      "professionName": "巨刃守护者",
+      "schoolId": 114,
+      "schoolName": "格挡流",
+      "talentStage": 1,
+      "bdType": 1,
+      "recommendedEffectIds": [
+        1307,
+        1308,
+        1410,
+        2304
+      ]
+    },
+    "115": {
+      "professionId": 11,
+      "professionName": "神射手",
+      "schoolId": 116,
+      "schoolName": "驭兽流",
+      "talentStage": 0,
+      "bdType": 0,
+      "recommendedEffectIds": [
+        1111,
+        1113,
+        1114,
+        1408,
+        2104,
+        2105
+      ]
+    },
+    "116": {
+      "professionId": 11,
+      "professionName": "神射手",
+      "schoolId": 116,
+      "schoolName": "驭兽流",
+      "talentStage": 1,
+      "bdType": 0,
+      "recommendedEffectIds": [
+        1111,
+        1113,
+        1114,
+        1408,
+        2104,
+        2105
+      ]
+    },
+    "117": {
+      "professionId": 11,
+      "professionName": "神射手",
+      "schoolId": 117,
+      "schoolName": "驯鹰流",
+      "talentStage": 1,
+      "bdType": 1,
+      "recommendedEffectIds": [
+        1111,
+        1113,
+        1114,
+        1408,
+        1409,
+        1410,
+        2104,
+        2105
+      ]
+    },
+    "118": {
+      "professionId": 13,
+      "professionName": "灵魂乐手",
+      "schoolId": 119,
+      "schoolName": "狂音流",
+      "talentStage": 0,
+      "bdType": 0,
+      "recommendedEffectIds": [
+        1112,
+        1205,
+        1206,
+        1408,
+        1410,
+        2204,
+        2205,
+        2406
+      ]
+    },
+    "119": {
+      "professionId": 13,
+      "professionName": "灵魂乐手",
+      "schoolId": 119,
+      "schoolName": "狂音流",
+      "talentStage": 1,
+      "bdType": 0,
+      "recommendedEffectIds": [
+        1112,
+        1205,
+        1206,
+        1408,
+        1410,
+        2204,
+        2205,
+        2406
+      ]
+    },
+    "120": {
+      "professionId": 13,
+      "professionName": "灵魂乐手",
+      "schoolId": 120,
+      "schoolName": "协奏流",
+      "talentStage": 1,
+      "bdType": 1,
+      "recommendedEffectIds": [
+        1205,
+        1206,
+        1407,
+        1409,
+        2204,
+        2205,
+        2406
+      ]
+    },
+    "121": {
+      "professionId": 12,
+      "professionName": "神盾骑士",
+      "schoolId": 122,
+      "schoolName": "防护回复流",
+      "talentStage": 0,
+      "bdType": 0,
+      "recommendedEffectIds": [
+        1307,
+        1308,
+        1409,
+        2204,
+        2304,
+        2404,
+        2405
+      ]
+    },
+    "122": {
+      "professionId": 12,
+      "professionName": "神盾骑士",
+      "schoolId": 122,
+      "schoolName": "防护回复流",
+      "talentStage": 1,
+      "bdType": 0,
+      "recommendedEffectIds": [
+        1307,
+        1308,
+        1409,
+        2204,
+        2304,
+        2404,
+        2405
+      ]
+    },
+    "123": {
+      "professionId": 12,
+      "professionName": "神盾骑士",
+      "schoolId": 123,
+      "schoolName": "光盾回复流",
+      "talentStage": 1,
+      "bdType": 1,
+      "recommendedEffectIds": [
+        1307,
+        1308,
+        2204,
+        2304,
+        2404,
+        2405
+      ]
+    },
+    "127": {
+      "professionId": 3,
+      "professionName": "赤炎狂战士",
+      "schoolId": 128,
+      "schoolName": "无相流",
+      "talentStage": 0,
+      "bdType": 0,
+      "recommendedEffectIds": [
+        1110,
+        1114,
+        1410,
+        2104,
+        2105,
+        2404
+      ]
+    },
+    "128": {
+      "professionId": 3,
+      "professionName": "赤炎狂战士",
+      "schoolId": 128,
+      "schoolName": "无相流",
+      "talentStage": 1,
+      "bdType": 0,
+      "recommendedEffectIds": [
+        1110,
+        1114,
+        1410,
+        2104,
+        2105,
+        2404
+      ]
+    },
+    "129": {
+      "professionId": 3,
+      "professionName": "赤炎狂战士",
+      "schoolId": 129,
+      "schoolName": "赤红流",
+      "talentStage": 1,
+      "bdType": 1,
+      "recommendedEffectIds": [
+        1110,
+        1114,
+        1408,
+        1409,
+        2104,
+        2105,
+        2404
+      ]
+    }
+  }
+}

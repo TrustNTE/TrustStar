@@ -5,6 +5,7 @@ using System.IO;
 using System.Runtime.InteropServices;
 using System.Security;
 using System.Text;
+using System.Threading;
 using Microsoft.Win32;
 
 namespace TrustStar.Services.ChildSession;
@@ -12,7 +13,21 @@ namespace TrustStar.Services.ChildSession;
 internal static class ChildSessionNativeMethods
 {
     private const int DefaultRdpPort = 3389;
+    private const int ErrorFileNotFound = 2;
     private const int ErrorNotFound = 1168;
+    private const int ErrorCtxWinStationNotFound = 7022;
+    private const int RpcServerUnavailable = 1722;
+    private const int RpcCallFailed = 1726;
+    private const int RpcCallFailedDne = 1727;
+    private const int RpcProtocolError = 1728;
+    // TermService 在会话销毁或服务重启期间会短暂撤掉 RPC 端点，此时 WTSLogoffSession 返回 1753。
+    private const int EptNotRegistered = 1753;
+    private const int WtsWinStationName = 0;
+    private const int WtsConnectState = 8;
+    private const int WtsReset = 7;
+    private const int WtsDown = 8;
+    private const int LogoffAttemptCount = 6;
+    private const int LogoffRetryDelayMilliseconds = 250;
     private const string RdpTcpRegistryPath =
         @"SYSTEM\CurrentControlSet\Control\Terminal Server\WinStations\RDP-Tcp";
     private const string TermServiceParametersRegistryPath =
@@ -42,6 +57,18 @@ internal static class ChildSessionNativeMethods
         IntPtr serverHandle,
         uint sessionId,
         [MarshalAs(UnmanagedType.Bool)] bool wait);
+
+    [DllImport("wtsapi32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool WTSQuerySessionInformation(
+        IntPtr serverHandle,
+        uint sessionId,
+        int informationClass,
+        out IntPtr buffer,
+        out int bytesReturned);
+
+    [DllImport("wtsapi32.dll")]
+    private static extern void WTSFreeMemory(IntPtr memory);
 
     [DllImport("user32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]
@@ -140,9 +167,66 @@ internal static class ChildSessionNativeMethods
 
     internal static uint? TryGetChildSessionId()
     {
-        return WTSGetChildSessionId(out var sessionId) && sessionId != NoChildSessionId
-            ? sessionId
-            : null;
+        if (!WTSGetChildSessionId(out var sessionId) || sessionId == NoChildSessionId)
+            return null;
+
+        // WTSGetChildSessionId 在子会话注销后仍可能一直返回已经消失的旧会话 ID，
+        // 如果不校验会话是否真的存在，卡片会永远显示“停止中/运行中”且无法再次启动。
+        return IsSessionExisting(sessionId) ? sessionId : null;
+    }
+
+    private static bool IsSessionExisting(uint sessionId)
+    {
+        if (!WTSQuerySessionInformation(
+                CurrentServerHandle,
+                sessionId,
+                WtsWinStationName,
+                out var buffer,
+                out _))
+        {
+            return false;
+        }
+
+        if (buffer != IntPtr.Zero)
+            WTSFreeMemory(buffer);
+
+        // 会话进入 Reset/Down 说明正在销毁或已经结束；如果还把它当作活跃会话，
+        // 关闭流程会反复对一个正在消失的会话发注销请求，更容易触发 TermService 的 RPC 错误。
+        if (TryQuerySessionConnectState(sessionId, out var connectState)
+            && connectState is WtsReset or WtsDown)
+        {
+            return false;
+        }
+
+        return true;
+    }
+
+    private static bool TryQuerySessionConnectState(uint sessionId, out int connectState)
+    {
+        connectState = -1;
+        if (!WTSQuerySessionInformation(
+                CurrentServerHandle,
+                sessionId,
+                WtsConnectState,
+                out var buffer,
+                out var bytesReturned)
+            || buffer == IntPtr.Zero)
+        {
+            return false;
+        }
+
+        try
+        {
+            if (bytesReturned < sizeof(int))
+                return false;
+
+            connectState = Marshal.ReadInt32(buffer);
+            return true;
+        }
+        finally
+        {
+            WTSFreeMemory(buffer);
+        }
     }
 
     internal static uint? TerminateChildSession()
@@ -164,6 +248,11 @@ internal static class ChildSessionNativeMethods
         return TerminateChildSession(expectedSessionId, wait: true);
     }
 
+    internal static uint? TerminateChildSession(uint expectedSessionId, bool wait)
+    {
+        return TerminateChildSession((uint?)expectedSessionId, wait);
+    }
+
     /// <summary>
     /// 查询并注销当前 Child Session，可选校验预期会话标识。
     /// </summary>
@@ -171,36 +260,114 @@ internal static class ChildSessionNativeMethods
     /// <param name="wait">是否等待注销操作完成。</param>
     private static uint? TerminateChildSession(uint? expectedSessionId, bool wait)
     {
-        if (!WTSGetChildSessionId(out var childSessionId))
-        {
-            var error = Marshal.GetLastPInvokeError();
-            if (error == ErrorNotFound)
-            {
-                return null;
-            }
-
-            throw new Win32Exception(
-                error,
-                $"无法取得 RDP Child Session ID（Win32 错误 {error}）");
-        }
-
-        if (childSessionId == NoChildSessionId)
-        {
+        var currentSessionId = TryGetChildSessionId();
+        if (currentSessionId is null)
             return null;
-        }
 
-        if (expectedSessionId is { } expected && childSessionId != expected)
+        var childSessionId = currentSessionId.Value;
+        if (expectedSessionId is { } expectedId && childSessionId != expectedId)
         {
             throw new InvalidOperationException(
-                $"桌面分身会话已从 {expected} 变更为 {childSessionId}，已取消注销操作。");
+                $"桌面分身会话已从 {expectedId} 变更为 {childSessionId}，已取消注销操作。");
         }
 
-        if (!WTSLogoffSession(CurrentServerHandle, childSessionId, wait))
+        var loggedOff = false;
+        var lastError = 0;
+        var attemptCount = wait ? LogoffAttemptCount : 2;
+
+        // 先发非阻塞注销请求：阻塞等待期间 TermService 销毁会话会撤掉自己的 RPC 端点，
+        // 系统已经完成注销却仍返回 1753，旧逻辑会把这种正常收尾误报成注销异常。
+        for (var attempt = 0; attempt < attemptCount; attempt++)
         {
-            throw CreateLastWin32Exception($"无法注销 Child Session {childSessionId}");
+            if (TryRequestLogoff(childSessionId, out lastError))
+            {
+                loggedOff = true;
+                break;
+            }
+
+            // 会话可能在查询后、注销前已经自行退出；按已注销处理，避免残留归属记录卡住界面。
+            if (IsSessionGoneError(lastError))
+            {
+                loggedOff = true;
+                break;
+            }
+
+            if (!IsTransientLogoffError(lastError))
+                break;
+
+            // TermService 重启 RPC 端点通常只需几百毫秒，留出重试窗口比直接把异常甩给界面更稳。
+            Thread.Sleep(LogoffRetryDelayMilliseconds);
+        }
+
+        if (!loggedOff)
+        {
+            if (IsTransientLogoffError(lastError))
+            {
+                // 1753 等 RPC 错误只表示注销调用时端点暂时不可达，会话可能已经进入系统异步注销流程；
+                // 这里不再强杀会话内进程（强杀会破坏子会话状态，导致下一次 RDP 连接报“管理员结束了会话”），
+                // 也不把异常抛给界面，由系统完成剩余清理并在下次启动时重新校验会话状态。
+                TryRequestLogoff(childSessionId, out _);
+            }
+            else
+            {
+                throw new Win32Exception(
+                    lastError,
+                    $"无法注销 Child Session {childSessionId}（Win32 错误 {lastError}）");
+            }
+        }
+
+        if (wait)
+        {
+            // 用轮询替代 WTSLogoffSession 的阻塞等待，超时后也不再无限卡住关闭流程。
+            if (!WaitForSessionToExit(childSessionId, TimeSpan.FromSeconds(5)))
+                TryRequestLogoff(childSessionId, out _);
         }
 
         return childSessionId;
+    }
+
+    private static bool TryRequestLogoff(uint sessionId, out int error)
+    {
+        if (WTSLogoffSession(CurrentServerHandle, sessionId, false))
+        {
+            error = 0;
+            return true;
+        }
+
+        error = Marshal.GetLastPInvokeError();
+        return false;
+    }
+
+    private static bool IsSessionGoneError(int error)
+    {
+        // 1168/2 是会话已不存在；7022 是 ERROR_CTX_WINSTATION_NOT_FOUND，同样表示无需再注销。
+        return error is ErrorNotFound or ErrorFileNotFound or ErrorCtxWinStationNotFound;
+    }
+
+    private static bool IsTransientLogoffError(int error)
+    {
+        // 这些错误都说明调用时 TermService 的 RPC 端点暂时不可达或正在切换，
+        // 注销请求可能已经生效，需要重试并做最终状态确认，而不是直接抛异常。
+        return error is EptNotRegistered
+            or RpcServerUnavailable
+            or RpcCallFailed
+            or RpcCallFailedDne
+            or RpcProtocolError;
+    }
+
+    private static bool WaitForSessionToExit(uint sessionId, TimeSpan timeout)
+    {
+        var deadline = Environment.TickCount64 + (long)timeout.TotalMilliseconds;
+        while (true)
+        {
+            if (!IsSessionExisting(sessionId))
+                return true;
+
+            if (Environment.TickCount64 >= deadline)
+                return false;
+
+            Thread.Sleep(100);
+        }
     }
 
     internal static bool TryFocusRdpInputWindow(IntPtr rdpHostWindow)

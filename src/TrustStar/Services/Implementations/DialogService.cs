@@ -22,6 +22,12 @@ namespace TrustStar.Services.Implementations
             Application.Current.Dispatcher.Invoke(() => UiMessageBox.Error(title, message));
         }
 
+        public Task ShowInfoAsync(string title, string message)
+        {
+            Application.Current.Dispatcher.Invoke(() => UiMessageBox.Info(title, message));
+            return Task.CompletedTask;
+        }
+
         public string? PickColor(string currentHex)
         {
             return Application.Current.Dispatcher.Invoke(() =>
@@ -32,6 +38,18 @@ namespace TrustStar.Services.Implementations
                     dialog.Owner = owner;
                 return dialog.ShowDialog() == true ? dialog.SelectedHex : null;
             });
+        }
+
+        public Task<bool> ShowConfirmAsync(string title, string message, string confirmText = "确定", string cancelText = "取消")
+        {
+            return Task.FromResult(Application.Current.Dispatcher.Invoke(
+                () => UiMessageBox.Confirm(title, message, confirmText, cancelText)));
+        }
+
+        public Task<string?> ShowInputAsync(string title, string? initialText = null)
+        {
+            return Task.FromResult(Application.Current.Dispatcher.Invoke(
+                () => RenameDialog.Show(title, initialText ?? string.Empty)));
         }
     }
 }

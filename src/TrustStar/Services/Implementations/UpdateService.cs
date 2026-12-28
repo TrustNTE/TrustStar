@@ -120,7 +120,7 @@ namespace TrustStar.Services.Implementations
         {
             try
             {
-                _log.LogInfo($"[UPDATE] 检查更新：{NoticeUrl}");
+                _log.LogDebug($"[UPDATE] 检查更新：{NoticeUrl}");
                 var response = await _httpClient.GetStringAsync(NoticeUrl);
                 using var doc = JsonDocument.Parse(response);
                 var root = doc.RootElement;
@@ -135,7 +135,7 @@ namespace TrustStar.Services.Implementations
                     var bucket = BitConverter.ToUInt32(hash, 0) % 100;
                     if (bucket >= gray)
                     {
-                        _log.LogInfo($"[UPDATE] 灰度发布未命中（gray={gray}），本次不提示更新。");
+                        _log.LogDebug($"[UPDATE] 灰度发布未命中（gray={gray}），本次不提示更新。");
                         return (null, null, null, null, null, null);
                     }
                 }
@@ -238,7 +238,7 @@ namespace TrustStar.Services.Implementations
             }
             else
             {
-                _log.LogInfo("[UPDATE] 本地开发构建未注入 UpdaterSha256，跳过更新器哈希校验。");
+                _log.LogDebug("[UPDATE] 本地开发构建未注入 UpdaterSha256，跳过更新器哈希校验。");
             }
 
             string fullArgs = $"{baseArgs} --restart-from-pid={Environment.ProcessId}";
@@ -255,7 +255,8 @@ namespace TrustStar.Services.Implementations
                     error = "更新程序启动失败！";
                     return false;
                 }
-                _log.LogInfo($"[UPDATE] 已启动更新器：{baseArgs}");
+                _log.LogInfo("[UPDATE] 已启动更新器");
+                _log.LogDebug($"[UPDATE] 更新器参数：{baseArgs}");
                 return true;
             }
             catch (Exception ex)

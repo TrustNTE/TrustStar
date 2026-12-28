@@ -344,6 +344,19 @@ namespace TrustStar.Services.Implementations
 
         private T LazyGet<T>() where T : class => _services.GetRequiredService<T>();
 
+        /// <summary>返回指定功能项当前绑定的虚拟键码集合（供录制时过滤热键自身）。</summary>
+        public IReadOnlyCollection<int> GetBoundKeyCodes(params string[] ids)
+        {
+            var idSet = new HashSet<string>(ids);
+            var result = new HashSet<int>();
+            foreach (var model in GetAllFunctionItems(HotKeys))
+            {
+                if (model.HotKey.IsEmpty || !idSet.Contains(model.ConfigPropertyName)) continue;
+                if (model.HotKey.Key != Key.None) result.Add(KeyInterop.VirtualKeyFromKey(model.HotKey.Key));
+            }
+            return result;
+        }
+
         public void Dispose()
         {
             if (_disposed) return;

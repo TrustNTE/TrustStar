@@ -68,16 +68,19 @@ namespace TrustStar.Models
         public bool LogMaskLogPacket { get; set; }
         public bool LogMaskLogCapture { get; set; }
 
-        /// <summary>日志遮罩显示位置：0=左侧（X=43, Y=475） 1=右侧（X=1430, Y=485），默认左侧。</summary>
+        /// <summary>日志遮罩显示位置：0=游戏内左侧（距客户区左 43、上 475） 1=游戏内右侧（距客户区右 40、上 485），默认左侧。</summary>
         public int LogMaskPosition { get; set; }
 
         /// <summary>旧版日志遮罩（相对游戏客户区四角定位）配置迁移标记：false 时加载会把位置/拖动偏移重置为新版默认值并置 true。</summary>
         public bool LogMaskScreenPosition { get; set; }
 
-        /// <summary>日志遮罩 ALT 拖动后的自定义位置 X（屏幕绝对坐标，DIP）；null = 按显示位置预设。</summary>
+        /// <summary>日志遮罩已切换为跟随游戏客户区的相对坐标定位；旧版屏幕绝对坐标拖动值会在加载时清掉并回到预设位置。</summary>
+        public bool LogMaskAnchoredToGame { get; set; }
+
+        /// <summary>日志遮罩 ALT 拖动后的自定义位置 X（相对游戏客户区左上角的偏移，DIP）；null = 按显示位置预设。</summary>
         public double? LogMaskCustomX { get; set; }
 
-        /// <summary>日志遮罩 ALT 拖动后的自定义位置 Y（屏幕绝对坐标，DIP）；null = 按显示位置预设。</summary>
+        /// <summary>日志遮罩 ALT 拖动后的自定义位置 Y（相对游戏客户区左上角的偏移，DIP）；null = 按显示位置预设。</summary>
         public double? LogMaskCustomY { get; set; }
 
         /// <summary>快捷键遮罩提示：在游戏内日志遮罩旁显示一层当前已绑定的快捷键。</summary>
@@ -185,8 +188,8 @@ namespace TrustStar.Models
         /// <summary>抓帧间隔（毫秒），默认 50；支持运行中实时修改，最低 10。</summary>
         public int CaptureIntervalMs { get; set; } = 50;
 
-        /// <summary>键鼠驱动方式：物理键鼠 / 通用键鼠 / 后台键鼠（默认通用键鼠）。</summary>
-        public string MouseDriveType { get; set; } = "通用键鼠";
+        /// <summary>键鼠驱动方式：默认物理键鼠；星痕共鸣不支持通用键鼠 / 后台键鼠。</summary>
+        public string MouseDriveType { get; set; } = "物理键鼠";
 
         /// <summary>截图引擎卡片是否展开。</summary>
         public bool CaptureCardExpanded { get; set; } = true;
@@ -295,16 +298,56 @@ namespace TrustStar.Models
         /// <summary>不稳定空间入口触发半径（XZ 平面，覆盖抓包全部 110 个可触发点并留余量）。</summary>
         public double RealtimeEntranceRadius { get; set; } = 3.5;
 
-        public const string RealtimeNotForegroundPause = "暂停并等待";
-        public const string RealtimeNotForegroundActivate = "自动切回游戏并继续";
+        public const string RealtimeNotForegroundPause = "暂停等待";
+        public const string RealtimeNotForegroundActivate = "临时置顶";
 
-        /// <summary>实时触发需要按键/点击但游戏窗口不在前台时的处理方式：暂停等待（默认）或自动切回游戏窗口。</summary>
-        public string RealtimeNotForegroundAction { get; set; } = RealtimeNotForegroundPause;
+        /// <summary>
+        /// 按键/点击需要执行但游戏窗口不在前台时的处理方式（所有自动化统一读取，见 IForegroundInputGuard）：
+        /// 暂停等待（等回到前台再执行）或临时置顶（临时置顶执行后立即释放并归还焦点）。默认临时置顶；
+        /// 旧版本配置值（「暂停并等待」「自动切回游戏并继续」）加载时一律升级为默认「临时置顶」。
+        /// </summary>
+        public string RealtimeNotForegroundAction { get; set; } = RealtimeNotForegroundActivate;
+
+        // ───────────── 游星岛 · 异次元惩戒 ─────────────
+
+        public const string YiciyuanModeAutoAttack = "自动攻击";
+        public const string YiciyuanModeSilentAfk = "静默挂机";
+
+        /// <summary>异次元惩戒开放时间开始（北京时间 HH:mm，默认 10:00）。</summary>
+        public string YiciyuanOpenStart { get; set; } = "10:00";
+
+        /// <summary>异次元惩戒开放时间结束（北京时间 HH:mm，默认 24:00 = 到当天结束）。</summary>
+        public string YiciyuanOpenEnd { get; set; } = "24:00";
+
+        /// <summary>异次元惩戒运行模式：自动攻击（默认）/ 静默挂机。</summary>
+        public string YiciyuanRunMode { get; set; } = YiciyuanModeAutoAttack;
+
+        public const string YiciyuanFarmModeWeekly = "1 刷周长模式";
+        public const string YiciyuanFarmModeExp = "2 刷经验模式";
+
+        /// <summary>异次元惩戒执行模式：1 刷周长模式（默认）/ 2 刷经验模式；两种模式各自记自己的执行次数。</summary>
+        public string YiciyuanFarmMode { get; set; } = YiciyuanFarmModeWeekly;
+
+        /// <summary>刷周长模式执行次数（默认 12 次；打完这么多轮自动停止）。</summary>
+        public int YiciyuanWeeklyRunCount { get; set; } = 12;
+
+        /// <summary>刷经验模式执行次数（默认 0 = 无限循环）。</summary>
+        public int YiciyuanExpRunCount { get; set; } = 0;
 
         // ───────────── 桌面分身 ─────────────
 
         /// <summary>桌面分身窗口设置：位置、置顶、自适应、保持宽高比、音频等。</summary>
         public TrustStar.Models.ChildSession.ChildSessionConfig ChildSession { get; set; } = new();
+
+        // ───────────── 工具箱 · 开发者工具（移植自 TrustNTE）─────────────
+
+        /// <summary>开发者工具（取色器 / 截图器 / 图像编辑器）配置。</summary>
+        public TrustStar.Models.Toolkit.DevToolsConfig DevTools { get; set; } = new();
+
+        // ───────────── 自动化 · 录制回放 ─────────────
+
+        /// <summary>上次选择的录制模式：MacroOnly（录制宏）/ PositionOnly（录制定位）/ MacroPosition（录制宏+定位）。</summary>
+        public string RecordMode { get; set; } = "MacroOnly";
 
         // ───────────── 快捷键（键鼠监听模式）─────────────
 

@@ -1,4 +1,5 @@
 using System.ComponentModel;
+using System.Diagnostics;
 using System.IO;
 using System.Reflection;
 using System.Runtime.InteropServices;
@@ -19,7 +20,6 @@ namespace TrustStar.Services.ChildSession
     /// </summary>
     public sealed class ChildSessionService : IChildSessionService
     {
-        private static readonly System.Drawing.Size DefaultDesktopSize = new(1920, 1080);
         private static readonly TimeSpan ConnectionTimeout = TimeSpan.FromSeconds(60);
         private const int InitialConnectionRetryCount = 3;
         private const int RdpSettingsReconnectRetryCount = 2;
@@ -29,6 +29,8 @@ namespace TrustStar.Services.ChildSession
         private readonly IConfigService _configService;
         private readonly ChildSessionConfig _config;
         private readonly ILogService _logger;
+        // 子实例不参与归属读写，避免删除主实例的 ownership.json 或误认自身所在会话。
+        private readonly ChildSessionOwnership _ownership = new(!App.IsChildSessionInstance);
         private readonly DispatcherTimer _statusTimer;
         private readonly SemaphoreSlim _launchSemaphore = new(1, 1);
         private readonly CancellationTokenSource _disposeCancellationTokenSource = new();
@@ -43,14 +45,18 @@ namespace TrustStar.Services.ChildSession
         private int _rdpSettingsReconnectRetriesRemaining;
         private bool _rdpSettingsReconnectRetryInProgress;
         private bool _statusTickInProgress;
+        private volatile bool _logoffInProgress;
         private bool _disposed;
         private string? _lastOperationMessage;
+        private string? _lastNotifiedStateKey;
+        private CancellationTokenSource? _childTrustStarExitWatcherCts;
         private IReadOnlyList<ChildSessionEnvironmentCheck.Issue> _environmentIssues = [];
 
         public event EventHandler? StateChanged;
         public event EventHandler<ChildSessionConnectionFailedEventArgs>? ConnectionFailed;
         public event EventHandler? SystemShortcutsReconnectCompleted;
         public event EventHandler? AudioReconnectCompleted;
+        public event EventHandler? ResolutionReconnectCompleted;
 
         public string StatusText { get; private set; } = "桌面分身尚未启动";
         public bool IsDesktopVisible => _desktopWindow?.IsVisible == true;
@@ -62,6 +68,45 @@ namespace TrustStar.Services.ChildSession
         public bool KeepAspectRatio => _config.KeepAspectRatio;
         public bool AudioMuted => _config.AudioMuted;
         public bool WatchModeEnabled => _config.WatchModeEnabled;
+        public bool FullScreenEnabled => _config.FullScreenEnabled;
+        public int DesktopWidth => _config.DesktopWidth;
+        public int DesktopHeight => _config.DesktopHeight;
+        public bool IsOwnedChildSessionActive => _ownership.Owns(ChildSessionId);
+
+        public bool HasSavedCredential
+        {
+            get
+            {
+                try
+                {
+                    return ChildSessionCredentialStore.Exists();
+                }
+                catch (Exception exception) when (IsExpectedChildSessionException(exception))
+                {
+                    _logger.LogDebug($"[桌面分身] 读取已保存凭据状态失败：{exception.GetBaseException().Message}");
+                    return false;
+                }
+            }
+        }
+
+        public string? SavedCredentialUserName
+        {
+            get
+            {
+                try
+                {
+                    using var credential = ChildSessionCredentialStore.TryRead();
+                    return credential?.UserName;
+                }
+                catch (Exception exception) when (IsExpectedChildSessionException(exception))
+                {
+                    return null;
+                }
+            }
+        }
+
+        public string? ExtraChildSessionArguments { get; set; }
+        public bool AutoLogoffWhenChildTrustStarExits { get; set; }
 
         public WindowPositionConfig? NormalWindowPosition
         {
@@ -97,7 +142,8 @@ namespace TrustStar.Services.ChildSession
             // 子实例本身不需要再开分身，也不参与退出保护，避免嵌套会话卡住程序关闭。
             if (App.IsChildSessionInstance) return false;
             RefreshState();
-            return ChildSessionId is not null;
+            // 只把本程序创建并负责清理的会话算作自己的活动分身，避免其他工具的分身卡住退出。
+            return IsOwnedChildSessionActive;
         }
 
         public ChildSessionService(IServiceProvider serviceProvider, IConfigService configService, ILogService logger)
@@ -125,7 +171,21 @@ namespace TrustStar.Services.ChildSession
         public async Task StartAsync()
         {
             ThrowIfDisposed();
-            EnsureChildSessionsEnabled();
+            _logger.LogInfo("[桌面分身] 开始启动桌面分身");
+            _logger.LogDebug(
+                $"[桌面分身] 启动前状态：已连接={ConnectedState}，当前会话={ChildSessionId?.ToString() ?? "无"}，"
+                + $"自动启动重试剩余={_initialConnectionRetriesRemaining}");
+
+            try
+            {
+                EnsureChildSessionsEnabled();
+            }
+            catch (Exception exception) when (IsExpectedChildSessionException(exception))
+            {
+                LogStartFailure("启用子会话", exception);
+                throw;
+            }
+
             RefreshState();
 
             if (ConnectedState == 1) return;
@@ -141,12 +201,13 @@ namespace TrustStar.Services.ChildSession
                 {
                     ConnectCore("正在启动 TrustStar 桌面分身");
                 }
-                catch
+                catch (Exception exception) when (IsExpectedChildSessionException(exception))
                 {
                     _autoLaunchSelfPending = false;
                     _initialConnectionRetriesRemaining = 0;
                     completionSource.TrySetResult(false);
                     _connectionAttemptCompletionSource = null;
+                    LogStartFailure("建立 RDP 连接", exception);
                     throw;
                 }
             }
@@ -154,6 +215,13 @@ namespace TrustStar.Services.ChildSession
             try
             {
                 await completionSource.Task.WaitAsync(ConnectionTimeout, _disposeCancellationTokenSource.Token);
+            }
+            catch (OperationCanceledException) when (_disposed)
+            {
+                // 退出流程取消了连接等待，不需要再弹失败提示。
+            }
+            catch (ObjectDisposedException) when (_disposed)
+            {
             }
             catch (TimeoutException)
             {
@@ -266,6 +334,69 @@ namespace TrustStar.Services.ChildSession
                 : "已退出观看模式，可以操作桌面分身");
         }
 
+        public void SetFullScreen(bool enabled)
+        {
+            ThrowIfDisposed();
+            if (_config.FullScreenEnabled == enabled) return;
+            _config.FullScreenEnabled = enabled;
+            SaveConfig();
+            RefreshState(enabled ? "桌面分身已进入全屏模式" : "桌面分身已退出全屏模式");
+        }
+
+        public bool SetDesktopResolution(int width, int height)
+        {
+            ThrowIfDisposed();
+            var resolution = ChildSessionResolution.Normalize(width, height);
+            if (_config.DesktopWidth == resolution.Width && _config.DesktopHeight == resolution.Height)
+            {
+                RefreshState($"桌面分辨率保持为 {resolution.DisplayText}");
+                return false;
+            }
+
+            _config.DesktopWidth = resolution.Width;
+            _config.DesktopHeight = resolution.Height;
+            SaveConfig();
+            var window = EnsureDesktopWindow();
+            return ReconnectForRdpSettingChange(
+                window,
+                RdpSettingChange.Resolution,
+                $"桌面分辨率已改为 {resolution.DisplayText}");
+        }
+
+        public bool PromptAndSaveCredential(IntPtr ownerWindowHandle)
+        {
+            ThrowIfDisposed();
+            using (var existing = ChildSessionCredentialStore.TryRead())
+            using (var credential = ChildSessionCredentialStore.Prompt(
+                       ownerWindowHandle,
+                       existing?.UserName ?? ChildSessionCredentialStore.GetDefaultUserName()))
+            {
+                if (credential is null)
+                    return false;
+
+                ChildSessionCredentialStore.Save(credential);
+            }
+
+            _logger.LogDebug("[桌面分身] 已保存自动登录凭据到 Windows 凭据管理器");
+            RefreshState("已保存自动登录凭据，下次连接桌面分身时自动使用");
+            return true;
+        }
+
+        public bool ClearSavedCredential()
+        {
+            ThrowIfDisposed();
+            if (!ChildSessionCredentialStore.Exists())
+            {
+                RefreshState("当前没有已保存的自动登录凭据");
+                return false;
+            }
+
+            ChildSessionCredentialStore.Delete();
+            _logger.LogDebug("[桌面分身] 已清除 Windows 凭据管理器中的自动登录凭据");
+            RefreshState("已清除已保存的自动登录凭据");
+            return true;
+        }
+
         public Task LaunchSelfAsync()
         {
             ThrowIfDisposed();
@@ -282,7 +413,7 @@ namespace TrustStar.Services.ChildSession
             if (string.IsNullOrWhiteSpace(weGamePath) || !File.Exists(weGamePath))
                 throw new InvalidOperationException("未找到 WeGame，请先在启动页「同时启动星痕共鸣」中选择 wegame.exe。");
 
-            await _launchSemaphore.WaitAsync();
+            await AcquireLaunchGateAsync();
             try
             {
                 RefreshState("正在桌面分身中启动《星痕共鸣》");
@@ -292,7 +423,7 @@ namespace TrustStar.Services.ChildSession
             }
             finally
             {
-                _launchSemaphore.Release();
+                ReleaseLaunchGate();
             }
         }
 
@@ -301,7 +432,7 @@ namespace TrustStar.Services.ChildSession
             ThrowIfDisposed();
             var childSessionId = GetRequiredChildSessionId();
 
-            await _launchSemaphore.WaitAsync();
+            await AcquireLaunchGateAsync();
             try
             {
                 RefreshState($"正在以管理员权限启动 {Path.GetFileName(executablePath)}");
@@ -311,7 +442,7 @@ namespace TrustStar.Services.ChildSession
             }
             finally
             {
-                _launchSemaphore.Release();
+                ReleaseLaunchGate();
             }
         }
 
@@ -319,7 +450,7 @@ namespace TrustStar.Services.ChildSession
         {
             ThrowIfDisposed();
 
-            await _launchSemaphore.WaitAsync();
+            await AcquireLaunchGateAsync();
             try
             {
                 var activeSessionId = ChildSessionNativeMethods.TryGetChildSessionId();
@@ -337,22 +468,82 @@ namespace TrustStar.Services.ChildSession
                 _pendingRdpSettingChanges = RdpSettingChange.None;
                 _rdpSettingsReconnectRetriesRemaining = 0;
                 _connectionAttemptCompletionSource?.TrySetResult(false);
+                CancelChildTrustStarExitWatcher();
+                AutoLogoffWhenChildTrustStarExits = false;
 
+                // 先断开 RDP 再注销子会话：保持 RDP ActiveX 先进入 Disconnected 状态，
+                // 避免子会话销毁过程中 ActiveX 仍停在 Connecting/Connected 状态影响下一次连接。
                 TryDisconnectRdpHost();
-                RefreshState("正在断开 RDP 并注销 TrustStar 桌面分身");
 
-                var terminatedSessionId = await Task.Run(() =>
-                    expectedSessionId is { } targetSessionId
-                        ? ChildSessionNativeMethods.TerminateChildSession(targetSessionId)
-                        : ChildSessionNativeMethods.TerminateChildSession());
-                _desktopWindow?.Hide();
-                RefreshState(terminatedSessionId is null
-                    ? "当前没有桌面分身会话，桌面分身窗口已隐藏"
-                    : $"桌面分身会话 {terminatedSessionId.Value} 已注销，桌面分身窗口已隐藏");
+                if (activeSessionId is null)
+                {
+                    _ownership.CancelConnection();
+                    _desktopWindow?.Hide();
+                    RefreshState("当前没有桌面分身会话，桌面分身窗口已隐藏");
+                    return;
+                }
+
+                // 连接过程中刚创建的子会话可能还没被状态轮询认领；这里先同步一次，避免把自己的分身当成别人的。
+                _ownership.Update(activeSessionId);
+                if (!_ownership.Owns(activeSessionId))
+                {
+                    // 不是 TrustStar 创建的分身只能断开连接并隐藏窗口，不能注销其他程序正在使用的子会话。
+                    _desktopWindow?.Hide();
+                    RefreshState(
+                        $"检测到桌面分身会话 {activeSessionId.Value} 不是由 TrustStar 创建，已仅断开 RDP 连接并隐藏窗口，不会注销该会话");
+                    return;
+                }
+
+                _logoffInProgress = true;
+                try
+                {
+                    RefreshState("正在断开 RDP 并注销 TrustStar 桌面分身");
+                    var targetSessionId = expectedSessionId ?? activeSessionId.Value;
+                    uint? terminatedSessionId = null;
+                    Exception? terminationFailure = null;
+                    try
+                    {
+                        terminatedSessionId = await Task.Run(() =>
+                            ChildSessionNativeMethods.TerminateChildSession(targetSessionId));
+                    }
+                    catch (Exception exception) when (IsExpectedChildSessionException(exception))
+                    {
+                        // 注销 API 在 TermService 重启或会话销毁途中仍可能返回临时 RPC 错误；
+                        // 这里吸收可恢复错误并继续收尾，避免一次关闭操作就弹出未处理异常、跳过释放归属和隐藏窗口。
+                        terminationFailure = exception;
+                        _logger.LogWarning(
+                            $"[桌面分身] 注销会话时出现可恢复错误：{exception.GetBaseException().Message}");
+                    }
+                    finally
+                    {
+                        // 无论注销 API 返回成功还是可恢复错误，都必须释放归属并隐藏窗口，
+                        // 否则卡片会一直停在“正在停止/运行中”，下次启动也会被旧归属记录误判。
+                        _ownership.Release(activeSessionId);
+                        _desktopWindow?.Hide();
+                    }
+
+                    if (terminationFailure is not null)
+                    {
+                        RefreshState(
+                            $"桌面分身窗口已隐藏，注销会话时遇到临时错误：{terminationFailure.GetBaseException().Message}");
+                    }
+                    else
+                    {
+                        // WTSGetChildSessionId 在会话刚注销时可能还返回旧 ID，不能再用它判断归属是否清掉，
+                        // 否则归属文件残留会让启动页卡片一直停留在“运行中”。
+                        RefreshState(terminatedSessionId is null
+                            ? "当前没有桌面分身会话，桌面分身窗口已隐藏"
+                            : $"桌面分身会话 {terminatedSessionId.Value} 已注销，桌面分身窗口已隐藏");
+                    }
+                }
+                finally
+                {
+                    _logoffInProgress = false;
+                }
             }
             finally
             {
-                _launchSemaphore.Release();
+                ReleaseLaunchGate();
             }
         }
 
@@ -368,6 +559,8 @@ namespace TrustStar.Services.ChildSession
                 var enabled = ChildSessionNativeMethods.IsChildSessionsEnabled();
                 ChildSessionId = ChildSessionNativeMethods.TryGetChildSessionId();
                 ConnectedState = _desktopWindow?.RdpHost.ConnectedState ?? 0;
+                // 只有主实例参与归属同步；子实例的 _ownership 已禁用，不会误删父实例记录。
+                _ownership.Update(ChildSessionId);
 
                 var connectionText = ConnectedState switch
                 {
@@ -386,6 +579,13 @@ namespace TrustStar.Services.ChildSession
                 StatusText = exception.GetBaseException().Message;
             }
 
+            // 500ms 轮询大部分时候状态完全没变，只在关键字段或文案变化时通知界面，
+            // 避免后台挂机时持续触发分身窗口和启动页卡片的整轮刷新。
+            var stateKey = $"{ChildSessionId}|{ConnectedState}|{IsOwnedChildSessionActive}|{StatusText}";
+            if (string.Equals(stateKey, _lastNotifiedStateKey, StringComparison.Ordinal))
+                return;
+
+            _lastNotifiedStateKey = stateKey;
             StateChanged?.Invoke(this, EventArgs.Empty);
         }
 
@@ -397,6 +597,9 @@ namespace TrustStar.Services.ChildSession
             _statusTimer.Stop();
             _statusTimer.Tick -= OnStatusTimerTick;
             _disposeCancellationTokenSource.Cancel();
+            // 重新连接时也重置去重键，确保新订阅方或新连接状态能收到下一次状态通知。
+            _lastNotifiedStateKey = null;
+            CancelChildTrustStarExitWatcher();
             _autoLaunchSelfPending = false;
             _connectionAttemptCompletionSource?.TrySetCanceled();
             _connectionAttemptCompletionSource = null;
@@ -409,43 +612,81 @@ namespace TrustStar.Services.ChildSession
                 _desktopWindow.IsVisibleChanged -= OnDesktopWindowVisibilityChanged;
                 _desktopWindow.RdpHost.ConnectionFailed -= OnRdpConnectionFailed;
                 _desktopWindow.RdpHost.LoginCompleted -= OnRdpLoginCompleted;
-                TryDisconnectRdpHost();
             }
 
-            if (!App.IsChildSessionInstance)
-            {
-                try
-                {
-                    _ = ChildSessionNativeMethods.TerminateChildSession(wait: false);
-                }
-                catch (Exception exception) when (IsExpectedChildSessionException(exception))
-                {
-                    // 应用正在退出，子会话清理失败不应阻止主程序关闭。
-                }
-            }
+            // 先注销会话再断开 RDP/关窗口：退出流程里窗口可能已经被 WPF 先关闭，
+            // 若把注销放在后面会被窗口清理阻塞或跳过，留下仍在运行的桌面分身。
+            TerminateOwnedChildSessionOnExit();
 
             if (_desktopWindow is not null)
             {
+                TryDisconnectRdpHost();
                 _desktopWindow.AllowClose = true;
                 _desktopWindow.Close();
                 _desktopWindow = null;
             }
 
-            _launchSemaphore.Dispose();
+            // SemaphoreSlim 在未访问 AvailableWaitHandle 时只占托管内存；退出时在飞的启动任务可能刚释放信号量，
+            // 直接 Dispose 会与 Release/WaitAsync 竞争抛 ObjectDisposedException，因此交给 GC 回收更安全。
             _disposeCancellationTokenSource.Dispose();
+        }
+
+        private void TerminateOwnedChildSessionOnExit()
+        {
+            if (App.IsChildSessionInstance) return;
+
+            try
+            {
+                var activeSessionId = ChildSessionNativeMethods.TryGetChildSessionId();
+                if (activeSessionId is null)
+                {
+                    // 退出时系统已没有子会话，顺手清掉可能残留的旧归属文件，避免下次启动一直显示有分身。
+                    _ownership.Release(null);
+                    return;
+                }
+
+                // 启动后还没等到状态轮询认领就被退出时，这里补一次归属同步，避免漏杀自己刚创建的分身。
+                _ownership.Update(activeSessionId);
+                if (!_ownership.Owns(activeSessionId))
+                {
+                    _logger.LogDebug($"[桌面分身] 退出程序：会话 {activeSessionId.Value} 不属于本程序，不注销");
+                    return;
+                }
+
+                ChildSessionNativeMethods.TerminateChildSession(activeSessionId.Value, false);
+                _ownership.Release(activeSessionId);
+                _logger.LogDebug($"[桌面分身] 退出程序：已注销桌面分身会话 {activeSessionId.Value}");
+            }
+            catch (Exception exception) when (IsExpectedChildSessionException(exception))
+            {
+                // 应用正在退出，子会话清理失败不应阻止主程序关闭；归属文件留给下次启动识别残留。
+                _logger.LogDebug($"[桌面分身] 退出程序注销桌面分身失败：{exception.GetBaseException().Message}");
+            }
         }
 
         private void ConnectCore(string operationMessage)
         {
             var existingSessionId = ChildSessionNativeMethods.TryGetChildSessionId();
+            _ownership.BeginConnection(existingSessionId);
             var window = EnsureDesktopWindow();
             ShowDesktopWindow(window);
 
+            // 已有子会话说明桌面分身可能还在运行，这里只恢复 RDP 连接，不再自动启动第二个子实例；
+            // 没有子会话才标记为等待 RDP 创建新会话并允许自动启动。
+            _autoLaunchSelfPending = existingSessionId is null;
+            _initialConnectionRetriesRemaining = _autoLaunchSelfPending ? InitialConnectionRetryCount : 0;
+            _logger.LogDebug(
+                $"[桌面分身] 准备建立 RDP 连接：已有会话={existingSessionId?.ToString() ?? "无"}，"
+                + $"ActiveX 状态={window.RdpHost.ConnectedState}，自动启动={_autoLaunchSelfPending}，"
+                + $"首次连接重试次数={_initialConnectionRetriesRemaining}");
+
             if (window.RdpHost.ConnectedState == 0)
             {
-                _autoLaunchSelfPending = existingSessionId is null;
-                _initialConnectionRetriesRemaining = _autoLaunchSelfPending ? InitialConnectionRetryCount : 0;
-                window.RdpHost.ConnectToChildSession(DefaultDesktopSize);
+                window.RdpHost.ConnectToChildSession(GetDesktopSize());
+            }
+            else
+            {
+                _logger.LogDebug($"[桌面分身] RDP ActiveX 不处于空闲状态，跳过 Connect，等待下一次状态刷新");
             }
 
             RefreshState(operationMessage);
@@ -493,7 +734,7 @@ namespace TrustStar.Services.ChildSession
 
         private async Task LaunchSelfCoreAsync(bool isAutomatic)
         {
-            await _launchSemaphore.WaitAsync();
+            await AcquireLaunchGateAsync();
             try
             {
                 // 子实例会读取同一份 config.json，先把防抖/待写配置落盘，避免新实例读到旧值。
@@ -502,12 +743,54 @@ namespace TrustStar.Services.ChildSession
                 RefreshState(isAutomatic
                     ? "桌面分身已加载，正在自动启动 TrustStar"
                     : "正在桌面分身中启动 TrustStar");
-                await ChildSessionProcessLauncher.LaunchSelfAsync(childSessionId);
+                var extraArguments = ExtraChildSessionArguments;
+                ExtraChildSessionArguments = null;
+                await ChildSessionProcessLauncher.LaunchSelfAsync(childSessionId, extraArguments);
+                if (AutoLogoffWhenChildTrustStarExits)
+                    StartChildTrustStarExitWatcher(childSessionId);
                 RefreshState($"已在桌面分身（会话 {childSessionId}）中启动 TrustStar");
             }
             finally
             {
+                ReleaseLaunchGate();
+            }
+        }
+
+        /// <summary>
+        /// 进入启动/注销临界区：支持退出时取消等待，避免在退出阶段弹窗或吞掉任务后信号量泄漏。
+        /// </summary>
+        private async Task AcquireLaunchGateAsync()
+        {
+            ThrowIfDisposed();
+            try
+            {
+                await _launchSemaphore.WaitAsync(_disposeCancellationTokenSource.Token);
+            }
+            catch (OperationCanceledException) when (_disposed)
+            {
+                throw new ObjectDisposedException(nameof(ChildSessionService));
+            }
+            catch (ObjectDisposedException)
+            {
+                throw new ObjectDisposedException(nameof(ChildSessionService));
+            }
+
+            if (_disposed)
+            {
+                ReleaseLaunchGate();
+                throw new ObjectDisposedException(nameof(ChildSessionService));
+            }
+        }
+
+        private void ReleaseLaunchGate()
+        {
+            try
+            {
                 _launchSemaphore.Release();
+            }
+            catch (ObjectDisposedException)
+            {
+                // 退出流程已结束，忽略孤儿任务的释放。
             }
         }
 
@@ -538,6 +821,14 @@ namespace TrustStar.Services.ChildSession
 
         private void OnRdpConnectionFailed(object? sender, ChildSessionConnectionFailedEventArgs e)
         {
+            if (_logoffInProgress)
+            {
+                // 注销桌面分身时 RDP ActiveX 会收到会话断开/连接失败回调；
+                // 此时关闭流程正在进行，忽略这些回调避免覆盖“正在注销”状态或弹出误导性的失败提示。
+                _logger.LogDebug($"[桌面分身] 注销期间忽略 RDP 连接断开回调：{e.Message}");
+                return;
+            }
+
             _lastConnectionFailure = e;
 
             if (_pendingRdpSettingChanges != RdpSettingChange.None)
@@ -545,7 +836,7 @@ namespace TrustStar.Services.ChildSession
                 if (_rdpSettingsReconnectRetryInProgress) return;
                 if (_rdpSettingsReconnectRetriesRemaining > 0)
                 {
-                    RetryRdpSettingsReconnectAsync(e);
+                    _ = RetryRdpSettingsReconnectCoreAsync(e);
                     return;
                 }
                 _pendingRdpSettingChanges = RdpSettingChange.None;
@@ -553,7 +844,7 @@ namespace TrustStar.Services.ChildSession
 
             if (_autoLaunchSelfPending && _initialConnectionRetriesRemaining > 0 && !_connectionRetryInProgress)
             {
-                RetryInitialConnectionAsync(e);
+                _ = RetryInitialConnectionCoreAsync(e);
                 return;
             }
 
@@ -561,6 +852,27 @@ namespace TrustStar.Services.ChildSession
         }
 
         private async void OnRdpLoginCompleted(object? sender, EventArgs e)
+        {
+            if (_logoffInProgress)
+                return;
+
+            try
+            {
+                await HandleRdpLoginCompletedAsync();
+            }
+            catch (Exception exception)
+            {
+                // 事件处理位于 async void 中，未捕获异常会直接终止进程；这里兜底并保持状态可恢复。
+                _logger.LogError($"[桌面分身] 处理登录完成事件失败：{exception.GetBaseException().Message}");
+                if (!_disposed)
+                {
+                    _connectionAttemptCompletionSource?.TrySetResult(false);
+                    RefreshState($"桌面分身登录后处理失败：{exception.GetBaseException().Message}");
+                }
+            }
+        }
+
+        private async Task HandleRdpLoginCompletedAsync()
         {
             _lastConnectionFailure = null;
             _initialConnectionRetriesRemaining = 0;
@@ -582,10 +894,15 @@ namespace TrustStar.Services.ChildSession
                     SystemShortcutsReconnectCompleted?.Invoke(this, EventArgs.Empty);
                 if (completedSettingChanges.HasFlag(RdpSettingChange.Audio))
                     AudioReconnectCompleted?.Invoke(this, EventArgs.Empty);
+                if (completedSettingChanges.HasFlag(RdpSettingChange.Resolution))
+                    ResolutionReconnectCompleted?.Invoke(this, EventArgs.Empty);
             }
             else
             {
                 RefreshState("桌面分身登录初始化完成");
+                _logger.LogInfo("[桌面分身] 桌面分身连接成功");
+                _logger.LogDebug(
+                    $"[桌面分身] 连接详情：会话={ChildSessionId?.ToString() ?? "无"}，RDP 状态={ConnectedState}，待自动启动={_autoLaunchSelfPending}");
             }
 
             if (!_autoLaunchSelfPending) return;
@@ -606,7 +923,20 @@ namespace TrustStar.Services.ChildSession
             }
         }
 
-        private async void RetryRdpSettingsReconnectAsync(ChildSessionConnectionFailedEventArgs firstFailure)
+        private async Task RetryRdpSettingsReconnectCoreAsync(ChildSessionConnectionFailedEventArgs firstFailure)
+        {
+            try
+            {
+                await RetryRdpSettingsReconnectAsync(firstFailure);
+            }
+            catch (Exception exception)
+            {
+                _rdpSettingsReconnectRetryInProgress = false;
+                _logger.LogWarning($"[桌面分身] RDP 设置重连重试异常终止：{exception.GetBaseException().Message}");
+            }
+        }
+
+        private async Task RetryRdpSettingsReconnectAsync(ChildSessionConnectionFailedEventArgs firstFailure)
         {
             _rdpSettingsReconnectRetryInProgress = true;
             ChildSessionConnectionFailedEventArgs? retryFailure = null;
@@ -614,9 +944,10 @@ namespace TrustStar.Services.ChildSession
             _rdpSettingsReconnectRetriesRemaining--;
             var retryDelay = TimeSpan.FromSeconds(1 << retryNumber);
 
-            _logger.LogWarning(
+            _logger.LogDebug(
                 $"[桌面分身] RDP 设置切换后的自动重连失败，{retryDelay.TotalSeconds:0} 秒后进行第 {retryNumber} 次重试。"
-                + $"错误：{firstFailure.Message}，错误代码：{firstFailure.ErrorCode}，扩展代码：{firstFailure.ExtendedErrorCode}");
+                + $"原因：{SummarizeFailureReason(firstFailure.Message)}，"
+                + $"错误代码：{firstFailure.ErrorCode}，扩展代码：{firstFailure.ExtendedErrorCode?.ToString() ?? "无"}");
             RefreshState($"RDP 自动重连暂未成功，{retryDelay.TotalSeconds:0} 秒后重试（{retryNumber}/{RdpSettingsReconnectRetryCount}）");
 
             try
@@ -626,7 +957,7 @@ namespace TrustStar.Services.ChildSession
 
                 RefreshState($"正在重试 RDP 自动连接（{retryNumber}/{RdpSettingsReconnectRetryCount}）");
                 _rdpSettingsReconnectRetryInProgress = false;
-                EnsureDesktopWindow().RdpHost.ReconnectToChildSession(DefaultDesktopSize);
+                EnsureDesktopWindow().RdpHost.ReconnectToChildSession(GetDesktopSize());
             }
             catch (OperationCanceledException) when (_disposed)
             {
@@ -645,7 +976,20 @@ namespace TrustStar.Services.ChildSession
             if (retryFailure is not null) OnRdpConnectionFailed(this, retryFailure);
         }
 
-        private async void RetryInitialConnectionAsync(ChildSessionConnectionFailedEventArgs firstFailure)
+        private async Task RetryInitialConnectionCoreAsync(ChildSessionConnectionFailedEventArgs firstFailure)
+        {
+            try
+            {
+                await RetryInitialConnectionAsync(firstFailure);
+            }
+            catch (Exception exception)
+            {
+                _connectionRetryInProgress = false;
+                _logger.LogWarning($"[桌面分身] 首次连接重试异常终止：{exception.GetBaseException().Message}");
+            }
+        }
+
+        private async Task RetryInitialConnectionAsync(ChildSessionConnectionFailedEventArgs firstFailure)
         {
             _connectionRetryInProgress = true;
             ChildSessionConnectionFailedEventArgs? retryFailure = null;
@@ -653,9 +997,10 @@ namespace TrustStar.Services.ChildSession
             _initialConnectionRetriesRemaining--;
             var retryDelay = TimeSpan.FromSeconds(1 << (retryNumber - 1));
 
-            _logger.LogWarning(
+            _logger.LogDebug(
                 $"[桌面分身] 首次初始化连接失败，{retryDelay.TotalSeconds:0} 秒后进行第 {retryNumber} 次重试。"
-                + $"错误：{firstFailure.Message}，错误代码：{firstFailure.ErrorCode}，扩展代码：{firstFailure.ExtendedErrorCode}");
+                + $"原因：{SummarizeFailureReason(firstFailure.Message)}，"
+                + $"错误代码：{firstFailure.ErrorCode}，扩展代码：{firstFailure.ExtendedErrorCode?.ToString() ?? "无"}");
             RefreshState($"桌面分身首次初始化尚未完成，{retryDelay.TotalSeconds:0} 秒后自动重试（{retryNumber}/{InitialConnectionRetryCount}）");
 
             try
@@ -669,7 +1014,7 @@ namespace TrustStar.Services.ChildSession
                 RefreshState($"正在重试桌面分身连接（{retryNumber}/{InitialConnectionRetryCount}）");
                 _connectionRetryInProgress = false;
                 // 登录错误触发后 ActiveX 可能仍处于连接状态，必须先断开再重连，否则真实错误会被连接超时覆盖。
-                _desktopWindow.RdpHost.ReconnectToChildSession(DefaultDesktopSize);
+                _desktopWindow.RdpHost.ReconnectToChildSession(GetDesktopSize());
             }
             catch (OperationCanceledException) when (_disposed)
             {
@@ -695,13 +1040,39 @@ namespace TrustStar.Services.ChildSession
                 e.ErrorCode,
                 e.ExtendedErrorCode);
             _lastConnectionFailure = diagnosed;
+            _ownership.CancelConnection();
             _autoLaunchSelfPending = false;
             _initialConnectionRetriesRemaining = 0;
             _connectionAttemptCompletionSource?.TrySetResult(false);
+
+            // ERROR 只保留一眼能看懂的失败原因和错误码，详细诊断放 DEBUG，避免日志被多行说明淹没。
+            var summary = SummarizeFailureReason(e.Message);
             _logger.LogError(
-                $"[桌面分身] RDP 连接失败：{diagnosed.Message}，错误代码：{diagnosed.ErrorCode}，扩展代码：{diagnosed.ExtendedErrorCode}");
+                $"[桌面分身] 启动失败：{summary}（错误代码：{e.ErrorCode}，扩展代码：{e.ExtendedErrorCode?.ToString() ?? "无"}）");
+            _logger.LogDebug($"[桌面分身] 启动失败详情：{diagnosed.Message}");
+
             RefreshState(diagnosed.Message);
             ConnectionFailed?.Invoke(this, diagnosed);
+        }
+
+        private void LogStartFailure(string stage, Exception exception)
+        {
+            var actualException = exception.GetBaseException();
+            var summary = SummarizeFailureReason(actualException.Message);
+            _logger.LogError($"[桌面分身] 启动失败（{stage}）：{summary}");
+            _logger.LogDebug($"[桌面分身] 启动失败详情（{stage}）：{actualException}");
+        }
+
+        private static string SummarizeFailureReason(string message)
+        {
+            foreach (var line in message.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries))
+            {
+                var trimmed = line.Trim();
+                if (trimmed.Length > 0)
+                    return trimmed;
+            }
+
+            return "未知错误";
         }
 
         private ChildSessionConnectionFailedEventArgs CreateConnectionTimeoutFailure()
@@ -780,7 +1151,7 @@ namespace TrustStar.Services.ChildSession
             _rdpSettingsReconnectRetriesRemaining = RdpSettingsReconnectRetryCount;
             try
             {
-                window.RdpHost.ReconnectToChildSession(DefaultDesktopSize);
+                window.RdpHost.ReconnectToChildSession(GetDesktopSize());
             }
             catch
             {
@@ -792,6 +1163,108 @@ namespace TrustStar.Services.ChildSession
 
             RefreshState($"{operationMessage}，正在自动重新连接 RDP");
             return true;
+        }
+
+        private System.Drawing.Size GetDesktopSize()
+        {
+            var resolution = ChildSessionResolution.Normalize(_config.DesktopWidth, _config.DesktopHeight);
+            return new System.Drawing.Size(resolution.Width, resolution.Height);
+        }
+
+        private void StartChildTrustStarExitWatcher(uint childSessionId)
+        {
+            CancelChildTrustStarExitWatcher();
+            var cts = new CancellationTokenSource();
+            _childTrustStarExitWatcherCts = cts;
+            var token = cts.Token;
+            var processName = Path.GetFileNameWithoutExtension(Environment.ProcessPath ?? "TrustStar");
+
+            _ = Task.Run(async () =>
+            {
+                var seenChildProcess = false;
+                var waitStartedAt = Environment.TickCount64;
+                while (!token.IsCancellationRequested && !_disposed)
+                {
+                    try
+                    {
+                        if (ChildSessionNativeMethods.TryGetChildSessionId() != childSessionId)
+                            return;
+
+                        var hasChildProcess = false;
+                        foreach (var process in Process.GetProcessesByName(processName))
+                        {
+                            using (process)
+                            {
+                                try
+                                {
+                                    if (process.SessionId == (int)childSessionId)
+                                    {
+                                        hasChildProcess = true;
+                                        break;
+                                    }
+                                }
+                                catch (InvalidOperationException)
+                                {
+                                    // 进程在读取 SessionId 前已退出，忽略即可。
+                                }
+                            }
+                        }
+
+                        if (hasChildProcess)
+                        {
+                            seenChildProcess = true;
+                        }
+                        else if (seenChildProcess
+                                 || Environment.TickCount64 - waitStartedAt > 15_000)
+                        {
+                            // 子实例退出（或启动后 15 秒内仍未找到进程）意味着本次无人值守流程已结束，
+                            // 由主实例注销分身并保留主实例在托盘。
+                            AutoLogoffWhenChildTrustStarExits = false;
+                            var application = Application.Current;
+                            if (application is null || application.Dispatcher.HasShutdownStarted || application.Dispatcher.HasShutdownFinished)
+                                return;
+                            await application.Dispatcher.InvokeAsync(async () =>
+                            {
+                                try
+                                {
+                                    if (!_disposed)
+                                        await LogoffAndHideAsync(childSessionId);
+                                }
+                                catch (Exception exception) when (IsExpectedChildSessionException(exception)
+                                                                      || exception is ObjectDisposedException)
+                                {
+                                    _logger.LogWarning($"[桌面分身] 子实例退出后自动注销桌面分身失败：{exception.GetBaseException().Message}");
+                                }
+                            });
+                            return;
+                        }
+                    }
+                    catch (Exception exception) when (exception is Win32Exception
+                                                          or InvalidOperationException
+                                                          or ObjectDisposedException)
+                    {
+                        _logger.LogDebug($"[桌面分身] 监听子实例退出状态失败：{exception.Message}");
+                    }
+
+                    try
+                    {
+                        await Task.Delay(500, token);
+                    }
+                    catch (OperationCanceledException)
+                    {
+                        return;
+                    }
+                }
+            }, token);
+        }
+
+        private void CancelChildTrustStarExitWatcher()
+        {
+            var cts = _childTrustStarExitWatcherCts;
+            _childTrustStarExitWatcherCts = null;
+            if (cts is null) return;
+            try { cts.Cancel(); } catch { }
+            cts.Dispose();
         }
 
         private void SaveConfig()
@@ -811,7 +1284,8 @@ namespace TrustStar.Services.ChildSession
         {
             None = 0,
             SystemShortcuts = 1,
-            Audio = 2
+            Audio = 2,
+            Resolution = 4
         }
     }
 }

@@ -47,15 +47,21 @@ namespace TrustStar.Views.Controls
         }
 
         private readonly ObservableCollection<LogEntry> _entries = new();
+        private readonly Queue<LogEntry> _normalQueue = new();
+        private readonly Queue<LogEntry> _packetQueue = new();
         private readonly ICollectionView _view;
-        private readonly List<LogEntry> _pending = new();
+        private readonly Queue<LogEntry> _pending = new();
         private readonly object _gate = new();
-        private DispatcherTimer? _flushTimer;
+        private readonly DispatcherTimer _flushTimer;
         private ScrollViewer? _listScrollViewer;
         private bool _atBottom = true;
+        private bool _scrollTracked;
 
         /// <summary>缓冲上限（条）。虚拟化下 2000 条无压力。</summary>
         public int MaxVisibleLines { get; set; } = 5000;
+
+        /// <summary>抓包级（PKT）独立缓冲上限，禁止高频抓包日志挤掉普通 INFO/WARN/ERROR 日志。</summary>
+        public int MaxPacketLines { get; set; } = 2000;
 
         /// <summary>显示过滤下限。仅影响显示，不影响生成与复制。</summary>
         public LogEntryLevel MinLevel { get; set; } = LogEntryLevel.Debug;
@@ -86,17 +92,39 @@ namespace TrustStar.Views.Controls
             _view.Filter = o => o is LogEntry e && Matches(e);
             LogList.ItemsSource = _view;
             _flushTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(200) };
-            _flushTimer.Tick += (_, _) => FlushLogs();
-            this.Loaded += (_, _) => { _flushTimer?.Start(); EnsureScrollViewerTracked(); };
-            this.Unloaded += (_, _) => _flushTimer?.Stop();
+            _flushTimer.Tick += OnFlushTimerTick;
+            this.Loaded += OnControlLoaded;
+            this.Unloaded += OnControlUnloaded;
+            this.IsVisibleChanged += OnControlIsVisibleChanged;
         }
+
+        private void OnControlLoaded(object sender, RoutedEventArgs e)
+        {
+            EnsureScrollViewerTracked();
+            // 遮罩窗口会先创建再按前台状态反复 Show/Hide；定时器常驻运行，避免显示瞬间 IsVisible 尚未刷新导致不刷新列表
+            if (!_flushTimer.IsEnabled) _flushTimer.Start();
+        }
+
+        private void OnControlUnloaded(object sender, RoutedEventArgs e)
+        {
+            _flushTimer.Stop();
+            DetachScrollViewer();
+        }
+
+        private void OnControlIsVisibleChanged(object sender, DependencyPropertyChangedEventArgs e)
+        {
+            if (IsVisible && !_flushTimer.IsEnabled) _flushTimer.Start();
+        }
+
+        private void OnFlushTimerTick(object? sender, EventArgs e) => FlushLogs();
 
         public void EnqueueLine(string line)
         {
+            LogEntry entry = Parse(line);
             lock (_gate)
             {
-                _pending.Add(Parse(line));
-                if (_pending.Count > 2000) _pending.RemoveAt(0);
+                while (_pending.Count >= 2000) _pending.Dequeue();
+                _pending.Enqueue(entry);
             }
         }
 
@@ -104,6 +132,8 @@ namespace TrustStar.Views.Controls
         {
             lock (_gate) _pending.Clear();
             _entries.Clear();
+            _normalQueue.Clear();
+            _packetQueue.Clear();
         }
 
         private static LogEntry Parse(string line) => new(line, DetectLevel(line), LogPalette.Pick(line));
@@ -142,21 +172,56 @@ namespace TrustStar.Views.Controls
                 // 日志窗口实例不设置 _maskAllowedLevels，行为保持原样（仍保留全量历史供切换级别查看）。
                 if (_maskAllowedLevels != null && !_maskAllowedLevels.Contains(entry.Level)) continue;
                 _entries.Add(entry);
+                if (entry.Level == LogEntryLevel.Packet)
+                {
+                    // 抓包日志单独限长：高频 PKT 只淘汰旧的 PKT，普通日志保留给「全部/信息/警告/错误」查看
+                    _packetQueue.Enqueue(entry);
+                    TrimOldest(_packetQueue, MaxPacketLines);
+                }
+                else
+                {
+                    _normalQueue.Enqueue(entry);
+                    TrimOldest(_normalQueue, MaxVisibleLines);
+                }
             }
-            while (_entries.Count > MaxVisibleLines) _entries.RemoveAt(0);
             if (_atBottom && _entries.Count > 0) LogList.ScrollIntoView(_entries[^1]);
+        }
+
+        /// <summary>按队列上限批量淘汰旧项；只移除队头记录，避免高频 PKT 时反复遍历整个列表。</summary>
+        private void TrimOldest(Queue<LogEntry> queue, int maxCount)
+        {
+            while (queue.Count > maxCount)
+            {
+                var oldest = queue.Dequeue();
+                // ObservableCollection 没有 RemoveRange；一次只删队头，并让 WPF 批量刷新在 Flush 结束后统一布局。
+                if (!_entries.Remove(oldest))
+                    continue;
+            }
         }
 
         private void EnsureScrollViewerTracked()
         {
-            if (_listScrollViewer != null) return;
-            _listScrollViewer = FindScrollViewer(LogList);
-            if (_listScrollViewer != null)
-                _listScrollViewer.ScrollChanged += (_, e) =>
-                {
-                    if (e.ExtentHeightChange == 0)
-                        _atBottom = _listScrollViewer.VerticalOffset + _listScrollViewer.ViewportHeight >= _listScrollViewer.ExtentHeight - 24;
-                };
+            if (_listScrollViewer == null) _listScrollViewer = FindScrollViewer(LogList);
+            if (_listScrollViewer != null && !_scrollTracked)
+            {
+                _listScrollViewer.ScrollChanged += OnListScrollChanged;
+                _scrollTracked = true;
+            }
+        }
+
+        private void DetachScrollViewer()
+        {
+            if (_listScrollViewer != null && _scrollTracked)
+            {
+                _listScrollViewer.ScrollChanged -= OnListScrollChanged;
+                _scrollTracked = false;
+            }
+        }
+
+        private void OnListScrollChanged(object sender, ScrollChangedEventArgs e)
+        {
+            if (_listScrollViewer != null && e.ExtentHeightChange == 0)
+                _atBottom = _listScrollViewer.VerticalOffset + _listScrollViewer.ViewportHeight >= _listScrollViewer.ExtentHeight - 24;
         }
 
         private static ScrollViewer? FindScrollViewer(DependencyObject root)

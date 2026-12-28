@@ -29,6 +29,15 @@ namespace TrustStar.Models.ChildSession
 
         /// <summary>观看模式：只显示画面、不把本机键鼠送进桌面分身，适合只查看状态时避免误操作。</summary>
         public bool WatchModeEnabled { get; set; }
+
+        /// <summary>RDP 桌面分辨率宽度（仅使用 16:9 预设档位）；切换时会自动重连 RDP 而不注销子会话。</summary>
+        public int DesktopWidth { get; set; } = 1920;
+
+        /// <summary>RDP 桌面分辨率高度。</summary>
+        public int DesktopHeight { get; set; } = 1080;
+
+        /// <summary>桌面分身窗口是否以无边框全屏显示。</summary>
+        public bool FullScreenEnabled { get; set; }
     }
 
     /// <summary>窗口在屏幕上的物理像素位置。</summary>

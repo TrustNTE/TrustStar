@@ -5,6 +5,7 @@ using OpenCvSharp;
 using TrustStar.Helpers;
 using TrustStar.Models;
 using TrustStar.Services.Capture;
+using TrustStar.Services.InputGuard;
 using TrustStar.Services.Interfaces;
 using TrustStar.Services.RealtimeTriggers;
 
@@ -20,6 +21,7 @@ namespace TrustStar.Services.Implementations
     {
         private const ushort VkEscape = 0x1B;
         private const ushort VkF = 0x46;
+        private const string TriggerDemandOwner = "RealtimeTrigger";
 
         private const int LoopIntervalMs = 50;
         private const int ClickCooldownMs = 300;
@@ -37,7 +39,7 @@ namespace TrustStar.Services.Implementations
         private readonly IDpsEngine _dps;
         private readonly ICaptureEngineService _capture;
         private readonly IGameWindowBindingService _window;
-        private readonly IInputSimulationService _input;
+        private readonly IForegroundInputGuard _guard;
         private readonly ICoordinateMapper _coordMapper;
         private readonly IRealtimeTriggerVoiceService _voice;
         private readonly CaptureBusinessLifecycleService _lifecycle;
@@ -66,7 +68,10 @@ namespace TrustStar.Services.Implementations
         private bool _lastActivityWasDoing;
         private long _inDungeonAtMs;
 
-        private BitmapSource? _pendingFrame;
+        // 双缓冲复用 Mat：抓包线程把最新 BGR 帧复制到 _pendingFrameMat，循环线程交换后处理 _readyFrameMat，
+        // 不再经过 BitmapSource 往返，也不会每帧产生托管大数组。
+        private Mat? _pendingFrameMat;
+        private Mat? _readyFrameMat;
         private long _pendingFrameAtMs;
         private long _lastProcessedFrameAtMs;
 
@@ -90,8 +95,6 @@ namespace TrustStar.Services.Implementations
         private string _voteClickKey = string.Empty;
         private int _voteClickCount;
         private long _lastVoteClickMs;
-        private long _lastForegroundActivationAttemptMs;
-        private bool _foregroundActivateFailedLogged;
 
         private string _statusText = "等待启动截图引擎";
 
@@ -107,7 +110,7 @@ namespace TrustStar.Services.Implementations
             IDpsEngine dps,
             ICaptureEngineService capture,
             IGameWindowBindingService window,
-            IInputSimulationService input,
+            IForegroundInputGuard guard,
             ICoordinateMapper coordMapper,
             IRealtimeTriggerVoiceService voice,
             CaptureBusinessLifecycleService lifecycle,
@@ -117,7 +120,7 @@ namespace TrustStar.Services.Implementations
             _dps = dps;
             _capture = capture;
             _window = window;
-            _input = input;
+            _guard = guard;
             _coordMapper = coordMapper;
             _voice = voice;
             _lifecycle = lifecycle;
@@ -129,13 +132,13 @@ namespace TrustStar.Services.Implementations
             _dps.TeamMemberLeft += OnTeamMemberLeft;
             _dps.TeamActivityUpdated += OnTeamActivityUpdated;
             _dps.TeamVoteResultReceived += OnTeamVoteResultReceived;
-            _capture.FrameCaptured += OnFrameCaptured;
+            _capture.FrameMatCaptured += OnFrameCaptured;
             _config.Changed += OnConfigChanged;
 
             _lastEnabledState = _config.Current.RealtimeAutoStoryEnabled || _config.Current.RealtimeUnstableSpaceEnabled;
-            _capture.TriggerDemand = _lastEnabledState;
+            _capture.SetTriggerDemand(TriggerDemandOwner, _lastEnabledState);
             _lifecycle.Register(this);
-            _log.LogInfo("[实时触发] 执行引擎已启动：进入不稳定空间入口坐标范围后自动按F");
+            _log.LogInfo("[实时触发] 执行引擎已启动：进入不稳定空间入口后自动按 F");
             _cts = new CancellationTokenSource();
             _loopTask = Task.Run(() => LoopAsync(_cts.Token));
         }
@@ -162,8 +165,7 @@ namespace TrustStar.Services.Implementations
             }
             lock (_frameGate)
             {
-                hadRuntimeState |= _pendingFrame != null;
-                _pendingFrame = null;
+                hadRuntimeState |= _pendingFrameAtMs > 0 || _readyFrameMat != null;
                 _pendingFrameAtMs = 0;
                 _lastProcessedFrameAtMs = 0;
             }
@@ -182,7 +184,7 @@ namespace TrustStar.Services.Implementations
             _loopPrevActivityState = -1;
             ResetTransientHits();
 
-            try { _capture.TriggerDemand = false; } catch { }
+            try { _capture.SetTriggerDemand(TriggerDemandOwner, false); } catch { }
 
             if (wasEnabled)
             {
@@ -238,7 +240,7 @@ namespace TrustStar.Services.Implementations
         {
             var cfg = _config.Current;
             bool enabled = cfg.RealtimeAutoStoryEnabled || cfg.RealtimeUnstableSpaceEnabled;
-            _capture.TriggerDemand = enabled;
+            _capture.SetTriggerDemand(TriggerDemandOwner, enabled);
             if (enabled && !_lastEnabledState)
             {
                 _capturePausedLogged = false;
@@ -250,11 +252,20 @@ namespace TrustStar.Services.Implementations
             }
         }
 
-        private void OnFrameCaptured(BitmapSource frame, long timestampMs)
+        private void OnFrameCaptured(Mat frame, long timestampMs)
         {
+            if (frame.Empty()) return;
             lock (_frameGate)
             {
-                _pendingFrame = frame;
+                if (_pendingFrameMat is null
+                    || _pendingFrameMat.Rows != frame.Rows
+                    || _pendingFrameMat.Cols != frame.Cols
+                    || _pendingFrameMat.Type() != frame.Type())
+                {
+                    _pendingFrameMat?.Dispose();
+                    _pendingFrameMat = new Mat(frame.Rows, frame.Cols, frame.Type());
+                }
+                frame.CopyTo(_pendingFrameMat);
                 _pendingFrameAtMs = timestampMs;
             }
         }
@@ -278,7 +289,7 @@ namespace TrustStar.Services.Implementations
                 changed = newCount != _rosterCount;
                 _rosterCount = newCount;
             }
-            if (changed) _log.LogInfo($"[实时触发] 队伍人数更新：{newCount} 人");
+            if (changed) _log.LogDebug($"[实时触发] 队伍人数更新：{newCount} 人");
         }
 
         private void OnTeamMemberLeft(TeamMemberLeftEvent evt)
@@ -292,7 +303,7 @@ namespace TrustStar.Services.Implementations
                 changed = newCount != _rosterCount;
                 _rosterCount = newCount;
             }
-            if (changed) _log.LogInfo($"[实时触发] 队员离队：剩余 {newCount} 人");
+            if (changed) _log.LogDebug($"[实时触发] 队员离队：剩余 {newCount} 人");
         }
 
         private void OnTeamInfoUpdated(TeamInfoUpdatedEvent evt)
@@ -323,7 +334,7 @@ namespace TrustStar.Services.Implementations
                     _teamLeaderId = evt.LeaderId;
                 }
             }
-            if (rosterLog >= 0) _log.LogInfo($"[实时触发] 队伍人数更新：{rosterLog} 人");
+            if (rosterLog >= 0) _log.LogDebug($"[实时触发] 队伍人数更新：{rosterLog} 人");
         }
 
         private void OnTeamActivityUpdated(TeamActivityEvent evt)
@@ -355,11 +366,11 @@ namespace TrustStar.Services.Implementations
 
             string name = DungeonName(evt.SceneId);
             if (evt.State == TeamActivityStateCode.Voting)
-                _log.LogInfo($"[实时触发] 队伍进本确认：{name}({evt.SceneId}) 发起者={evt.CreatorCharId} 状态=Voting");
+                _log.LogDebug($"[实时触发] 队伍进本确认：{name}({evt.SceneId}) 发起者={evt.CreatorCharId} 状态=Voting");
             else if (evt.State == TeamActivityStateCode.Doing)
-                _log.LogInfo($"[实时触发] 队伍活动进入副本：{name}({evt.SceneId})");
+                _log.LogDebug($"[实时触发] 队伍活动进入副本：{name}({evt.SceneId})");
             else if (evt.State == TeamActivityStateCode.None && evt.SceneId > 0)
-                _log.LogInfo($"[实时触发] 队伍进本活动已取消/结束：{name}({evt.SceneId})");
+                _log.LogDebug($"[实时触发] 队伍进本活动已取消/结束：{name}({evt.SceneId})");
         }
 
         private void OnTeamVoteResultReceived(TeamVoteResultEvent evt)
@@ -393,7 +404,8 @@ namespace TrustStar.Services.Implementations
             var cfg = _config.Current;
             bool autoStory = cfg.RealtimeAutoStoryEnabled;
             bool unstable = cfg.RealtimeUnstableSpaceEnabled;
-            _capture.TriggerDemand = autoStory || unstable;
+            // 只登记本模块自己的需求，不覆盖异次元惩戒等其他功能的抓帧需求
+            _capture.SetTriggerDemand(TriggerDemandOwner, autoStory || unstable);
 
             if (!autoStory && !unstable)
             {
@@ -423,18 +435,17 @@ namespace TrustStar.Services.Implementations
             }
             _capturePausedLogged = false;
 
-            bool requiresForeground = _input.RequiresForeground;
             bool foreground = _window.IsGameForeground;
-            if (foreground) _foregroundActivateFailedLogged = false;
 
-            // 拿最新一帧（只处理尚未消费过的帧）
-            BitmapSource? frame = null;
+            // 拿最新一帧（双缓冲交换：抓包线程之后只会写 _pendingFrameMat，这里处理的 _readyFrameMat 不会被覆盖）
+            Mat? frame = null;
             lock (_frameGate)
             {
-                if (_pendingFrame != null && _pendingFrameAtMs > _lastProcessedFrameAtMs)
+                if (_pendingFrameMat != null && _pendingFrameAtMs > _lastProcessedFrameAtMs)
                 {
-                    frame = _pendingFrame;
                     _lastProcessedFrameAtMs = _pendingFrameAtMs;
+                    (_readyFrameMat, _pendingFrameMat) = (_pendingFrameMat, _readyFrameMat);
+                    frame = _readyFrameMat;
                 }
             }
 
@@ -486,7 +497,7 @@ namespace TrustStar.Services.Implementations
                 _lastVoteClickMs = 0;
                 inDungeon = false;
                 activity = null;
-                _log.LogInfo("[实时触发] 检测到已回到入口范围，重新开始下一轮");
+                _log.LogDebug("[实时触发] 检测到已回到入口范围，重新开始下一轮");
             }
 
             // 身份判定：优先用队伍 leaderId，其次用本次活动发起者 creator_char_id；都未知时按队长流程尝试，活动到来后再纠正
@@ -516,7 +527,7 @@ namespace TrustStar.Services.Implementations
                 if (roleKey != _lastRoleLogKey)
                 {
                     _lastRoleLogKey = roleKey;
-                    _log.LogInfo(isLeader
+                    _log.LogDebug(isLeader
                         ? $"当前身份：队长（自己 {selfId}）"
                         : $"当前身份：队友（自己 {selfId}，队长 {leaderId}）");
                 }
@@ -530,7 +541,7 @@ namespace TrustStar.Services.Implementations
                     if (!inDungeon && !_outOfRangeAnnounced && (!roleConfirmed || isLeader))
                     {
                         _outOfRangeAnnounced = true;
-                        _log.LogInfo("当前不在不稳定空间坐标范围内，请前往 不稳定空间");
+                        _log.LogDebug("当前不在不稳定空间入口范围内，请前往 不稳定空间");
                         _voice.Speak("当前不在不稳定空间坐标范围内请前往 不稳定空间");
                     }
                 }
@@ -545,7 +556,7 @@ namespace TrustStar.Services.Implementations
             }
 
             string roleText = roleConfirmed ? (isLeader ? "队长" : "队友") : "身份待确认";
-            string stateText = requiresForeground && !foreground
+            string stateText = !foreground && !IsAutoActivateOnBackground(cfg)
                 ? "游戏未在前台"
                 : inDungeon
                     ? "副本中"
@@ -554,47 +565,21 @@ namespace TrustStar.Services.Implementations
                 stateText = inZone ? $"入口范围内 · 等待满5人({teamCount}/5)" : $"等待满5人({teamCount}/5)";
             SetStatus($"{roleText} · {stateText}");
 
-            if (requiresForeground && !foreground && !IsAutoActivateOnBackground(cfg))
+            if (!foreground && !IsAutoActivateOnBackground(cfg))
             {
                 ResetTransientHits();
                 return;
             }
 
-            if (frame == null) return;
-            using var bgr = ImageHelper.BitmapSourceToBgrMat(frame);
-            if (bgr == null || bgr.Empty()) return;
+            if (frame == null || frame.Empty()) return;
+            var bgr = frame;
 
-            if (autoStory) ProcessAutoStory(bgr, cfg, now);
+            if (autoStory) ProcessAutoStory(bgr, now);
             if (unstable) ProcessUnstableSpace(bgr, cfg, activity, inZone, poseStale, inDungeon, isLeader, teamCount, now);
         }
 
         private static bool IsAutoActivateOnBackground(AppConfig cfg) =>
             string.Equals(cfg.RealtimeNotForegroundAction, AppConfig.RealtimeNotForegroundActivate, StringComparison.Ordinal);
-
-        /// <summary>执行按键/点击前确认游戏在前台；选择「自动切回游戏并继续」时按需激活游戏窗口。</summary>
-        private bool EnsureForegroundForAction(AppConfig cfg)
-        {
-            if (!_input.RequiresForeground) return true;
-            if (_window.IsGameForeground) return true;
-            if (!IsAutoActivateOnBackground(cfg)) return false;
-
-            long now = Environment.TickCount64;
-            if (now - _lastForegroundActivationAttemptMs < 1000) return false;
-            _lastForegroundActivationAttemptMs = now;
-
-            if (_window.ActivateGameWindow())
-            {
-                _log.LogInfo("[实时触发] 检测到需要操作，已自动将游戏窗口切回前台");
-                return true;
-            }
-
-            if (!_foregroundActivateFailedLogged)
-            {
-                _foregroundActivateFailedLogged = true;
-                _log.LogWarning("[实时触发] 自动切回游戏窗口失败，请手动点击游戏窗口后重试");
-            }
-            return false;
-        }
 
         private void ResetTransientHits()
         {
@@ -612,7 +597,7 @@ namespace TrustStar.Services.Implementations
             return dx * dx + dz * dz <= cfg.RealtimeEntranceRadius * cfg.RealtimeEntranceRadius;
         }
 
-        private void ProcessAutoStory(Mat bgr, AppConfig cfg, long now)
+        private void ProcessAutoStory(Mat bgr, long now)
         {
             // 识别模板按 3440×1440 参考分辨率采集；标准帧固定 1920×1080，按帧高比例换算出多档模板缩放兜底 UI 缩放差异
             var roi = new Rect((int)(bgr.Width * 0.78), 0, Math.Max(1, (int)(bgr.Width * 0.22)), Math.Max(1, (int)(bgr.Height * 0.26)));
@@ -640,14 +625,9 @@ namespace TrustStar.Services.Implementations
             _autoStoryHits = found ? _autoStoryHits + 1 : 0;
             if (_autoStoryHits >= 2 && now - _lastEscMs >= 1800)
             {
-                if (!EnsureForegroundForAction(cfg))
-                {
-                    _autoStoryHits = 0;
-                    return;
-                }
                 _autoStoryHits = 0;
+                if (!_guard.TryPressKey(_window.Handle, VkEscape, GuardToken)) return;
                 _lastEscMs = now;
-                _input.PressKey(_window.Handle, VkEscape);
                 _log.LogInfo("按键esc 跳过对话");
             }
         }
@@ -671,9 +651,8 @@ namespace TrustStar.Services.Implementations
             var revive = _matcher.Match(bgr, RealtimeTemplateId.Revive, MapRoi(ReviveRefRoi), scale, 0.76);
             _reviveHits = revive != null ? _reviveHits + 1 : 0;
             if (revive != null && (_reviveHits >= 2 || revive.Score >= 0.9) && now - _lastReviveClickMs >= 2500
-                && EnsureForegroundForAction(cfg))
+                && ClickMatch(revive))
             {
-                ClickMatch(revive);
                 _lastReviveClickMs = now;
                 _lastClickMs = now;
                 _reviveHits = 0;
@@ -733,12 +712,11 @@ namespace TrustStar.Services.Implementations
                         if (_lastLeaderWaitKey != voteKey)
                         {
                             _lastLeaderWaitKey = voteKey;
-                            _log.LogInfo($"[实时触发] 目标副本在勾选列表内：{DungeonName(sceneId)}({sceneId})，等待队友确认");
+                            _log.LogDebug($"[实时触发] 目标副本在勾选列表内：{DungeonName(sceneId)}({sceneId})，等待队友确认");
                         }
                     }
-                    else if (cancelReady && voteClickAllowed && EnsureForegroundForAction(cfg))
+                    else if (cancelReady && voteClickAllowed && ClickMatch(cancel!))
                     {
-                        ClickMatch(cancel!);
                         _lastClickMs = now;
                         _lastVoteClickMs = now;
                         _voteClickCount++;
@@ -750,9 +728,8 @@ namespace TrustStar.Services.Implementations
                 {
                     if (selectedDungeon)
                     {
-                        if (confirmReady && voteClickAllowed && EnsureForegroundForAction(cfg))
+                        if (confirmReady && voteClickAllowed && ClickMatch(confirm!))
                         {
-                            ClickMatch(confirm!);
                             _lastClickMs = now;
                             _lastVoteClickMs = now;
                             _voteClickCount++;
@@ -760,9 +737,8 @@ namespace TrustStar.Services.Implementations
                             _log.LogInfo($"点击确认（第 {_voteClickCount} 次）");
                         }
                     }
-                    else if (cancelReady && voteClickAllowed && EnsureForegroundForAction(cfg))
+                    else if (cancelReady && voteClickAllowed && ClickMatch(cancel!))
                     {
-                        ClickMatch(cancel!);
                         _lastClickMs = now;
                         _lastVoteClickMs = now;
                         _voteClickCount++;
@@ -791,7 +767,7 @@ namespace TrustStar.Services.Implementations
                 if (_lastTeamCountLogKey != "UNKNOWN")
                 {
                     _lastTeamCountLogKey = "UNKNOWN";
-                    _log.LogInfo("[实时触发] 队伍人数同步中，暂不按F/进入副本");
+                    _log.LogDebug("[实时触发] 队伍人数同步中，暂不按F/进入副本");
                 }
                 return;
             }
@@ -801,7 +777,7 @@ namespace TrustStar.Services.Implementations
                 if (_lastTeamCountLogKey != waitKey)
                 {
                     _lastTeamCountLogKey = waitKey;
-                    _log.LogInfo($"[实时触发] 当前队伍 {teamCount} 人，超过2人需满5人才按F交互，等待队友");
+                    _log.LogDebug($"[实时触发] 当前队伍 {teamCount} 人，超过2人需满5人才按F交互，等待队友");
                 }
                 return;
             }
@@ -817,16 +793,15 @@ namespace TrustStar.Services.Implementations
                         if (_lastLeaderWaitKey != "NO_SINGLE_DUO_TPL")
                         {
                             _lastLeaderWaitKey = "NO_SINGLE_DUO_TPL";
-                            _log.LogWarning("[实时触发] 未识别到「单/双人」模式选项，等待界面刷新");
+                            _log.LogDebug("[实时触发] 未识别到「单/双人」模式选项，等待界面刷新");
                         }
                         return;
                     }
                     if (!IsCheckboxChecked(bgr, singleDuo, scale))
                     {
                         if (now - _lastClickMs >= ClickCooldownMs && now - _lastSingleDuoClickMs >= 1200
-                            && EnsureForegroundForAction(cfg))
+                            && ClickSingleDuo(singleDuo, scale))
                         {
-                            ClickSingleDuo(singleDuo, scale);
                             _lastClickMs = now;
                             _lastSingleDuoClickMs = now;
                             _enterHits = 0;
@@ -838,12 +813,13 @@ namespace TrustStar.Services.Implementations
 
                 if (_enterClickAtMs == 0 && now - _lastClickMs >= ClickCooldownMs)
                 {
-                    if (!EnsureForegroundForAction(cfg)) return;
-                    ClickMatch(enter!);
-                    _enterClickAtMs = now;
-                    _lastClickMs = now;
-                    _enterHits = 0;
-                    _log.LogInfo(teamCount <= 2 ? "点击进入副本（单/双人模式）" : $"点击进入副本（多人组队 {teamCount}/5）");
+                    if (ClickMatch(enter!))
+                    {
+                        _enterClickAtMs = now;
+                        _lastClickMs = now;
+                        _enterHits = 0;
+                        _log.LogInfo(teamCount <= 2 ? "点击进入副本（单/双人模式）" : $"点击进入副本（多人组队 {teamCount}/5）");
+                    }
                 }
                 else if (_enterClickAtMs > 0 && now - _enterClickAtMs > 6000)
                 {
@@ -856,14 +832,13 @@ namespace TrustStar.Services.Implementations
             if (inZone && !poseStale && _enterClickAtMs == 0)
             {
                 if (now - _lastFPressMs >= FPressCooldownMs && now - _lastClickMs >= ClickCooldownMs
-                    && EnsureForegroundForAction(cfg))
+                    && _guard.TryPressKey(_window.Handle, VkF, GuardToken))
                 {
-                    _input.PressKey(_window.Handle, VkF);
                     _lastFPressMs = now;
                     _enterHits = 0;
                     _log.LogInfo(teamCount <= 2
-                        ? "[实时触发] 已在入口坐标范围内（单/双人模式），按F打开不稳定空间界面"
-                        : $"[实时触发] 已在入口坐标范围内（多人组队 {teamCount}/5），按F打开不稳定空间界面");
+                        ? "[实时触发] 已按 F 打开不稳定空间界面（单/双人模式）"
+                        : $"[实时触发] 已按 F 打开不稳定空间界面（多人组队 {teamCount}/5）");
                 }
             }
         }
@@ -897,12 +872,12 @@ namespace TrustStar.Services.Implementations
             return total > 0 && cyan >= Math.Max(4, total * 0.25);
         }
 
-        private void ClickSingleDuo(TemplateMatchResult match, double scale)
+        private bool ClickSingleDuo(TemplateMatchResult match, double scale)
         {
             int x = match.Rect.X - (int)Math.Round(18 * scale);
             int y = match.Rect.Y + (int)Math.Round(20 * scale);
             var (clientX, clientY) = _coordMapper.LogicalToClient(_window.Handle, x, y);
-            _input.ClickWindow(_window.Handle, clientX, clientY);
+            return _guard.TryClickWindow(_window.Handle, clientX, clientY, GuardToken);
         }
 
         private static HashSet<int> ParseSelectedIds(string? raw)
@@ -916,30 +891,40 @@ namespace TrustStar.Services.Implementations
             return set;
         }
 
-        private void ClickMatch(TemplateMatchResult match)
+        private bool ClickMatch(TemplateMatchResult match)
         {
             // 帧已归一化为 1920×1080 标准帧，匹配中心即 1080P 逻辑坐标，经坐标映射还原为屏幕物理坐标
             var (clientX, clientY) = _coordMapper.LogicalToClient(_window.Handle, match.Center.X, match.Center.Y);
-            _input.ClickWindow(_window.Handle, clientX, clientY);
+            return _guard.TryClickWindow(_window.Handle, clientX, clientY, GuardToken);
         }
+
+        /// <summary>实时触发的取消令牌：服务销毁时取消前台保护「暂停等待」。</summary>
+        private CancellationToken GuardToken => _cts?.Token ?? CancellationToken.None;
 
         public void Dispose()
         {
             if (_disposed) return;
             _disposed = true;
             try { _lifecycle.Unregister(this); } catch { }
-            try { _capture.TriggerDemand = false; } catch { }
+            try { _capture.SetTriggerDemand(TriggerDemandOwner, false); } catch { }
             try { _dps.SelfPoseUpdated -= OnSelfPoseUpdated; } catch { }
             try { _dps.TeamRosterUpdated -= OnTeamRosterUpdated; } catch { }
             try { _dps.TeamInfoUpdated -= OnTeamInfoUpdated; } catch { }
             try { _dps.TeamMemberLeft -= OnTeamMemberLeft; } catch { }
             try { _dps.TeamActivityUpdated -= OnTeamActivityUpdated; } catch { }
             try { _dps.TeamVoteResultReceived -= OnTeamVoteResultReceived; } catch { }
-            try { _capture.FrameCaptured -= OnFrameCaptured; } catch { }
+            try { _capture.FrameMatCaptured -= OnFrameCaptured; } catch { }
             try { _config.Changed -= OnConfigChanged; } catch { }
             try { _cts?.Cancel(); } catch { }
             try { _loopTask?.Wait(500); } catch { }
             _cts?.Dispose();
+            lock (_frameGate)
+            {
+                _pendingFrameMat?.Dispose();
+                _pendingFrameMat = null;
+                _readyFrameMat?.Dispose();
+                _readyFrameMat = null;
+            }
             _matcher.Dispose();
         }
     }

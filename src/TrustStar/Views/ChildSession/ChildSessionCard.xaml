@@ -1,0 +1,71 @@
+<UserControl x:Class="TrustStar.Views.ChildSession.ChildSessionCard"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
+             xmlns:helpers="clr-namespace:TrustStar.Helpers"
+             FontFamily="{StaticResource AppFontRegular}">
+    <UserControl.Resources>
+        <helpers:ButtonAppearanceConverter x:Key="ButtonAppearanceConverter" />
+        <helpers:ButtonIconConverter x:Key="ButtonIconConverter" />
+        <BooleanToVisibilityConverter x:Key="BoolToVis" />
+    </UserControl.Resources>
+
+    <!-- 桌面分身卡片：启动按钮沿用截图器卡片的进度环 + 启动/停止两态样式，状态随时与桌面分身服务同步 -->
+    <ui:CardExpander Margin="0,0,0,12" ContentPadding="0" Icon="{ui:SymbolIcon Desktop24}"
+                     IsExpanded="{Binding IsExpanded, Mode=TwoWay}"
+                     Visibility="{Binding IsAvailable, Converter={StaticResource BoolToVis}}">
+        <ui:CardExpander.Header>
+            <Grid>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                </Grid.RowDefinitions>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <ui:TextBlock Grid.Row="0" Grid.Column="0" FontTypography="Body"
+                              Text="TrustStar-Trust与你同在！ 桌面分身，启动！"
+                              Foreground="{ui:ThemeResource TextFillColorPrimaryBrush}" />
+                <ui:TextBlock Grid.Row="1" Grid.Column="0" FontTypography="Caption"
+                              Foreground="{ui:ThemeResource TextFillColorSecondaryBrush}"
+                              Text="启动后打开独立桌面并自动连接，可运行第二个游戏实例。" />
+                <StackPanel Grid.Row="0" Grid.RowSpan="2" Grid.Column="1" Margin="0,0,24,0"
+                            Orientation="Horizontal" VerticalAlignment="Center">
+                    <!-- 固定宽度占位：转圈只在容器内显隐，启动按钮位置不被挤动 -->
+                    <Grid Width="30" VerticalAlignment="Center">
+                        <ui:ProgressRing IsIndeterminate="True" Width="20" Height="20" HorizontalAlignment="Left"
+                                         Visibility="{Binding IsRunning, Converter={StaticResource BoolToVis}}" />
+                    </Grid>
+                    <ui:Button Command="{Binding ToggleCommand}" Content="{Binding StartButtonText}"
+                               Appearance="{Binding IsRunning, Converter={StaticResource ButtonAppearanceConverter}}">
+                        <ui:Button.Icon>
+                            <ui:SymbolIcon Symbol="{Binding IsRunning, Converter={StaticResource ButtonIconConverter}}" Filled="True" />
+                        </ui:Button.Icon>
+                    </ui:Button>
+                </StackPanel>
+            </Grid>
+        </ui:CardExpander.Header>
+
+        <StackPanel>
+            <Separator Margin="-18,0" BorderThickness="0,1,0,0" />
+            <Grid Margin="16">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <StackPanel Grid.Column="0" VerticalAlignment="Center">
+                    <ui:TextBlock FontTypography="Body" Text="桌面分身状态"
+                                  Foreground="{ui:ThemeResource TextFillColorPrimaryBrush}" />
+                    <ui:TextBlock FontTypography="Caption"
+                                  Foreground="{ui:ThemeResource TextFillColorSecondaryBrush}"
+                                  Text="{Binding StatusText}" TextWrapping="Wrap" />
+                </StackPanel>
+                <ui:HyperlinkButton Grid.Column="1" Margin="0,0,36,0" VerticalAlignment="Center"
+                                    Content="打开桌面分身窗口" Command="{Binding OpenWindowCommand}"
+                                    Icon="{ui:SymbolIcon DesktopCursor24}"
+                                    ToolTip="打开桌面分身窗口；已连接时会直接显示画面" />
+            </Grid>
+        </StackPanel>
+    </ui:CardExpander>
+</UserControl>

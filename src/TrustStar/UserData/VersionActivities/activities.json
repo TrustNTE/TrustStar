@@ -2,6 +2,17 @@
   "currentVersion": "S5",
   "activities": [
     {
+      "id": "yiciyuan",
+      "title": "异次元惩戒",
+      "version": "常驻",
+      "stage": "Youxingdao",
+      "route": "Yiciyuan",
+      "description": "游星岛 · NPC 咪夏处按 F 报名 → 进场打木桩 → 结束后被传送出来，150 秒冷却循环；支持自动攻击 / 静默挂机两种模式",
+      "tags": [ "游星岛", "自动攻击", "静默挂机" ],
+      "sortOrder": 1,
+      "enabled": true
+    },
+    {
       "id": "softball-quiz",
       "title": "软弹弹问答时间",
       "version": "S5",

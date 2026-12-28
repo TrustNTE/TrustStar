@@ -105,6 +105,18 @@ namespace TrustStar.Services.Protocol
             public long Uuid;
         }
 
+        /// <summary>
+        /// 场景服 Notify method 0x03（场景全量同步，切图/回到大世界/场景重载时下发）：
+        /// field1 = 场景属性集合（attr 340 场景名 / 341 场景基础 ID / 342 场景实例 UUID / 343 分线），
+        /// field2 = 自身实体（f1 uuid、f2 实体类型、f3 全量属性集合，含 attr 52/53 坐标与朝向）。
+        /// 抓包实测：method 0x03 载荷 f1(47B) + f2(7143B 自身 203 条属性) + f7/f8(实例 uuid 字符串) + f9。
+        /// </summary>
+        public sealed class SceneSyncInfo
+        {
+            public AttrCollection? SceneAttrs;
+            public Entity? Self;
+        }
+
         public sealed class Attr
         {
             public int Id;
@@ -214,6 +226,29 @@ namespace TrustStar.Services.Protocol
         }
 
         /// <summary>
+        /// 场景服 Notify method 0x03 载荷解码：field1 → AttrCollection（场景属性），field2 → Entity（自身实体 + 全量属性）。
+        /// 其他字段（f7/f8 实例 uuid 字符串、f9 空）本方法直接跳过。
+        /// </summary>
+        public static SceneSyncInfo? DecodeSceneSyncInfo(byte[] data)
+        {
+            if (data == null || data.Length == 0) return null;
+            var result = new SceneSyncInfo();
+            var input = new CodedInputStream(data);
+            uint tag;
+            while ((tag = input.ReadTag()) != 0)
+            {
+                int field = WireFormat.GetTagFieldNumber(tag);
+                if (field == 1 && WireFormat.GetTagWireType(tag) == WireFormat.WireType.LengthDelimited)
+                    result.SceneAttrs = DecodeAttrCollection(input.ReadBytes().ToByteArray());
+                else if (field == 2 && WireFormat.GetTagWireType(tag) == WireFormat.WireType.LengthDelimited)
+                    result.Self = DecodeEntity(input.ReadBytes().ToByteArray());
+                else
+                    input.SkipLastField();
+            }
+            return result.SceneAttrs != null || result.Self != null ? result : null;
+        }
+
+        /// <summary>
         /// 场景服 Notify method 0x08（展示 MessageTable 消息）载荷：
         /// field1 → field2 → { field1: code, field5: [消息ID字符串, 参数...] }。
         /// 抓包样本：0a 10 12 0e 08 01 2a 07 "1004702" 2a 01 "9"。
@@ -272,6 +307,162 @@ namespace TrustStar.Services.Protocol
             {
                 return null;
             }
+        }
+
+        /// <summary>
+        /// 场景服 Notify 0x05 传送通知（异次元惩戒进场 / 出场抓包实测）：
+        /// payload.f1 → f1 → { f1 场景基础 ID, f2, f3 → { f2 → { f1 → { f1/f2/f3 = x/y/z float32, f4 = 朝向 float32(可缺省) }, f2 = 传送特效 ID }, f3 → { f1 = 传送类型 } }, f5 }。
+        /// 样本（进场 295）：0a2a0a28080b10021a2012190a140dae67ba43150ad770421d3d8ae142250000704210b9171a0308a7022801 → (372.81, 60.21, 112.77)。
+        /// 样本（出场 298）：0a250a23080b10021a1b12140a0f0d6666b743159a9970421dcdccce4210b9171a0308aa022801 → (366.80, 60.15, 103.40)。
+        /// 解不出场景 ID 与坐标时返回 null（不是传送通知）。
+        /// </summary>
+        public static TeleportNoticeEvent? DecodeTeleportNotice(byte[] data)
+        {
+            try
+            {
+                if (data == null || data.Length == 0) return null;
+
+                // 外层 f1 → f1 才到传送详情
+                byte[]? l1 = ReadFirstLengthDelimited(data, 1);
+                if (l1 == null) return null;
+                byte[]? l2 = ReadFirstLengthDelimited(l1, 1);
+                if (l2 == null) return null;
+
+                int sceneId = 0;
+                int fxId = 0;
+                int teleportType = 0;
+                bool hasTeleportType = false;
+                bool hasPosition = false;
+                bool hasRotation = false;
+                float x = 0, y = 0, z = 0, rotation = 0;
+
+                var input = new CodedInputStream(l2);
+                uint tag;
+                while ((tag = input.ReadTag()) != 0)
+                {
+                    int field = WireFormat.GetTagFieldNumber(tag);
+                    var wire = WireFormat.GetTagWireType(tag);
+                    if (field == 1 && wire == WireFormat.WireType.Varint)
+                    {
+                        sceneId = input.ReadInt32();
+                    }
+                    else if (field == 3 && wire == WireFormat.WireType.LengthDelimited)
+                    {
+                        byte[] f3 = input.ReadBytes().ToByteArray();
+                        var f3Input = new CodedInputStream(f3);
+                        uint t3;
+                        while ((t3 = f3Input.ReadTag()) != 0)
+                        {
+                            int f = WireFormat.GetTagFieldNumber(t3);
+                            var w = WireFormat.GetTagWireType(t3);
+                            if (f == 2 && w == WireFormat.WireType.LengthDelimited)
+                            {
+                                // f3.f2：传送落点 { f1 → 坐标 vec, f2 = 特效 ID }
+                                byte[] target = f3Input.ReadBytes().ToByteArray();
+                                var tInput = new CodedInputStream(target);
+                                uint tt;
+                                while ((tt = tInput.ReadTag()) != 0)
+                                {
+                                    int tf = WireFormat.GetTagFieldNumber(tt);
+                                    var tw = WireFormat.GetTagWireType(tt);
+                                    if (tf == 1 && tw == WireFormat.WireType.LengthDelimited)
+                                    {
+                                        byte[] pos = tInput.ReadBytes().ToByteArray();
+                                        var pInput = new CodedInputStream(pos);
+                                        uint pt;
+                                        while ((pt = pInput.ReadTag()) != 0)
+                                        {
+                                            int pf = WireFormat.GetTagFieldNumber(pt);
+                                            var pw = WireFormat.GetTagWireType(pt);
+                                            if (pw == WireFormat.WireType.Fixed32 && pf >= 1 && pf <= 4)
+                                            {
+                                                float v = pInput.ReadFloat();
+                                                if (pf == 1) { x = v; hasPosition = true; }
+                                                else if (pf == 2) { y = v; hasPosition = true; }
+                                                else if (pf == 3) { z = v; hasPosition = true; }
+                                                else { rotation = v; hasRotation = true; }
+                                            }
+                                            else
+                                            {
+                                                pInput.SkipLastField();
+                                            }
+                                        }
+                                    }
+                                    else if (tf == 2 && tw == WireFormat.WireType.Varint)
+                                    {
+                                        fxId = tInput.ReadInt32();
+                                    }
+                                    else
+                                    {
+                                        tInput.SkipLastField();
+                                    }
+                                }
+                            }
+                            else if (f == 3 && w == WireFormat.WireType.LengthDelimited)
+                            {
+                                // f3.f3：传送类型 { f1 = 295 进场 / 298 出场 }
+                                byte[] typeBytes = f3Input.ReadBytes().ToByteArray();
+                                var tyInput = new CodedInputStream(typeBytes);
+                                uint tyTag;
+                                while ((tyTag = tyInput.ReadTag()) != 0)
+                                {
+                                    if (WireFormat.GetTagFieldNumber(tyTag) == 1 && WireFormat.GetTagWireType(tyTag) == WireFormat.WireType.Varint)
+                                    {
+                                        teleportType = tyInput.ReadInt32();
+                                        hasTeleportType = true;
+                                    }
+                                    else
+                                    {
+                                        tyInput.SkipLastField();
+                                    }
+                                }
+                            }
+                            else
+                            {
+                                f3Input.SkipLastField();
+                            }
+                        }
+                    }
+                    else
+                    {
+                        input.SkipLastField();
+                    }
+                }
+
+                if (sceneId == 0 && !hasPosition) return null;
+
+                return new TeleportNoticeEvent
+                {
+                    SceneId = sceneId,
+                    HasPosition = hasPosition,
+                    X = x,
+                    Y = y,
+                    Z = z,
+                    HasRotation = hasRotation,
+                    Rotation = rotation,
+                    FxId = fxId,
+                    TeleportType = teleportType,
+                    HasTeleportType = hasTeleportType
+                };
+            }
+            catch
+            {
+                return null;
+            }
+        }
+
+        /// <summary>读 protobuf 消息里第一个长度为 field 的 length-delimited 字段（不存在返回 null）。</summary>
+        private static byte[]? ReadFirstLengthDelimited(byte[] data, int field)
+        {
+            var input = new CodedInputStream(data);
+            uint tag;
+            while ((tag = input.ReadTag()) != 0)
+            {
+                if (WireFormat.GetTagFieldNumber(tag) == field && WireFormat.GetTagWireType(tag) == WireFormat.WireType.LengthDelimited)
+                    return input.ReadBytes().ToByteArray();
+                input.SkipLastField();
+            }
+            return null;
         }
 
         /// <summary>

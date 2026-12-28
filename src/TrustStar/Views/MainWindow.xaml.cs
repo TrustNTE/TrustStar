@@ -73,12 +73,11 @@ namespace TrustStar.Views
         private void RestoreActiveNavigationItem()
         {
             RankingNavItem.IsActive = false;
-            ChildSessionNavItem.IsActive = false;
             var items = RootNavigation.MenuItems.OfType<NavigationViewItem>()
                 .Concat(RootNavigation.FooterMenuItems.OfType<NavigationViewItem>());
             foreach (var item in items)
             {
-                if (item != RankingNavItem && item != ChildSessionNavItem && item.TargetPageType == _currentPageType)
+                if (item != RankingNavItem && item.TargetPageType == _currentPageType)
                 {
                     item.IsActive = true;
                     break;
@@ -93,16 +92,6 @@ namespace TrustStar.Views
                 vm.OpenRankingCommand.Execute(null);
 
             // NavigationView 点击菜单项后会自行把该项设为 IsActive，这里恢复主页面高亮
-            Dispatcher.BeginInvoke(new Action(RestoreActiveNavigationItem),
-                System.Windows.Threading.DispatcherPriority.Background);
-        }
-
-        /// <summary>点击左侧「桌面分身」打开独立 RDP 子会话窗口，不切换主窗口当前页面。</summary>
-        private void ChildSessionNavItem_Click(object sender, RoutedEventArgs e)
-        {
-            if (DataContext is MainWindowViewModel vm)
-                vm.OpenChildSessionCommand.Execute(null);
-
             Dispatcher.BeginInvoke(new Action(RestoreActiveNavigationItem),
                 System.Windows.Threading.DispatcherPriority.Background);
         }
@@ -158,7 +147,7 @@ namespace TrustStar.Views
 
         protected override void OnClosing(CancelEventArgs e)
         {
-            // 主窗口关闭会直接结束进程并注销桌面分身，先拦住并提示用户手动关闭分身，避免丢失分身内正在运行的游戏/工具。
+            // 退出前确认同时关闭自己启动的桌面分身；确认后由服务释放流程发起注销，避免阻塞窗口关闭。
             if (!_isExitRequested
                 && !Dispatcher.HasShutdownStarted
                 && !EnsureChildSessionClosedBeforeExit())
@@ -176,15 +165,19 @@ namespace TrustStar.Views
             base.OnClosing(e);
         }
 
-        /// <summary>退出前确认没有仍在运行的桌面分身；有则把主窗口带到前台并提示先关闭桌面分身。</summary>
+        /// <summary>退出前确认：若存在由 TrustStar 启动且仍活动的桌面分身，说明会一并注销后再退出。</summary>
         private bool EnsureChildSessionClosedBeforeExit()
         {
             if (App.IsChildSessionInstance || !_childSession.HasActiveChildSession())
                 return true;
 
             if (!IsVisible) ShowWindow();
-            UiMessageBox.Info("桌面分身未关闭", "桌面分身仍在运行，请先关闭桌面分身窗口，再退出 TrustStar。");
-            return false;
+            return UiMessageBox.Confirm(
+                "退出 TrustStar",
+                "桌面分身仍在运行，退出 TrustStar 会同时断开 RDP 并注销桌面分身，"
+                + "其中正在运行的游戏和其他程序都会被关闭。是否继续退出？",
+                "关闭分身并退出",
+                "取消");
         }
 
         protected override void OnClosed(EventArgs e)
@@ -230,7 +223,8 @@ namespace TrustStar.Views
 
         private void OnOpenChildSessionClick(object sender, RoutedEventArgs e)
         {
-            (DataContext as MainWindowViewModel)?.OpenChildSessionCommand.Execute(null);
+            if (App.IsChildSessionInstance) return;
+            _childSession.ShowWindow();
         }
 
         private void OnExitClick(object sender, RoutedEventArgs e)

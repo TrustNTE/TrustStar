@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.IO;
 using System.Text;
 using System.Text.RegularExpressions;
@@ -10,27 +11,112 @@ namespace TrustStar.Views.Windows
     /// <summary>软件内 Markdown 说明文档阅读器，避免把文档交给系统外部程序打开。</summary>
     public partial class DocViewerWindow : Wpf.Ui.Controls.FluentWindow
     {
+        private const string WebViewCacheDirectoryPrefix = "TrustStar_WebView2_Cache_";
+        private static readonly object CacheCleanupGate = new();
+        private static bool _cacheCleanupDone;
+
         private readonly IStartPageNavigator? _startPageNavigator;
+        private readonly string _markdownContent;
+        private Microsoft.Web.WebView2.Core.CoreWebView2? _webMessageSource;
+        private bool _closed;
 
         public DocViewerWindow(string title, string content, IStartPageNavigator? startPageNavigator = null)
         {
             InitializeComponent();
             Title = $"说明文档 - {title}";
             _startPageNavigator = startPageNavigator;
-            Loaded += async (_, _) => await LoadMarkdownAsync(content);
+            _markdownContent = content;
+            Loaded += OnDocViewerLoaded;
+            Closed += OnDocViewerClosed;
+        }
+
+        private async void OnDocViewerLoaded(object sender, RoutedEventArgs e)
+        {
+            Loaded -= OnDocViewerLoaded;
+            await LoadMarkdownAsync(_markdownContent);
+        }
+
+        private void OnDocViewerClosed(object? sender, EventArgs e)
+        {
+            _closed = true;
+            Loaded -= OnDocViewerLoaded;
+            Closed -= OnDocViewerClosed;
+            if (_webMessageSource is not null)
+            {
+                try { _webMessageSource.WebMessageReceived -= OnWebMessageReceived; } catch { }
+                _webMessageSource = null;
+            }
+            try { MarkdownWebView.Dispose(); } catch { }
+        }
+
+        private static string GetOrCreateUserDataFolder()
+        {
+            string folder = Path.Combine(
+                Path.GetTempPath(),
+                $"{WebViewCacheDirectoryPrefix}{Environment.ProcessId}");
+            lock (CacheCleanupGate)
+            {
+                if (!_cacheCleanupDone)
+                {
+                    _cacheCleanupDone = true;
+                    CleanupStaleWebViewCaches();
+                }
+            }
+            try { Directory.CreateDirectory(folder); } catch { }
+            return folder;
+        }
+
+        /// <summary>清理已退出进程留下的 WebView2 缓存目录；否则每次启动都会在 %TEMP% 新增一份几十 MB 的缓存。</summary>
+        private static void CleanupStaleWebViewCaches()
+        {
+            try
+            {
+                int currentPid = Environment.ProcessId;
+                foreach (string path in Directory.EnumerateDirectories(Path.GetTempPath(), WebViewCacheDirectoryPrefix + "*"))
+                {
+                    string name = Path.GetFileName(path);
+                    if (!name.StartsWith(WebViewCacheDirectoryPrefix, StringComparison.Ordinal)) continue;
+                    if (!int.TryParse(name.AsSpan(WebViewCacheDirectoryPrefix.Length), out int pid)) continue;
+                    if (pid == currentPid || IsProcessAlive(pid)) continue;
+                    try { Directory.Delete(path, recursive: true); } catch { }
+                }
+            }
+            catch
+            {
+                // 临时目录清理失败不影响当前文档窗口打开。
+            }
+        }
+
+        private static bool IsProcessAlive(int pid)
+        {
+            try
+            {
+                using var process = Process.GetProcessById(pid);
+                return !process.HasExited;
+            }
+            catch
+            {
+                return false;
+            }
         }
 
         private async Task LoadMarkdownAsync(string markdownText)
         {
             try
             {
-                string userDataFolder = Path.Combine(Path.GetTempPath(), "TrustStar_WebView2_Cache");
+                // 主实例和桌面分身的 TrustStar 会同时打开文档，共用同一个 WebView2 用户数据目录会触发资源占用错误；
+                // 按进程号隔离缓存目录并及时清理已退出进程的旧目录，既避免互相锁住缓存文件，也避免临时目录无限增长。
+                string userDataFolder = GetOrCreateUserDataFolder();
                 var env = await Microsoft.Web.WebView2.Core.CoreWebView2Environment.CreateAsync(null, userDataFolder);
+                if (_closed) return;
 
                 await MarkdownWebView.EnsureCoreWebView2Async(env);
-                MarkdownWebView.CoreWebView2.Profile.PreferredColorScheme =
+                if (_closed) return;
+                var core = MarkdownWebView.CoreWebView2;
+                core.Profile.PreferredColorScheme =
                     Microsoft.Web.WebView2.Core.CoreWebView2PreferredColorScheme.Dark;
-                MarkdownWebView.CoreWebView2.WebMessageReceived += OnWebMessageReceived;
+                core.WebMessageReceived += OnWebMessageReceived;
+                _webMessageSource = core;
 
                 var pipeline = new MarkdownPipelineBuilder().UseAdvancedExtensions().Build();
                 string htmlBody = Markdown.ToHtml(markdownText, pipeline);
@@ -92,10 +178,12 @@ namespace TrustStar.Views.Windows
                     </body>
                     </html>";
 
+                if (_closed) return;
                 MarkdownWebView.NavigateToString(html);
             }
             catch (Exception ex)
             {
+                if (_closed) return;
                 MessageBox.Show($"WebView2 初始化失败: {ex.Message}", "渲染错误", MessageBoxButton.OK, MessageBoxImage.Error);
             }
         }
@@ -143,6 +231,7 @@ namespace TrustStar.Views.Windows
 
         private void OnWebMessageReceived(object? sender, Microsoft.Web.WebView2.Core.CoreWebView2WebMessageReceivedEventArgs e)
         {
+            if (_closed) return;
             try
             {
                 string message = e.TryGetWebMessageAsString();

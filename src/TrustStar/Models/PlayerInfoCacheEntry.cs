@@ -15,6 +15,8 @@ namespace TrustStar.Models
         public string? SchoolName { get; set; }
         public int SchoolId { get; set; }
         public bool SchoolInferred { get; set; }
+        /// <summary>该缓存是否为上一次抓包识别到的本人角色，用于未抓包启动时兜底当前职业/流派。</summary>
+        public bool IsCurrentPlayer { get; set; }
         public int SeasonStrength { get; set; }
         public int FightPoint { get; set; }
         public int RoleLevel { get; set; }
