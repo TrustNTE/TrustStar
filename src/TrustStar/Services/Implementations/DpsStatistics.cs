@@ -35,11 +35,13 @@ namespace TrustStar.Services.Implementations
             public long DamageNormal, DamageCritical, DamageLucky, DamageCritLucky, DamageHpLessen, TotalDamage;
             public int CountNormal, CountCritical, CountLucky, TotalHitCount;
             public long HealingNormal, HealingCritical, HealingLucky, HealingCritLucky, TotalHealing;
+            public long TotalTakenDamage;
             public long FirstDamageMs = -1, LastDamageMs = -1;
             public long FirstHealingMs = -1, LastHealingMs = -1;
-            public double RealTimeDps, MaxRealTimeDps, RealTimeHps, MaxRealTimeHps;
+            public double RealTimeDps, MaxRealTimeDps, RealTimeHps, MaxRealTimeHps, RealTimeTakenDps, MaxRealTimeTakenDps;
             public readonly List<(long TimeMs, long Value)> DpsWindow = new();
             public readonly List<(long TimeMs, long Value)> HpsWindow = new();
+            public readonly List<(long TimeMs, long Value)> TakenWindow = new();
             // 时间曲线：按战斗开始（队内首次伤害）计时，每秒一条实时秒伤采样
             public readonly List<DpsTimelinePoint> Timeline = new();
             public int LastTimelineSecond = -1;
@@ -59,10 +61,12 @@ namespace TrustStar.Services.Implementations
                 DamageNormal = DamageCritical = DamageLucky = DamageCritLucky = DamageHpLessen = TotalDamage = 0;
                 CountNormal = CountCritical = CountLucky = TotalHitCount = 0;
                 HealingNormal = HealingCritical = HealingLucky = HealingCritLucky = TotalHealing = 0;
+                TotalTakenDamage = 0;
                 FirstDamageMs = LastDamageMs = FirstHealingMs = LastHealingMs = -1;
-                RealTimeDps = MaxRealTimeDps = RealTimeHps = MaxRealTimeHps = 0;
+                RealTimeDps = MaxRealTimeDps = RealTimeHps = MaxRealTimeHps = RealTimeTakenDps = MaxRealTimeTakenDps = 0;
                 DpsWindow.Clear();
                 HpsWindow.Clear();
+                TakenWindow.Clear();
                 Timeline.Clear();
                 LastTimelineSecond = -1;
                 Skills.Clear();
@@ -114,13 +118,13 @@ namespace TrustStar.Services.Implementations
             get { lock (_lock) return _lastCombatActivityMs; }
         }
 
-        /// <summary>当前是否存在任何伤害或治疗统计（用于空闲自动清空前判断，避免空表反复刷新）。</summary>
+        /// <summary>当前是否存在任何伤害、承伤或治疗统计（用于空闲自动清空前判断，避免空表反复刷新）。</summary>
         public bool HasCombatData()
         {
             lock (_lock)
             {
                 foreach (var u in _users.Values)
-                    if (u.TotalDamage > 0 || u.TotalHealing > 0) return true;
+                    if (u.TotalDamage > 0 || u.TotalHealing > 0 || u.TotalTakenDamage > 0) return true;
                 return false;
             }
         }
@@ -168,8 +172,8 @@ namespace TrustStar.Services.Implementations
             {
                 if (kv.Key == incomingUid || kv.Key == currentUid) continue;
                 var candidate = kv.Value;
-                // 优先淘汰没有任何伤害/治疗贡献的缓存玩家（例如启动时灌入的、当前场景未出现的历史玩家）。
-                if (candidate.TotalDamage == 0 && candidate.TotalHealing == 0)
+                // 优先淘汰没有任何伤害/承伤/治疗贡献的缓存玩家（例如启动时灌入的、当前场景未出现的历史玩家）。
+                if (candidate.TotalDamage == 0 && candidate.TotalHealing == 0 && candidate.TotalTakenDamage == 0)
                 {
                     EvictUserLocked(kv.Key);
                     return;
@@ -689,11 +693,15 @@ namespace TrustStar.Services.Implementations
 
         public void AddTakenDamage(long uid, long damage)
         {
+            if (damage <= 0) return;
+            long now = Environment.TickCount64;
             lock (_lock)
             {
                 if (_dummyCompleted) return;
+                _lastCombatActivityMs = now;
                 var u = GetOrAdd(uid);
-                u.DamageHpLessen += 0; // 承伤目前只保留占位，与 JS 版统计口径一致（不计入 DPS）
+                u.TotalTakenDamage += damage;
+                u.TakenWindow.Add((now, damage));
             }
         }
 
@@ -853,8 +861,8 @@ namespace TrustStar.Services.Implementations
                 }
 
                 var players = new List<PlayerStatData>(_users.Count);
-                long teamDamage = 0, teamHealing = 0;
-                double teamRtDps = 0, teamRtHps = 0, teamMaxRtDps = 0;
+                long teamDamage = 0, teamHealing = 0, teamTakenDamage = 0;
+                double teamRtDps = 0, teamRtHps = 0, teamRtTakenDps = 0, teamMaxRtDps = 0;
                 long teamFirstMs = -1, teamLastMs = -1;
 
                 foreach (var kv in _users)
@@ -862,15 +870,20 @@ namespace TrustStar.Services.Implementations
                     var u = kv.Value;
                     Purge(u.DpsWindow, now);
                     Purge(u.HpsWindow, now);
+                    Purge(u.TakenWindow, now);
 
                     long rtDps = 0;
                     foreach (var e in u.DpsWindow) rtDps += e.Value;
                     long rtHps = 0;
                     foreach (var e in u.HpsWindow) rtHps += e.Value;
+                    long rtTakenDps = 0;
+                    foreach (var e in u.TakenWindow) rtTakenDps += e.Value;
                     u.RealTimeDps = rtDps;
                     u.RealTimeHps = rtHps;
+                    u.RealTimeTakenDps = rtTakenDps;
                     if (rtDps > u.MaxRealTimeDps) u.MaxRealTimeDps = rtDps;
                     if (rtHps > u.MaxRealTimeHps) u.MaxRealTimeHps = rtHps;
+                    if (rtTakenDps > u.MaxRealTimeTakenDps) u.MaxRealTimeTakenDps = rtTakenDps;
 
                     // 每 250ms 快照一次，但曲线按整秒只保留一个点（同一秒内持续覆盖为最新滚动秒伤）
                     if (_dummyStartMs >= 0)
@@ -896,12 +909,14 @@ namespace TrustStar.Services.Implementations
                         ? u.TotalHealing * 1000.0 / (u.LastHealingMs - u.FirstHealingMs)
                         : 0;
 
-                    if (u.TotalDamage == 0 && u.TotalHealing == 0) continue;
+                    if (u.TotalDamage == 0 && u.TotalHealing == 0 && u.TotalTakenDamage == 0) continue;
 
                     teamDamage += u.TotalDamage;
                     teamHealing += u.TotalHealing;
+                    teamTakenDamage += u.TotalTakenDamage;
                     teamRtDps += rtDps;
                     teamRtHps += rtHps;
+                    teamRtTakenDps += rtTakenDps;
                     if (u.MaxRealTimeDps > teamMaxRtDps) teamMaxRtDps = u.MaxRealTimeDps;
                     if (u.FirstDamageMs >= 0)
                     {
@@ -945,6 +960,9 @@ namespace TrustStar.Services.Implementations
                         HealingLucky = u.HealingLucky,
                         HealingCritLucky = u.HealingCritLucky,
                         TotalHealing = u.TotalHealing,
+                        TotalTakenDamage = u.TotalTakenDamage,
+                        RealTimeTakenDps = rtTakenDps,
+                        MaxRealTimeTakenDps = u.MaxRealTimeTakenDps,
                         DamageSharePercent = 0,
                         Skills = u.Skills
                             .Select(sk => new SkillStatData
@@ -971,6 +989,8 @@ namespace TrustStar.Services.Implementations
                 {
                     players[i].Rank = i + 1;
                     if (teamDamage > 0) players[i].DamageSharePercent = players[i].TotalDamage * 100.0 / teamDamage;
+                    if (teamHealing > 0) players[i].HealingSharePercent = players[i].TotalHealing * 100.0 / teamHealing;
+                    if (teamTakenDamage > 0) players[i].TakenSharePercent = players[i].TotalTakenDamage * 100.0 / teamTakenDamage;
                 }
 
                 int combatSeconds = teamFirstMs >= 0 && teamLastMs >= teamFirstMs
@@ -1058,8 +1078,10 @@ namespace TrustStar.Services.Implementations
                     IsCapturing = isCapturing,
                     TeamTotalDamage = teamDamage,
                     TeamTotalHealing = teamHealing,
+                    TeamTotalTakenDamage = teamTakenDamage,
                     TeamRealtimeDps = teamRtDps,
                     TeamRealtimeHps = teamRtHps,
+                    TeamRealtimeTakenDps = teamRtTakenDps,
                     TeamMaxRealtimeDps = teamMaxRtDps,
                     CurrentPlayerUid = CurrentPlayerUid,
                     CombatDurationSeconds = combatSeconds,

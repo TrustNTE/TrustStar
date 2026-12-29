@@ -9,6 +9,8 @@ namespace TrustStar.Services
     /// 截图引擎就绪守卫：引擎没启动时弹出「截图引擎未启动」引导窗并返回 false。
     /// 启动前闸门：if (!EngineGuard.EnsureReady()) return;
     /// 运行中联动（不弹窗）：if (!EngineGuard.IsReady) return;
+    /// 所有功能入口/启停/预览判断统一只走这里，只认 ICaptureEngineService.IsRunning；
+    /// 禁止用抓包状态、玩家状态、界面检测或 ViewModel 乐观状态作为门槛（见项目硬性规范）。
     /// 引导窗全局单例：已存在则置顶激活，不重复新建；非模态 Show，避免阻塞调用线程。
     /// </summary>
     public static class EngineGuard

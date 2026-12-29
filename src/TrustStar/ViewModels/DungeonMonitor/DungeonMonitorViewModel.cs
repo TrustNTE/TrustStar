@@ -15,7 +15,7 @@ namespace TrustStar.ViewModels.DungeonMonitor
     /// <summary>
     /// 「副本监控」标签页 ViewModel（单例、App 启动即创建并开始 100ms 定时刷新，不打开页面也能生效）：
     /// 1) 把 DungeonMonitorService 的快照推给敌人技能倒计时 / 队友列表两套遮罩 VM；
-    /// 2) 按「启用遮罩 + 游戏窗口已绑定且可见 + 抓包中（或预览中）」决定两套局部遮罩的显示/隐藏；
+    /// 2) 是否显示两套局部遮罩只看截图引擎是否运行（预览中直接显示示例）：启用遮罩 + 游戏窗口已绑定且可见 + 截图引擎运行中（或预览中）；
     /// 3) 副本列表（每个副本一个文件夹 profile.json，可继续新增副本）：每个副本是一张可展开卡片，
 ///    展开后显示该副本自己的敌人技能规则 + 告警 Buff 列表 + 实时快照，展开即设为当前监控方案；
 /// 4) 预览（20 秒示例数据）、重置遮罩位置、清空状态；
@@ -32,6 +32,7 @@ namespace TrustStar.ViewModels.DungeonMonitor
         private readonly IDungeonMonitorService _monitor;
         private readonly IDungeonMonitorVoiceService _voice;
         private readonly IDpsEngine _engine;
+        private readonly ICaptureEngineService _capture;
         private readonly IGameWindowBindingService _binding;
         private readonly IConfigService _config;
         private readonly IOverlayRegionHost _overlayHost;
@@ -57,7 +58,7 @@ namespace TrustStar.ViewModels.DungeonMonitor
         private bool _enemyShown;
         private bool _teamShown;
         private string _lastSmartSceneKey = string.Empty;
-        private string _lastSmartIdentifiedProfileId = string.Empty;
+        private string _categoryBeforeSmartBroadcast = "S5";
 
         public DungeonMonitorEnemyOverlayViewModel EnemyOverlay { get; }
         public DungeonMonitorTeamOverlayViewModel TeamOverlay { get; }
@@ -83,10 +84,21 @@ namespace TrustStar.ViewModels.DungeonMonitor
         [ObservableProperty] private bool _showNoSeasonDungeons;
         [ObservableProperty] private bool _isSettingsOpen;
         [ObservableProperty] private bool _isSmartBroadcastRunning;
-        [ObservableProperty] private string _smartBroadcastButtonText = "启动智能播报";
-        [ObservableProperty] private string _smartBroadcastStatusText = "未启动 · 启动后才会自动识别副本并播报";
-        [ObservableProperty] private string _smartRecognizedDungeonText = "当前副本：未识别（启动后进入副本自动识别）";
-        [ObservableProperty] private string _smartRecognizedEnemyText = "当前敌人：—";
+        [ObservableProperty] private string _smartDetectedDungeonName = "未识别";
+        [ObservableProperty] private string _smartDetectedEnemyName = "—";
+
+        public bool ShowSmartStartButton => !IsSmartBroadcastRunning;
+        public bool ShowSmartStopButton => IsSmartBroadcastRunning;
+        public string SmartEntrySubtitle
+        {
+            get
+            {
+                if (!IsSmartBroadcastRunning) return "启动后自动识别当前赛季副本与敌人，按副本勾选播报";
+                if (string.IsNullOrWhiteSpace(SmartDetectedDungeonName) || SmartDetectedDungeonName.StartsWith("未识别", StringComparison.Ordinal))
+                    return "运行中 · 进入副本自动识别";
+                return $"已识别：{SmartDetectedDungeonName} · 敌人：{SmartDetectedEnemyName}";
+            }
+        }
 
         public bool IsSmartBroadcastCategory => string.Equals(SelectedCategory, CategorySmartBroadcast, StringComparison.OrdinalIgnoreCase);
         public bool IsCategoryFavorites => string.Equals(SelectedCategory, CategoryFavorites, StringComparison.OrdinalIgnoreCase);
@@ -115,6 +127,7 @@ namespace TrustStar.ViewModels.DungeonMonitor
             IDungeonMonitorService monitor,
             IDungeonMonitorVoiceService voice,
             IDpsEngine engine,
+            ICaptureEngineService capture,
             IGameWindowBindingService binding,
             IConfigService config,
             IOverlayRegionHost overlayHost,
@@ -133,6 +146,7 @@ namespace TrustStar.ViewModels.DungeonMonitor
             _monitor = monitor;
             _voice = voice;
             _engine = engine;
+            _capture = capture;
             _binding = binding;
             _config = config;
             _overlayHost = overlayHost;
@@ -168,9 +182,10 @@ namespace TrustStar.ViewModels.DungeonMonitor
             _voice.CuePlayed += OnCuePlayed;
             _monitor.StateChanged += OnMonitorStateChanged;
             _engine.StateChanged += OnEngineStateChanged;
+            _capture.StateChanged += OnCaptureEngineStateChanged;
             _playerState.StateChanged += OnPlayerStateChanged;
 
-            // 只有正在抓包或已有遮罩需要收起时才启动 100ms 定时器；空闲挂机时不创建任何 UI 刷新。
+            // 只有截图引擎运行中或已有遮罩需要收起时才启动 100ms 定时器；空闲挂机时不创建任何 UI 刷新。
             EnsureTickTimer();
             _lifecycle.Register(this);
         }
@@ -286,36 +301,19 @@ namespace TrustStar.ViewModels.DungeonMonitor
         /// 智能播报模式的副本选项卡列表：优先按赛季目录顺序（S5 → S1），其余未进赛季目录的副本方案按名称排在后面。
         /// 每个副本一个可展开卡片，展开后勾选该副本的播报内容。
         /// </summary>
+        /// <summary>智能播报模式只开放当前赛季副本的播报勾选选项。</summary>
         private void BuildSmartBroadcastList()
         {
             SmartBroadcastDungeons.Clear();
             var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             foreach (var item in _allItems)
             {
-                if (!seen.Add(item.Profile.Id)) continue;
+                if (!item.IsCurrentSeason || !seen.Add(item.Profile.Id)) continue;
                 SmartBroadcastDungeons.Add(new SmartBroadcastDungeonViewModel(
-                    item.Profile, item.DungeonName, item.SeasonId, item.IsCurrentSeason,
+                    item.Profile, item.DungeonName,
                     _broadcastSettings, _log, OnSmartBroadcastItemToggled));
             }
-
-            var remaining = new List<DungeonProfile>();
-            foreach (var profile in _monitor.AvailableProfiles)
-            {
-                if (profile == null || string.IsNullOrWhiteSpace(profile.Id) || !seen.Add(profile.Id)) continue;
-                remaining.Add(profile);
-            }
-            remaining.Sort((a, b) => string.Compare(
-                string.IsNullOrWhiteSpace(a.DungeonName) ? a.Name : a.DungeonName,
-                string.IsNullOrWhiteSpace(b.DungeonName) ? b.Name : b.DungeonName,
-                StringComparison.CurrentCulture));
-            foreach (var profile in remaining)
-            {
-                string name = string.IsNullOrWhiteSpace(profile.DungeonName) ? profile.Name : profile.DungeonName;
-                SmartBroadcastDungeons.Add(new SmartBroadcastDungeonViewModel(
-                    profile, name, string.Empty, false,
-                    _broadcastSettings, _log, OnSmartBroadcastItemToggled));
-            }
-            _log.LogDebug($"[DUNGEON-SMART] 智能播报副本选项卡已构建：{SmartBroadcastDungeons.Count} 个副本，其中可勾选条目副本 {SmartBroadcastDungeons.Count(d => d.HasItems)} 个");
+            _log.LogDebug($"[DUNGEON-SMART] 智能播报副本选项卡已构建：当前赛季 {SmartBroadcastDungeons.Count} 个副本，可勾选条目副本 {SmartBroadcastDungeons.Count(d => d.HasItems)} 个");
         }
 
         private void OnSmartBroadcastItemToggled(SmartBroadcastDungeonViewModel dungeon, BroadcastItemViewModel item, bool enabled)
@@ -558,8 +556,8 @@ namespace TrustStar.ViewModels.DungeonMonitor
         {
             // 截图引擎未运行（或刚停止）时不再播报，避免引擎已停但语音业务仍在执行
             if (!EngineGuard.IsReady) return;
-            // 智能播报模式未点「启动」时不生效：不自动识别、不读勾选、不播报
-            if (IsSmartBroadcastCategory && !IsSmartBroadcastRunning)
+            // 只有启动「智能播报模式」后才允许播报；未启动一律不播
+            if (!IsSmartBroadcastRunning)
             {
                 _log.LogDebug($"[DUNGEON-SMART] 智能播报未启动，忽略播报请求：{cue.ProfileId}/{cue.ItemKey}");
                 return;
@@ -576,10 +574,40 @@ namespace TrustStar.ViewModels.DungeonMonitor
 
         partial void OnIsSmartBroadcastRunningChanged(bool value)
         {
-            SmartBroadcastButtonText = value ? "停止智能播报" : "启动智能播报";
+            OnPropertyChanged(nameof(ShowSmartStartButton));
+            OnPropertyChanged(nameof(ShowSmartStopButton));
+            OnPropertyChanged(nameof(SmartEntrySubtitle));
+        }
+
+        partial void OnSmartDetectedDungeonNameChanged(string value)
+        {
+            OnPropertyChanged(nameof(SmartEntrySubtitle));
+        }
+
+        partial void OnSmartDetectedEnemyNameChanged(string value)
+        {
+            OnPropertyChanged(nameof(SmartEntrySubtitle));
         }
 
         /// <summary>顶栏/面板按钮：启动 = 允许自动识别副本与播报；停止 = 立即停播并清空队列。</summary>
+        [RelayCommand]
+        private void EnterSmartBroadcast()
+        {
+            if (_disposed) return;
+            if (!string.Equals(SelectedCategory, CategorySmartBroadcast, StringComparison.OrdinalIgnoreCase))
+                _categoryBeforeSmartBroadcast = SelectedCategory;
+            SelectedCategory = CategorySmartBroadcast;
+        }
+
+        /// <summary>从智能播报面板回到进入前的副本列表分类。</summary>
+        [RelayCommand]
+        private void ReturnFromSmartBroadcast()
+        {
+            if (_disposed) return;
+            string target = string.IsNullOrWhiteSpace(_categoryBeforeSmartBroadcast) ? "S5" : _categoryBeforeSmartBroadcast;
+            SelectedCategory = string.Equals(target, CategorySmartBroadcast, StringComparison.OrdinalIgnoreCase) ? "S5" : target;
+        }
+
         [RelayCommand]
         private void ToggleSmartBroadcast()
         {
@@ -589,7 +617,6 @@ namespace TrustStar.ViewModels.DungeonMonitor
                 IsSmartBroadcastRunning = false;
                 ResetSmartRecognitionDisplay();
                 try { _voice.StopAll(); } catch { }
-                SmartBroadcastStatusText = "未启动 · 启动后才会自动识别副本并播报";
                 _log.LogInfo("[DUNGEON-SMART] 已停止智能播报");
                 return;
             }
@@ -598,8 +625,6 @@ namespace TrustStar.ViewModels.DungeonMonitor
             if (!VoiceEnabled) VoiceEnabled = true;
             IsSmartBroadcastRunning = true;
             _lastSmartSceneKey = string.Empty;
-            _lastSmartIdentifiedProfileId = string.Empty;
-            SmartBroadcastStatusText = "运行中 · 等待进入副本自动识别";
             _log.LogInfo("[DUNGEON-SMART] 已启动智能播报");
             TryAutoIdentify(_playerState.Current);
             EnsureTickTimer();
@@ -649,7 +674,6 @@ namespace TrustStar.ViewModels.DungeonMonitor
         private void ApplyAutoIdentifiedDungeon(DungeonIdentificationResult result)
         {
             if (_disposed || !IsSmartBroadcastRunning) return;
-            _lastSmartIdentifiedProfileId = result.Profile.Id;
 
             SmartBroadcastDungeonViewModel? target = null;
             foreach (var dungeon in SmartBroadcastDungeons)
@@ -658,19 +682,20 @@ namespace TrustStar.ViewModels.DungeonMonitor
                 if (dungeon.IsRecognized != match) dungeon.IsRecognized = match;
                 if (match) target = dungeon;
             }
-            if (target != null)
+            if (target == null)
             {
-                // 只展开当前识别到的副本选项卡，其他副本收起，避免列表拉得很长
-                foreach (var dungeon in SmartBroadcastDungeons)
-                {
-                    if (!ReferenceEquals(dungeon, target) && dungeon.IsExpanded) dungeon.IsExpanded = false;
-                }
-                if (!target.IsExpanded) target.IsExpanded = true;
+                _log.LogDebug($"[DUNGEON-SMART] 识别到非当前赛季副本「{result.Profile.DungeonName}」，不切换方案（智能播报只支持当前赛季）");
+                return;
             }
 
-            string displayName = target?.DungeonName ?? result.Profile.DungeonName;
-            SmartRecognizedDungeonText = $"当前副本：{displayName}（自动识别）";
-            SmartBroadcastStatusText = $"运行中 · 已自动识别：{displayName}";
+            foreach (var dungeon in SmartBroadcastDungeons)
+            {
+                if (!ReferenceEquals(dungeon, target) && dungeon.IsExpanded) dungeon.IsExpanded = false;
+            }
+            if (!target.IsExpanded) target.IsExpanded = true;
+
+            string displayName = target.DungeonName;
+            SmartDetectedDungeonName = displayName;
 
             if (!IsSameProfile(_monitor.Profile, result.Profile))
             {
@@ -690,20 +715,19 @@ namespace TrustStar.ViewModels.DungeonMonitor
 
         private void UpdateSmartEnemyName(string? bossName)
         {
-            string text = string.IsNullOrWhiteSpace(bossName) ? "当前敌人：—" : $"当前敌人：{bossName}（自动识别）";
-            if (SmartRecognizedEnemyText != text) SmartRecognizedEnemyText = text;
+            string name = string.IsNullOrWhiteSpace(bossName) ? "—" : bossName;
+            if (SmartDetectedEnemyName != name) SmartDetectedEnemyName = name;
         }
 
         private void ResetSmartRecognitionDisplay()
         {
             _lastSmartSceneKey = string.Empty;
-            _lastSmartIdentifiedProfileId = string.Empty;
             foreach (var dungeon in SmartBroadcastDungeons)
             {
                 if (dungeon.IsRecognized) dungeon.IsRecognized = false;
             }
-            SmartRecognizedDungeonText = "当前副本：未识别（启动后进入副本自动识别）";
-            SmartRecognizedEnemyText = "当前敌人：—";
+            SmartDetectedDungeonName = "未识别";
+            SmartDetectedEnemyName = "—";
         }
 
         private void OnCuePlayed(string source)
@@ -727,23 +751,36 @@ namespace TrustStar.ViewModels.DungeonMonitor
                 return;
             }
             if (_disposed) return;
-            if (_engine.IsCapturing)
+            // 抓包状态只用于界面文案（抓包中/未抓包），不决定遮罩是否显示、定时器是否运行。
+            RefreshTick(force: true);
+        }
+
+        /// <summary>截图引擎运行状态是副本监控显示/刷新的唯一前置判断：启动即开始刷新，停止即补跑一次隐藏遮罩。</summary>
+        private void OnCaptureEngineStateChanged()
+        {
+            var dispatcher = Application.Current?.Dispatcher;
+            if (dispatcher != null && !dispatcher.CheckAccess())
+            {
+                _ = dispatcher.BeginInvoke(new Action(OnCaptureEngineStateChanged));
+                return;
+            }
+            if (_disposed) return;
+            if (_capture.IsRunning)
             {
                 EnsureTickTimer();
                 RefreshTick(force: true);
             }
             else
             {
-                // 停抓包时补跑一次，把遮罩隐藏并把状态文案刷新成“未抓包”。
                 RefreshTick(force: true);
             }
         }
 
-        /// <summary>按需启动刷新定时器：抓包中、预览中或仍有遮罩显示时才需要 100ms 刷新。</summary>
+        /// <summary>按需启动刷新定时器：截图引擎运行中、预览中或仍有遮罩显示时才需要 100ms 刷新。</summary>
         private void EnsureTickTimer()
         {
             if (_disposed || _tickTimer.IsEnabled) return;
-            if (_engine.IsCapturing || DateTime.UtcNow < _previewUntilUtc || _enemyShown || _teamShown || IsSmartBroadcastRunning)
+            if (_capture.IsRunning || DateTime.UtcNow < _previewUntilUtc || _enemyShown || _teamShown || IsSmartBroadcastRunning)
                 _tickTimer.Start();
         }
 
@@ -887,8 +924,8 @@ namespace TrustStar.ViewModels.DungeonMonitor
                 bool previewing = now < _previewUntilUtc;
                 UpdatePreviewState();
 
-                // 空闲挂机（未抓包、未预览、遮罩也没显示、智能播报没运行）时直接停表，不读取快照、不更新任何 UI 属性。
-                if (!force && !previewing && !_engine.IsCapturing && !_enemyShown && !_teamShown && !IsSmartBroadcastRunning)
+                // 空闲挂机（截图引擎未运行、未预览、遮罩也没显示、智能播报没运行）时直接停表，不读取快照、不更新任何 UI 属性。
+                if (!force && !previewing && !_capture.IsRunning && !_enemyShown && !_teamShown && !IsSmartBroadcastRunning)
                 {
                     _tickTimer.Stop();
                     return;
@@ -904,7 +941,8 @@ namespace TrustStar.ViewModels.DungeonMonitor
                 TeamOverlay.Update(snapshot, previewing);
 
                 bool gameVisible = _binding.IsBound && _binding.IsGameVisible;
-                bool hasData = previewing || (_engine.IsCapturing && EngineGuard.IsReady);
+                // 是否显示遮罩只看截图引擎是否运行（或预览中）；抓包只提供数据，不参与显示判断。
+                bool hasData = previewing || _capture.IsRunning;
 
                 bool showEnemy = OverlayEnabled && gameVisible && hasData
                                  && (snapshot.EnemyTimers.Count > 0 || snapshot.CurrentCast != null);
@@ -917,8 +955,8 @@ namespace TrustStar.ViewModels.DungeonMonitor
                 if (!previewing && (IsSmartBroadcastRunning || IsSmartBroadcastCategory))
                     UpdateSmartEnemyName(snapshot.BossName);
 
-                // 预览刚结束且没有抓包时，本次已经把遮罩收起，停表进入空闲状态。
-                if (!previewing && !_engine.IsCapturing && !_enemyShown && !_teamShown && !IsSmartBroadcastRunning)
+                // 预览刚结束且截图引擎未运行、没有遮罩/智能播报时，本次已经把遮罩收起，停表进入空闲状态。
+                if (!previewing && !_capture.IsRunning && !_enemyShown && !_teamShown && !IsSmartBroadcastRunning)
                     _tickTimer.Stop();
             }
             catch (Exception ex)
@@ -983,6 +1021,7 @@ namespace TrustStar.ViewModels.DungeonMonitor
             _voice.CuePlayed -= OnCuePlayed;
             _monitor.StateChanged -= OnMonitorStateChanged;
             _engine.StateChanged -= OnEngineStateChanged;
+            _capture.StateChanged -= OnCaptureEngineStateChanged;
             _playerState.StateChanged -= OnPlayerStateChanged;
             foreach (var item in _allItems) item.Detach();
         }

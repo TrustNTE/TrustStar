@@ -34,12 +34,12 @@
                     <!-- 固定宽度占位：转圈只在容器内显隐，启动按钮位置不被挤动 -->
                     <Grid Width="30" VerticalAlignment="Center">
                         <ui:ProgressRing IsIndeterminate="True" Width="20" Height="20" HorizontalAlignment="Left"
-                                         Visibility="{Binding IsRunning, Converter={StaticResource BoolToVis}}" />
+                                         Visibility="{Binding IsToggleActive, Converter={StaticResource BoolToVis}}" />
                     </Grid>
                     <ui:Button Command="{Binding ToggleCaptureCommand}" Content="{Binding StartButtonText}"
-                               Appearance="{Binding IsRunning, Converter={StaticResource ButtonAppearanceConverter}}">
+                               Appearance="{Binding IsToggleActive, Converter={StaticResource ButtonAppearanceConverter}}">
                         <ui:Button.Icon>
-                            <ui:SymbolIcon Symbol="{Binding IsRunning, Converter={StaticResource ButtonIconConverter}}" Filled="True" />
+                            <ui:SymbolIcon Symbol="{Binding IsToggleActive, Converter={StaticResource ButtonIconConverter}}" Filled="True" />
                         </ui:Button.Icon>
                     </ui:Button>
                 </StackPanel>

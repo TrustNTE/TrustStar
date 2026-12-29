@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Controls;
@@ -15,7 +16,7 @@ using TrustStar.ViewModels;
 namespace TrustStar.Views.Windows
 {
     /// <summary>
-    /// 独立伤害排行弹窗：单行紧凑标题栏（标题/摘要/刷新/置顶/窗口控制合并）+ 虚拟化表格。
+    /// 独立伤害排行弹窗：单行紧凑顶栏（DPS/承伤/治疗切换/刷新/置顶/窗口控制）+ 虚拟化表格。
     /// 统一透明 Window + WindowChrome：支持背景/玩家数据透明度；窗口置顶时仅最上方一条顶栏可交互，
     /// 顶栏下方通过动态 WS_EX_TRANSPARENT + WM_NCHITTEST 透传鼠标到下方游戏；取消置顶立即恢复正常交互。
     /// 字体按窗口宽度统一缩放。
@@ -26,8 +27,6 @@ namespace TrustStar.Views.Windows
         private const double BaseFontSize = 14d;
         private const double MinFontSize = 10.5d;
         private const double MaxFontSize = 20d;
-        private const string FullWindowTitle = "伤害排行 · TrustStar-Trust与你同在！";
-        private const string CompactWindowTitle = "实时伤害排行";
         private const int WmNchittest = 0x0084;
         private const int Httransparent = -1;
         private const int WmGetMinMaxInfo = 0x0024;
@@ -103,6 +102,8 @@ namespace TrustStar.Views.Windows
             _config = config;
             DataContext = viewModel;
             _config.Changed += OnConfigChanged;
+            _viewModel.PropertyChanged += OnViewModelPropertyChanged;
+            ApplyMetricHeaders();
             ApplyWindowChrome();
 
             // 置顶穿透需要跨进程生效：WS_EX_TRANSPARENT 只能用全局光标位置轮询切换，
@@ -163,6 +164,7 @@ namespace TrustStar.Views.Windows
         private void OnWindowClosed(object? sender, EventArgs e)
         {
             _config.Changed -= OnConfigChanged;
+            _viewModel.PropertyChanged -= OnViewModelPropertyChanged;
             _clickThroughTimer.Stop();
             _clickThroughTimer.Tick -= OnClickThroughTimerTick;
             SetClickThrough(false);
@@ -176,6 +178,21 @@ namespace TrustStar.Views.Windows
         }
 
         private void OnWindowSizeChanged(object sender, SizeChangedEventArgs e) => UpdateFontScale();
+
+        private void OnViewModelPropertyChanged(object? sender, PropertyChangedEventArgs e)
+        {
+            if (e.PropertyName == nameof(RankingViewModel.MetricTotalHeader)
+                || e.PropertyName == nameof(RankingViewModel.MetricRateHeader))
+            {
+                ApplyMetricHeaders();
+            }
+        }
+
+        private void ApplyMetricHeaders()
+        {
+            if (MetricTotalColumn != null) MetricTotalColumn.Header = _viewModel.MetricTotalHeader;
+            if (MetricRateColumn != null) MetricRateColumn.Header = _viewModel.MetricRateHeader;
+        }
 
         private void OnConfigChanged()
         {
@@ -214,8 +231,17 @@ namespace TrustStar.Views.Windows
             SetColumnWeight("赛季等级", config.RankingColSeasonLevelWeight, AppConfig.DefaultRankingColSeasonLevelWeight);
             SetColumnWeight("巡游强度", config.RankingColSeasonStrengthWeight, AppConfig.DefaultRankingColSeasonStrengthWeight);
             SetColumnWeight("能力评分", config.RankingColFightPointWeight, AppConfig.DefaultRankingColFightPointWeight);
-            SetColumnWeight("总伤害", config.RankingColTotalDamageWeight, AppConfig.DefaultRankingColTotalDamageWeight);
-            SetColumnWeight("秒伤", config.RankingColDpsWeight, AppConfig.DefaultRankingColDpsWeight);
+            SetColumnWeight(MetricTotalColumn, config.RankingColTotalDamageWeight, AppConfig.DefaultRankingColTotalDamageWeight);
+            SetColumnWeight(MetricRateColumn, config.RankingColDpsWeight, AppConfig.DefaultRankingColDpsWeight);
+        }
+
+        private void SetColumnWeight(DataGridColumn? column, double weight, double fallback)
+        {
+            if (column == null) return;
+            double normalized = double.IsFinite(weight) && weight > 0
+                ? Math.Clamp(weight, AppConfig.RankingColumnWeightMin, AppConfig.RankingColumnWeightMax)
+                : fallback;
+            column.Width = new DataGridLength(normalized, DataGridLengthUnitType.Star);
         }
 
         private void SetColumnWeight(string header, double weight, double fallback)
@@ -241,9 +267,15 @@ namespace TrustStar.Views.Windows
             SetColumnVisibility("赛季等级", config.RankingShowSeasonLevel);
             SetColumnVisibility("巡游强度", config.RankingShowSeasonStrength);
             SetColumnVisibility("能力评分", config.RankingShowFightPoint);
-            SetColumnVisibility("总伤害", config.RankingShowTotalDamage);
-            SetColumnVisibility("秒伤", config.RankingShowDps);
+            SetColumnVisibility(MetricTotalColumn, config.RankingShowTotalDamage);
+            SetColumnVisibility(MetricRateColumn, config.RankingShowDps);
             UpdateHorizontalScrollMode();
+        }
+
+        private void SetColumnVisibility(DataGridColumn? column, bool visible)
+        {
+            if (column == null) return;
+            column.Visibility = visible ? Visibility.Visible : Visibility.Collapsed;
         }
 
         /// <summary>
@@ -448,7 +480,7 @@ namespace TrustStar.Views.Windows
             return IntPtr.Zero;
         }
 
-        /// <summary>顶部不穿透区域下沿：仅截图中的单行顶栏（标题/摘要/刷新/置顶/窗口控制）。</summary>
+        /// <summary>顶部不穿透区域下沿：仅截图中的单行顶栏（页签/刷新/置顶/窗口控制）。</summary>
         private double GetInteractiveBottom()
         {
             if (TopBar == null || TopBar.ActualHeight <= 0) return 0;
@@ -485,15 +517,6 @@ namespace TrustStar.Views.Windows
             // DataGrid 默认样式会固定自身字号，表头/单元格/姓名按钮统一从 DataGrid 继承缩放后的字号。
             RankingGrid.FontSize = fontSize;
             RefreshIcon.FontSize = fontSize * 1.15;
-
-            // 窗口拉窄时收起完整品牌标题，把横向空间留给统计摘要和按钮，避免顶栏内容被裁切
-            if (TopBarTitle != null)
-            {
-                string title = width < 600 ? CompactWindowTitle : FullWindowTitle;
-                if (!string.Equals(TopBarTitle.Text, title, StringComparison.Ordinal))
-                    TopBarTitle.Text = title;
-            }
-
             UpdateHorizontalScrollMode();
         }
 

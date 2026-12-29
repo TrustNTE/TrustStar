@@ -192,7 +192,7 @@ namespace TrustStar.Services.Implementations
         /// <summary>打开独立模组计算器窗口；不设置 Owner，关闭主窗口不影响使用，任务栏可单独切换。</summary>
         public void ShowModuleCalculatorWindow()
         {
-            // 模组计算器依赖截图引擎与抓包，未启动时先弹引导窗，不直接加载窗口
+            // 功能入口前置判断只看截图引擎（EngineGuard）；抓包只提供模组库存数据，不作为打开窗口的门槛
             if (!EngineGuard.EnsureReady()) return;
 
             if (_moduleCalculatorWindow is { IsLoaded: true })

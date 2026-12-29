@@ -19,7 +19,7 @@ namespace TrustStar.ViewModels
         [ObservableProperty] private SolidColorBrush _accentBrush = RowAccentPalette.Default;
         /// <summary>排行弹窗进度条填充色（比列表色条更深，保证白字清晰）。</summary>
         [ObservableProperty] private SolidColorBrush _barBrush = RowAccentPalette.Default;
-        /// <summary>伤害占比进度条长度：当前玩家总伤 / 第一名总伤（0~1，第一名满条）。</summary>
+        /// <summary>当前口径总量 / 当前口径第一名总量（0~1，第一名满条）。</summary>
         [ObservableProperty] private double _barRatio;
         /// <summary>排行弹窗行底板。</summary>
         [ObservableProperty] private System.Windows.Media.Brush _rowBackgroundBrush = RowAccentPalette.GetRowBackground(0);
@@ -29,10 +29,12 @@ namespace TrustStar.ViewModels
         [ObservableProperty] private string _metaText = string.Empty;
         /// <summary>鼠标悬停提示：完整属性 + 点击说明。</summary>
         [ObservableProperty] private string _toolTipText = string.Empty;
-        /// <summary>总伤紧凑格式（M/K）。</summary>
-        [ObservableProperty] private string _totalDamageCompactText = "0";
-        /// <summary>实时 DPS 紧凑格式（不带 /S）。</summary>
-        [ObservableProperty] private string _realtimeDpsCompactText = "0";
+        /// <summary>当前口径总数值紧凑格式（M/K）。</summary>
+        [ObservableProperty] private string _metricTotalCompactText = "0";
+        /// <summary>当前口径每秒数值紧凑格式（不带 /S）。</summary>
+        [ObservableProperty] private string _metricRateCompactText = "0";
+        /// <summary>当前口径占团队总值的百分比文本。</summary>
+        [ObservableProperty] private string _metricShareText = "0.0%";
         /// <summary>带前三名奖牌前缀的显示名：🥇 / 🥈 / 🥉。</summary>
         [ObservableProperty] private string _displayName = string.Empty;
         [ObservableProperty] private string _rawName = string.Empty;
@@ -53,7 +55,6 @@ namespace TrustStar.ViewModels
         [ObservableProperty] private string _maxRealtimeDpsText = "0";
         [ObservableProperty] private string _totalDpsText = "0";
         [ObservableProperty] private string _totalDamageText = "0";
-        [ObservableProperty] private string _damageShareText = "0%";
         [ObservableProperty] private double _damageSharePercent;
         [ObservableProperty] private string _critRateText = "0%";
         [ObservableProperty] private string _hitCountText = "0";
@@ -68,17 +69,36 @@ namespace TrustStar.ViewModels
         [ObservableProperty] private PlayerStatData _source = new();
 
         /// <summary>原地刷新同一 UID 的玩家数据（行对象不变，绑定自动更新）。</summary>
-        public void Update(PlayerStatData p, int rank, ICatalogService? catalog = null, long topDamage = 0)
+        public void Update(PlayerStatData p, int rank, ICatalogService? catalog, RankingMetric metric, long topValue)
         {
             string rawName = string.IsNullOrWhiteSpace(p.Name) ? "未知玩家" : p.Name;
             double critRate = p.TotalHitCount > 0 ? (double)p.CountCritical / p.TotalHitCount * 100.0 : 0;
-            if (topDamage <= 0) topDamage = p.TotalDamage;
+
+            long metricTotal = metric switch
+            {
+                RankingMetric.DamageTaken => p.TotalTakenDamage,
+                RankingMetric.Healing => p.TotalHealing,
+                _ => p.TotalDamage
+            };
+            double metricRate = metric switch
+            {
+                RankingMetric.DamageTaken => p.RealTimeTakenDps,
+                RankingMetric.Healing => p.RealTimeHps,
+                _ => p.RealTimeDps
+            };
+            double metricShare = metric switch
+            {
+                RankingMetric.DamageTaken => p.TakenSharePercent,
+                RankingMetric.Healing => p.HealingSharePercent,
+                _ => p.DamageSharePercent
+            };
+            if (topValue <= 0) topValue = metricTotal;
 
             Rank = rank;
             RankText = rank.ToString("00");
             AccentBrush = RowAccentPalette.Get(rank);
             BarBrush = RowAccentPalette.GetBarBrush(rank);
-            BarRatio = topDamage > 0 ? Math.Clamp(p.TotalDamage / (double)topDamage, 0d, 1d) : 0d;
+            BarRatio = topValue > 0 ? Math.Clamp(metricTotal / (double)topValue, 0d, 1d) : 0d;
             RowBackgroundBrush = RowAccentPalette.GetRowBackground(rank);
             RawName = rawName;
             DisplayName = RankFormatter.FormatRankedName(rank, rawName);
@@ -98,8 +118,9 @@ namespace TrustStar.ViewModels
             if (p.FightPoint > 0) metaParts.Add($"能力评分 {p.FightPoint}");
             MetaText = string.Join(" · ", metaParts);
             ToolTipText = $"UID {p.Uid} · {ProfessionText}\n流派：{SchoolText} · 赛季等级：{SeasonLevelText} · 巡游强度：{SeasonStrengthText} · 能力评分：{FightPointText}\n点击打开独立详细伤害窗口";
-            TotalDamageCompactText = RankFormatter.FormatCompactUpper(p.TotalDamage);
-            RealtimeDpsCompactText = RankFormatter.FormatCompactPlain(p.RealTimeDps);
+            MetricTotalCompactText = RankFormatter.FormatCompactUpper(metricTotal);
+            MetricRateCompactText = RankFormatter.FormatCompactPlain(metricRate);
+            MetricShareText = metricShare.ToString("0.0") + "%";
             AvatarPath = p.AvatarPath;
             AvatarInitial = rawName.Length > 0 ? rawName.Substring(0, 1) : "?";
             IsCurrentPlayer = p.IsCurrentPlayer;
@@ -107,7 +128,6 @@ namespace TrustStar.ViewModels
             MaxRealtimeDpsText = RankFormatter.FormatNumber(p.MaxRealTimeDps);
             TotalDpsText = RankFormatter.FormatNumber(p.TotalDps);
             TotalDamageText = RankFormatter.FormatNumber(p.TotalDamage);
-            DamageShareText = p.DamageSharePercent.ToString("0.0") + "%";
             DamageSharePercent = p.DamageSharePercent;
             CritRateText = critRate.ToString("0.0") + "%";
             HitCountText = p.TotalHitCount.ToString("N0");
@@ -115,13 +135,6 @@ namespace TrustStar.ViewModels
             RealtimeHpsText = RankFormatter.FormatNumber(p.RealTimeHps);
             TotalHpsText = RankFormatter.FormatNumber(p.TotalHps);
             Source = p;
-        }
-
-        public static PlayerDpsRowViewModel From(PlayerStatData p, int rank, ICatalogService? catalog = null, long topDamage = 0)
-        {
-            var row = new PlayerDpsRowViewModel { Uid = p.Uid };
-            row.Update(p, rank, catalog, topDamage);
-            return row;
         }
     }
 

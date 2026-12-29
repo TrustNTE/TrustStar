@@ -59,7 +59,12 @@
                         </Style>
                     </StackPanel.Resources>
 
-                    <!-- 最小化 -->
+                    <!-- 缩放至托盘：隐藏主窗口，保留系统托盘图标 -->
+                    <Button ToolTip="缩放至托盘" Click="MinimizeToTray_Click">
+                        <ui:SymbolIcon Symbol="TriangleDown24" FontSize="16" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"/>
+                    </Button>
+
+                    <!-- 最小化到任务栏 -->
                     <Button ToolTip="最小化" Click="MinimizeWindow_Click">
                         <ui:SymbolIcon Symbol="Subtract24" FontSize="16" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"/>
                     </Button>
@@ -118,14 +123,6 @@
                 <ui:NavigationViewItem Content="实时触发" TargetPageType="{x:Type pages:RealtimeTriggerPage}">
                     <ui:NavigationViewItem.Icon>
                         <ui:SymbolIcon Symbol="ArrowSync24" />
-                    </ui:NavigationViewItem.Icon>
-                </ui:NavigationViewItem>
-
-                <!-- 伤害排行不设置 TargetPageType：点击直接弹独立窗口，主页面保持原样 -->
-                <ui:NavigationViewItem x:Name="RankingNavItem" Content="伤害排行"
-                                       Click="RankingNavItem_Click">
-                    <ui:NavigationViewItem.Icon>
-                        <ui:SymbolIcon Symbol="Trophy24" />
                     </ui:NavigationViewItem.Icon>
                 </ui:NavigationViewItem>
 
@@ -192,7 +189,7 @@
 
             <!-- 设置沉底，与 TrustSP 一致 -->
             <ui:NavigationView.FooterMenuItems>
-                <ui:NavigationViewItem Content="设置" TargetPageType="{x:Type pages:SettingsPage}">
+                <ui:NavigationViewItem Content="设置" TargetPageType="{x:Type pages:SettingsPage}" Margin="0,0,0,4">
                     <ui:NavigationViewItem.Icon>
                         <ui:SymbolIcon Symbol="Settings24" />
                     </ui:NavigationViewItem.Icon>
@@ -200,8 +197,18 @@
             </ui:NavigationView.FooterMenuItems>
 
             <ui:NavigationView.PaneFooter>
-                <TextBlock Text="{Binding VersionText}" Foreground="{ui:ThemeResource TextFillColorSecondaryBrush}"
-                           FontSize="12" Margin="12,0,0,10" />
+                <StackPanel Orientation="Horizontal" Margin="12,2,0,12" VerticalAlignment="Center">
+                    <TextBlock Text="{Binding VersionText}" Foreground="{ui:ThemeResource TextFillColorSecondaryBrush}"
+                               FontSize="12" VerticalAlignment="Center" />
+                    <Border Background="{DynamicResource AccentButtonBackground}"
+                            CornerRadius="4" Padding="6,2" Margin="8,0,0,0"
+                            VerticalAlignment="Center"
+                            IsHitTestVisible="False" Focusable="False">
+                        <TextBlock Text="{Binding VersionBadgeText}"
+                                   Foreground="{DynamicResource AccentButtonForeground}"
+                                   FontSize="11" VerticalAlignment="Center" />
+                    </Border>
+                </StackPanel>
             </ui:NavigationView.PaneFooter>
         </ui:NavigationView>
 

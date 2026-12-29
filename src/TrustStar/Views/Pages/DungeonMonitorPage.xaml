@@ -87,54 +87,75 @@
         <DataTemplate x:Key="SmartBroadcastDetailTemplate">
             <StackPanel>
                 <Separator Margin="-18,0" BorderThickness="0,1,0,0" />
-                <Grid Margin="16,12">
-                    <StackPanel>
-                        <TextBlock Style="{StaticResource HintText}" TextWrapping="Wrap"
-                                   Text="勾选后该副本会播报对应内容（默认全部勾选）；取消勾选只影响当前副本，设置自动保存。语音显示为「豆包音色」的条目会播放内置语音素材，其余条目在开启语音时走系统 TTS 兜底。" />
-                        <ItemsControl ItemsSource="{Binding Items}" Margin="0,8,0,0">
-                            <ItemsControl.ItemTemplate>
-                                <DataTemplate>
-                                    <Grid Margin="0,3">
+                <StackPanel Margin="16,8,16,10">
+                    <TextBlock Style="{StaticResource HintText}" Text="取消勾选后该副本不播报对应条目，设置自动保存。" Margin="0,0,0,2" />
+                    <ItemsControl ItemsSource="{Binding Items}">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <Border Padding="0,7" BorderThickness="0,0,0,1" BorderBrush="{DynamicResource SubtleFillColorSecondaryBrush}">
+                                    <Grid>
                                         <Grid.ColumnDefinitions>
                                             <ColumnDefinition Width="Auto" />
-                                            <ColumnDefinition Width="62" />
-                                            <ColumnDefinition Width="48" />
-                                            <ColumnDefinition Width="220" />
                                             <ColumnDefinition Width="*" />
-                                            <ColumnDefinition Width="170" />
+                                            <ColumnDefinition Width="Auto" />
                                         </Grid.ColumnDefinitions>
-                                        <CheckBox Grid.Column="0" IsChecked="{Binding IsChecked, Mode=TwoWay}" VerticalAlignment="Center"
-                                                  ToolTip="勾选 = 该副本播报此条；取消勾选 = 该副本不播报此条" />
-                                        <Border Grid.Column="1" Style="{StaticResource SeverityBadgeBorder}" Margin="4,0,0,0">
-                                            <TextBlock Style="{StaticResource SeverityBadgeText}" />
+                                        <CheckBox Grid.Column="0" IsChecked="{Binding IsChecked, Mode=TwoWay}" VerticalAlignment="Top" Margin="0,1,10,0"
+                                                  ToolTip="勾选 = 该副本播报此条" />
+                                        <StackPanel Grid.Column="1">
+                                            <StackPanel Orientation="Horizontal">
+                                                <Border Style="{StaticResource SeverityBadgeBorder}">
+                                                    <TextBlock Style="{StaticResource SeverityBadgeText}" />
+                                                </Border>
+                                                <TextBlock Text="{Binding Title}" FontSize="13" FontWeight="SemiBold" VerticalAlignment="Center"
+                                                           Margin="6,0,0,0" TextTrimming="CharacterEllipsis" ToolTip="{Binding Title}" />
+                                                <TextBlock Text="{Binding KindText}" FontSize="11" VerticalAlignment="Center" Margin="8,0,0,0"
+                                                           Foreground="{ui:ThemeResource TextFillColorSecondaryBrush}" />
+                                            </StackPanel>
+                                            <TextBlock Text="{Binding Detail}" FontSize="12" Margin="0,3,0,0" TextWrapping="Wrap"
+                                                       Foreground="{ui:ThemeResource TextFillColorSecondaryBrush}" />
+                                        </StackPanel>
+                                        <Border Grid.Column="2" VerticalAlignment="Center" Margin="12,0,0,0" CornerRadius="8" Padding="8,2">
+                                            <Border.Style>
+                                                <Style TargetType="Border">
+                                                    <Setter Property="Background" Value="{DynamicResource SubtleFillColorSecondaryBrush}" />
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding VoiceHint}" Value="豆包音色">
+                                                            <Setter Property="Background" Value="#2A60CDFF" />
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </Border.Style>
+                                            <TextBlock Text="{Binding VoiceHint}" FontSize="11" VerticalAlignment="Center">
+                                                <TextBlock.Style>
+                                                    <Style TargetType="TextBlock">
+                                                        <Setter Property="Foreground" Value="{ui:ThemeResource TextFillColorSecondaryBrush}" />
+                                                        <Style.Triggers>
+                                                            <DataTrigger Binding="{Binding VoiceHint}" Value="豆包音色">
+                                                                <Setter Property="Foreground" Value="#8AB4F8" />
+                                                            </DataTrigger>
+                                                        </Style.Triggers>
+                                                    </Style>
+                                                </TextBlock.Style>
+                                            </TextBlock>
                                         </Border>
-                                        <TextBlock Grid.Column="2" Text="{Binding KindText}" FontSize="11.5" VerticalAlignment="Center"
-                                                   Foreground="{ui:ThemeResource TextFillColorSecondaryBrush}" />
-                                        <TextBlock Grid.Column="3" Text="{Binding Title}" FontSize="13" FontWeight="SemiBold"
-                                                   VerticalAlignment="Center" TextTrimming="CharacterEllipsis" ToolTip="{Binding Title}" />
-                                        <TextBlock Grid.Column="4" Text="{Binding Detail}" FontSize="12" VerticalAlignment="Center"
-                                                   Foreground="{ui:ThemeResource TextFillColorSecondaryBrush}" TextWrapping="Wrap" Margin="8,0" />
-                                        <TextBlock Grid.Column="5" Text="{Binding VoiceHint}" FontSize="11.5" VerticalAlignment="Center"
-                                                   HorizontalAlignment="Right" Foreground="{ui:ThemeResource TextFillColorSecondaryBrush}"
-                                                   TextTrimming="CharacterEllipsis" ToolTip="{Binding VoiceHint}" />
                                     </Grid>
-                                </DataTemplate>
-                            </ItemsControl.ItemTemplate>
-                        </ItemsControl>
-                        <TextBlock Text="{Binding EmptyHint}" Margin="0,8,0,0" TextWrapping="Wrap">
-                            <TextBlock.Style>
-                                <Style TargetType="TextBlock" BasedOn="{StaticResource HintText}">
-                                    <Setter Property="Visibility" Value="Visible" />
-                                    <Style.Triggers>
-                                        <DataTrigger Binding="{Binding HasItems}" Value="True">
-                                            <Setter Property="Visibility" Value="Collapsed" />
-                                        </DataTrigger>
-                                    </Style.Triggers>
-                                </Style>
-                            </TextBlock.Style>
-                        </TextBlock>
-                    </StackPanel>
-                </Grid>
+                                </Border>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                    <TextBlock Text="{Binding EmptyHint}" Margin="0,8,0,0" TextWrapping="Wrap">
+                        <TextBlock.Style>
+                            <Style TargetType="TextBlock" BasedOn="{StaticResource HintText}">
+                                <Setter Property="Visibility" Value="Visible" />
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding HasItems}" Value="True">
+                                        <Setter Property="Visibility" Value="Collapsed" />
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </TextBlock.Style>
+                    </TextBlock>
+                </StackPanel>
             </StackPanel>
         </DataTemplate>
 
@@ -270,19 +291,10 @@
             <ColumnDefinition Width="*" />
         </Grid.ColumnDefinitions>
 
-        <!-- ══════════ 左栏：分类导航（智能播报模式 → 我的副本 → S5~S1 赛季） ══════════ -->
+        <!-- ══════════ 左栏：分类导航（我的副本 → 我的收藏 / 我的喜欢，下面从 S5 到 S1 各赛季） ══════════ -->
         <ScrollViewer Grid.Column="0" VerticalScrollBarVisibility="Auto" Margin="0,0,20,0">
             <StackPanel>
-                <!-- 智能播报模式：固定在第一个，自动识别副本并让每个副本可勾选播报内容 -->
-                <RadioButton Style="{StaticResource CategoryRadio}" GroupName="DungeonMonitorCategory" IsChecked="{Binding IsSmartBroadcastCategory, Mode=OneWay}"
-                             Command="{Binding SelectCategoryCommand}" CommandParameter="SmartBroadcast">
-                    <StackPanel Orientation="Horizontal">
-                        <ui:SymbolIcon Symbol="Megaphone24" Margin="0,0,8,0" />
-                        <TextBlock Text="智能播报模式" VerticalAlignment="Center" />
-                    </StackPanel>
-                </RadioButton>
-
-                <Expander IsExpanded="True" Margin="0,6,0,6">
+                <Expander IsExpanded="True" Margin="0,0,0,6">
                     <Expander.Header>
                         <StackPanel Orientation="Horizontal">
                             <ui:SymbolIcon Symbol="Person24" Margin="0,0,8,0" />
@@ -415,10 +427,83 @@
                 </StackPanel>
             </ui:CardExpander>
 
-            <!-- 副本卡片列表：用 ListBox 开启容器虚拟化，只实例化当前可见的几张卡片；详情折叠时不生成控件 -->
-            <ListBox Grid.Row="2" ItemsSource="{Binding VisibleDungeons}" SelectionMode="Single"
-                     Visibility="{Binding ShowDungeonList, Converter={StaticResource BoolToVis}}"
-                     Background="Transparent" BorderThickness="0" BorderBrush="Transparent"
+            <!-- 副本卡片列表区域：最上方固定第一张「智能播报模式」卡片，下面才是各副本卡片 -->
+            <Grid Grid.Row="2" Visibility="{Binding ShowDungeonList, Converter={StaticResource BoolToVis}}">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="*" />
+                </Grid.RowDefinitions>
+
+                <!-- 智能播报模式入口卡片：固定第一，点击整卡或右侧按钮进入智能播报面板 -->
+                <Border Grid.Row="0" CornerRadius="8" Padding="16,12" Margin="0,0,0,10" Cursor="Hand">
+                    <Border.Style>
+                        <Style TargetType="Border">
+                            <Setter Property="Background" Value="{DynamicResource ControlFillColorDefaultBrush}" />
+                            <Setter Property="BorderBrush" Value="{DynamicResource CardStrokeColorDefaultBrush}" />
+                            <Setter Property="BorderThickness" Value="1" />
+                            <Style.Triggers>
+                                <Trigger Property="IsMouseOver" Value="True">
+                                    <Setter Property="Background" Value="{DynamicResource SubtleFillColorSecondaryBrush}" />
+                                </Trigger>
+                            </Style.Triggers>
+                        </Style>
+                    </Border.Style>
+                    <Border.InputBindings>
+                        <MouseBinding MouseAction="LeftClick" Command="{Binding EnterSmartBroadcastCommand}" />
+                    </Border.InputBindings>
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <Border Grid.Column="0" Width="40" Height="40" CornerRadius="10" Background="#2A60CDFF" Margin="0,0,12,0">
+                            <ui:SymbolIcon Symbol="Megaphone24" FontSize="19" Foreground="#8AB4F8" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Border>
+                        <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Text="智能播报模式" FontSize="15" FontWeight="SemiBold" VerticalAlignment="Center" />
+                                <Border Margin="10,0,0,0" CornerRadius="10" Padding="9,3" VerticalAlignment="Center">
+                                    <Border.Style>
+                                        <Style TargetType="Border">
+                                            <Setter Property="Background" Value="{DynamicResource SubtleFillColorSecondaryBrush}" />
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding IsSmartBroadcastRunning}" Value="True">
+                                                    <Setter Property="Background" Value="{DynamicResource SystemFillColorSuccessBrush}" />
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </Border.Style>
+                                    <TextBlock FontSize="11" FontWeight="SemiBold">
+                                        <TextBlock.Style>
+                                            <Style TargetType="TextBlock">
+                                                <Setter Property="Text" Value="未启动" />
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding IsSmartBroadcastRunning}" Value="True">
+                                                        <Setter Property="Text" Value="运行中" />
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </TextBlock.Style>
+                                    </TextBlock>
+                                </Border>
+                            </StackPanel>
+                            <TextBlock Text="{Binding SmartEntrySubtitle}" FontSize="12" Margin="0,4,0,0"
+                                       Foreground="{ui:ThemeResource TextFillColorSecondaryBrush}" TextTrimming="CharacterEllipsis" />
+                        </StackPanel>
+                        <ui:Button Grid.Column="2" VerticalAlignment="Center" Margin="12,0,0,0" MinWidth="88" MinHeight="32" Height="34"
+                                   Command="{Binding EnterSmartBroadcastCommand}" ToolTip="打开智能播报设置">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Text="进入" VerticalAlignment="Center" />
+                                <ui:SymbolIcon Symbol="ArrowRight24" Margin="6,0,0,0" />
+                            </StackPanel>
+                        </ui:Button>
+                    </Grid>
+                </Border>
+
+                <!-- 副本卡片列表：用 ListBox 开启容器虚拟化，只实例化当前可见的几张卡片；详情折叠时不生成控件 -->
+                <ListBox Grid.Row="1" ItemsSource="{Binding VisibleDungeons}" SelectionMode="Single"
+                         Background="Transparent" BorderThickness="0" BorderBrush="Transparent"
                      ScrollViewer.HorizontalScrollBarVisibility="Disabled"
                      VirtualizingPanel.IsVirtualizing="True"
                      VirtualizingPanel.VirtualizationMode="Recycling"
@@ -567,7 +652,7 @@
             </ListBox>
 
             <!-- 空态 -->
-            <StackPanel Grid.Row="2" HorizontalAlignment="Center" VerticalAlignment="Center">
+                <StackPanel Grid.Row="1" HorizontalAlignment="Center" VerticalAlignment="Center">
                 <StackPanel Orientation="Horizontal" HorizontalAlignment="Center"
                             Visibility="{Binding ShowNoFavorites, Converter={StaticResource BoolToVis}}">
                     <ui:SymbolIcon Symbol="Star24" FontSize="26" Opacity="0.35" Margin="0,0,10,0" />
@@ -582,18 +667,20 @@
                 </StackPanel>
                 <TextBlock Text="没有搜索结果" FontSize="15" Foreground="{ui:ThemeResource TextFillColorSecondaryBrush}"
                            Visibility="{Binding ShowNoSearchResult, Converter={StaticResource BoolToVis}}" />
-                <TextBlock Text="该赛季暂无副本" FontSize="15" Foreground="{ui:ThemeResource TextFillColorSecondaryBrush}"
-                           Visibility="{Binding ShowNoSeasonDungeons, Converter={StaticResource BoolToVis}}" />
-            </StackPanel>
+                    <TextBlock Text="该赛季暂无副本" FontSize="15" Foreground="{ui:ThemeResource TextFillColorSecondaryBrush}"
+                               Visibility="{Binding ShowNoSeasonDungeons, Converter={StaticResource BoolToVis}}" />
+                </StackPanel>
+            </Grid>
 
-            <!-- 智能播报模式：自动识别副本/敌人 + 启动开关 + 提示 + 按副本展开勾选播报内容 -->
+            <!-- 智能播报模式：启动开关 + 自动识别结果 + 提示 + 当前赛季副本播报勾选 -->
             <Grid Grid.Row="2" Visibility="{Binding ShowSmartBroadcast, Converter={StaticResource BoolToVis}}">
                 <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
                     <RowDefinition Height="Auto" />
                     <RowDefinition Height="*" />
                 </Grid.RowDefinitions>
 
-                <!-- 顶部状态与提示卡片 -->
+                <!-- 控制卡片 -->
                 <Border Grid.Row="0" CornerRadius="8" Padding="16,14" Margin="0,0,0,12"
                         Background="{DynamicResource ControlFillColorDefaultBrush}"
                         BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}" BorderThickness="1">
@@ -605,47 +692,127 @@
                             </Grid.ColumnDefinitions>
                             <StackPanel Grid.Column="0" VerticalAlignment="Center">
                                 <StackPanel Orientation="Horizontal">
-                                    <ui:SymbolIcon Symbol="Megaphone24" VerticalAlignment="Center" Margin="0,0,8,0" />
-                                    <TextBlock Text="智能播报模式" FontSize="15" FontWeight="SemiBold" VerticalAlignment="Center" />
-                                    <TextBlock Text="{Binding SmartBroadcastStatusText}" FontSize="12" Margin="12,0,0,0" VerticalAlignment="Center"
-                                               Foreground="{ui:ThemeResource TextFillColorSecondaryBrush}" TextTrimming="CharacterEllipsis" />
+                                    <Border Width="32" Height="32" CornerRadius="8" Background="#2A60CDFF" Margin="0,0,10,0">
+                                        <ui:SymbolIcon Symbol="Megaphone24" FontSize="16" Foreground="#8AB4F8" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                    </Border>
+                                    <TextBlock Text="智能播报模式" FontSize="16" FontWeight="SemiBold" VerticalAlignment="Center" />
+                                    <Border Margin="10,0,0,0" CornerRadius="10" Padding="9,3" VerticalAlignment="Center">
+                                        <Border.Style>
+                                            <Style TargetType="Border">
+                                                <Setter Property="Background" Value="{DynamicResource SubtleFillColorSecondaryBrush}" />
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding IsSmartBroadcastRunning}" Value="True">
+                                                        <Setter Property="Background" Value="{DynamicResource SystemFillColorSuccessBrush}" />
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </Border.Style>
+                                        <TextBlock FontSize="11" FontWeight="SemiBold">
+                                            <TextBlock.Style>
+                                                <Style TargetType="TextBlock">
+                                                    <Setter Property="Text" Value="未启动" />
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding IsSmartBroadcastRunning}" Value="True">
+                                                            <Setter Property="Text" Value="运行中" />
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </TextBlock.Style>
+                                        </TextBlock>
+                                    </Border>
                                 </StackPanel>
-                                <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
-                                    <TextBlock Text="{Binding SmartRecognizedDungeonText}" FontSize="13" FontWeight="SemiBold" />
-                                    <TextBlock Text="{Binding SmartRecognizedEnemyText}" FontSize="13" Margin="20,0,0,0"
-                                               Foreground="{ui:ThemeResource TextFillColorSecondaryBrush}" />
+
+                                <!-- 自动识别结果 -->
+                                <StackPanel Orientation="Horizontal" Margin="0,12,0,0">
+                                    <Border CornerRadius="6" Padding="12,8" MinWidth="230" Background="{DynamicResource SubtleFillColorSecondaryBrush}">
+                                        <StackPanel>
+                                            <TextBlock Text="当前副本" FontSize="11" Foreground="{ui:ThemeResource TextFillColorSecondaryBrush}" />
+                                            <TextBlock Text="{Binding SmartDetectedDungeonName}" FontSize="13" FontWeight="SemiBold" Margin="0,3,0,0"
+                                                       TextTrimming="CharacterEllipsis" ToolTip="{Binding SmartDetectedDungeonName}" />
+                                        </StackPanel>
+                                    </Border>
+                                    <Border CornerRadius="6" Padding="12,8" MinWidth="230" Margin="10,0,0,0" Background="{DynamicResource SubtleFillColorSecondaryBrush}">
+                                        <StackPanel>
+                                            <TextBlock Text="当前敌人" FontSize="11" Foreground="{ui:ThemeResource TextFillColorSecondaryBrush}" />
+                                            <TextBlock Text="{Binding SmartDetectedEnemyName}" FontSize="13" FontWeight="SemiBold" Margin="0,3,0,0"
+                                                       TextTrimming="CharacterEllipsis" ToolTip="{Binding SmartDetectedEnemyName}" />
+                                        </StackPanel>
+                                    </Border>
                                 </StackPanel>
-                                <TextBlock Text="{Binding LastVoiceText}" Style="{StaticResource HintText}" Margin="0,6,0,0" TextWrapping="Wrap" />
+                                <TextBlock Text="{Binding LastVoiceText}" Style="{StaticResource HintText}" Margin="0,8,0,0" TextWrapping="Wrap" />
                             </StackPanel>
-                            <ui:Button Grid.Column="1" VerticalAlignment="Center" MinWidth="132" Height="36" MinHeight="36" Margin="16,0,0,0"
-                                       Command="{Binding ToggleSmartBroadcastCommand}" ToolTip="启动后才会自动识别副本并播报勾选内容">
-                                <StackPanel Orientation="Horizontal">
-                                    <ui:SymbolIcon Symbol="Play24" Margin="0,0,6,0" />
-                                    <TextBlock Text="{Binding SmartBroadcastButtonText}" VerticalAlignment="Center" />
-                                </StackPanel>
-                            </ui:Button>
+
+                            <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Top" Margin="16,0,0,0">
+                                <ui:Button MinWidth="88" Height="34" MinHeight="34" Appearance="Primary"
+                                           Command="{Binding ToggleSmartBroadcastCommand}" ToolTip="启动后才识别副本并播报"
+                                           Visibility="{Binding ShowSmartStartButton, Converter={StaticResource BoolToVis}}">
+                                    <StackPanel Orientation="Horizontal">
+                                        <ui:SymbolIcon Symbol="Play24" Margin="0,0,6,0" />
+                                        <TextBlock Text="启动" VerticalAlignment="Center" />
+                                    </StackPanel>
+                                </ui:Button>
+                                <ui:Button MinWidth="88" Height="34" MinHeight="34" Appearance="Danger"
+                                           Command="{Binding ToggleSmartBroadcastCommand}" ToolTip="停止播报并清空语音队列"
+                                           Visibility="{Binding ShowSmartStopButton, Converter={StaticResource BoolToVis}}">
+                                    <StackPanel Orientation="Horizontal">
+                                        <ui:SymbolIcon Symbol="Stop24" Margin="0,0,6,0" />
+                                        <TextBlock Text="停止" VerticalAlignment="Center" />
+                                    </StackPanel>
+                                </ui:Button>
+                                <ui:Button Height="34" MinHeight="34" Margin="8,0,0,0"
+                                           Command="{Binding ReturnFromSmartBroadcastCommand}" ToolTip="返回副本列表">
+                                    <StackPanel Orientation="Horizontal">
+                                        <ui:SymbolIcon Symbol="ArrowLeft24" Margin="0,0,6,0" />
+                                        <TextBlock Text="返回" VerticalAlignment="Center" />
+                                    </StackPanel>
+                                </ui:Button>
+                            </StackPanel>
                         </Grid>
 
-                        <!-- 提示功能：怎么选择 -->
-                        <Border Margin="0,12,0,0" CornerRadius="6" Padding="12,10"
-                                Background="{DynamicResource SubtleFillColorSecondaryBrush}">
+                        <!-- 提示：怎么选择 -->
+                        <Border Margin="0,12,0,0" CornerRadius="6" Padding="12,10" Background="{DynamicResource SubtleFillColorSecondaryBrush}">
                             <StackPanel>
-                                <TextBlock Text="提示 · 怎么选择" FontSize="12.5" FontWeight="SemiBold" Margin="0,0,0,4" />
-                                <TextBlock Style="{StaticResource HintText}" TextWrapping="Wrap" LineHeight="19"
-                                           Text="① 先点右上角「启动智能播报」：未启动时不自动识别副本，也不播报，勾选设置不生效。" />
-                                <TextBlock Style="{StaticResource HintText}" TextWrapping="Wrap" LineHeight="19"
-                                           Text="② 启动后进入副本会自动识别当前副本和当前敌人名，并自动展开对应副本的选项卡。" />
-                                <TextBlock Style="{StaticResource HintText}" TextWrapping="Wrap" LineHeight="19"
-                                           Text="③ 在每个副本选项卡里勾选需要播报的技能 / 告警，默认全部勾选；取消勾选的条目只在该副本里不再播报，设置按副本保存。" />
-                                <TextBlock Style="{StaticResource HintText}" TextWrapping="Wrap" LineHeight="19"
-                                           Text="④ 也可以手动展开其他副本先调整勾选；语音优先使用豆包音色素材（当前 S5 赛季已内置），没有素材的条目走系统 TTS 兜底。" />
+                                <StackPanel Orientation="Horizontal" Margin="0,0,0,5">
+                                    <ui:SymbolIcon Symbol="Info24" FontSize="14" Margin="0,0,6,0" VerticalAlignment="Center" />
+                                    <TextBlock Text="怎么选择" FontSize="12.5" FontWeight="SemiBold" />
+                                </StackPanel>
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="*" />
+                                    </Grid.ColumnDefinitions>
+                                    <Grid.RowDefinitions>
+                                        <RowDefinition Height="Auto" />
+                                        <RowDefinition Height="Auto" />
+                                    </Grid.RowDefinitions>
+                                    <TextBlock Grid.Row="0" Grid.Column="0" Style="{StaticResource HintText}" TextWrapping="Wrap" Margin="0,0,16,3"
+                                               Text="① 点「启动」后才识别并播报，未启动不播。" />
+                                    <TextBlock Grid.Row="0" Grid.Column="1" Style="{StaticResource HintText}" TextWrapping="Wrap" Margin="0,0,0,3"
+                                               Text="② 进入副本自动识别副本和敌人，并展开对应选项卡。" />
+                                    <TextBlock Grid.Row="1" Grid.Column="0" Style="{StaticResource HintText}" TextWrapping="Wrap" Margin="0,0,16,0"
+                                               Text="③ 勾选要播报的内容，默认全选，按副本保存。" />
+                                    <TextBlock Grid.Row="1" Grid.Column="1" Style="{StaticResource HintText}" TextWrapping="Wrap"
+                                               Text="④ 语音优先用豆包音色素材，其余走系统 TTS。" />
+                                </Grid>
                             </StackPanel>
                         </Border>
                     </StackPanel>
                 </Border>
 
-                <!-- 每个副本一个可展开的播报选项卡 -->
-                <ListBox Grid.Row="1" ItemsSource="{Binding SmartBroadcastDungeons}" SelectionMode="Single"
+                <!-- 当前赛季副本列表标题 -->
+                <Grid Grid.Row="1" Margin="2,0,2,8">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <TextBlock Text="当前赛季副本播报" FontSize="13" FontWeight="SemiBold" VerticalAlignment="Center" />
+                    <TextBlock Grid.Column="1" FontSize="12" VerticalAlignment="Center"
+                               Foreground="{ui:ThemeResource TextFillColorSecondaryBrush}"
+                               Text="勾选会按副本自动保存" />
+                </Grid>
+
+                <!-- 每个当前赛季副本一个可展开的播报选项卡 -->
+                <ListBox Grid.Row="2" ItemsSource="{Binding SmartBroadcastDungeons}" SelectionMode="Single"
                          Background="Transparent" BorderThickness="0" BorderBrush="Transparent"
                          ScrollViewer.HorizontalScrollBarVisibility="Disabled"
                          VirtualizingPanel.IsVirtualizing="True"
@@ -685,19 +852,18 @@
                                         </Grid.ColumnDefinitions>
                                         <StackPanel Grid.Column="0" VerticalAlignment="Center">
                                             <TextBlock Text="{Binding DungeonName}" FontSize="15" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
-                                            <TextBlock Text="{Binding HeaderSubtitle}" FontSize="12"
-                                                       Foreground="{ui:ThemeResource TextFillColorSecondaryBrush}" Margin="0,3,0,0"
-                                                       TextTrimming="CharacterEllipsis" />
+                                            <TextBlock Text="{Binding BossSubtitle}" FontSize="12" Margin="0,3,0,0"
+                                                       Foreground="{ui:ThemeResource TextFillColorSecondaryBrush}" TextTrimming="CharacterEllipsis" />
                                         </StackPanel>
                                         <Border Grid.Column="1" VerticalAlignment="Center" Margin="12,0,0,0" CornerRadius="10" Padding="9,3"
-                                                Background="{DynamicResource SystemFillColorSuccessBrush}"
-                                                Visibility="{Binding IsRecognized, Converter={StaticResource BoolToVis}}">
-                                            <TextBlock Text="已自动识别" FontSize="11" FontWeight="SemiBold" />
+                                                Background="{DynamicResource SubtleFillColorSecondaryBrush}">
+                                            <TextBlock Text="{Binding CheckedSummaryText}" FontSize="11"
+                                                       Foreground="{ui:ThemeResource TextFillColorSecondaryBrush}" />
                                         </Border>
                                         <Border Grid.Column="2" VerticalAlignment="Center" Margin="8,0,0,0" CornerRadius="10" Padding="9,3"
-                                                Background="{DynamicResource ControlFillColorDefaultBrush}"
-                                                Visibility="{Binding IsCurrentSeason, Converter={StaticResource BoolToVis}}">
-                                            <TextBlock Text="当前赛季" FontSize="11" Foreground="{ui:ThemeResource TextFillColorSecondaryBrush}" />
+                                                Background="{DynamicResource SystemFillColorSuccessBrush}"
+                                                Visibility="{Binding IsRecognized, Converter={StaticResource BoolToVis}}">
+                                            <TextBlock Text="已识别" FontSize="11" FontWeight="SemiBold" />
                                         </Border>
                                     </Grid>
                                 </ui:CardExpander.Header>

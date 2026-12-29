@@ -32,8 +32,6 @@ namespace TrustStar.Services.Implementations
         private static extern bool ShowWindow(IntPtr hWnd, int nCmdShow);
         [DllImport("user32.dll")]
         private static extern bool IsIconic(IntPtr hWnd);
-        [DllImport("user32.dll")]
-        private static extern void mouse_event(uint dwFlags, int dx, int dy, uint dwData, UIntPtr dwExtraInfo);
 
         private const uint WM_KEYDOWN = 0x0100;
         private const uint WM_KEYUP = 0x0101;
@@ -52,6 +50,7 @@ namespace TrustStar.Services.Implementations
 
         private readonly IConfigService _config;
         private readonly ILogService _log;
+        private bool _screenClickFaulted;
 
         public InputSimulationService(IConfigService config, ILogService log)
         {
@@ -73,6 +72,11 @@ namespace TrustStar.Services.Implementations
 
         public void ClickScreen(int screenX, int screenY)
         {
+            if (_screenClickFaulted)
+            {
+                _log.LogWarning("[输入故障] 屏幕点击存在未恢复的抬起故障，已跳过本次自动点击");
+                return;
+            }
             const int SmXVirtualScreen = 76;
             const int SmYVirtualScreen = 77;
             const int SmCxVirtualScreen = 78;
@@ -82,25 +86,67 @@ namespace TrustStar.Services.Implementations
             int vy = Win32Input.GetSystemMetrics(SmYVirtualScreen);
             int vw = Math.Max(1, Win32Input.GetSystemMetrics(SmCxVirtualScreen));
             int vh = Math.Max(1, Win32Input.GetSystemMetrics(SmCyVirtualScreen));
+            if (screenX < vx || screenY < vy || screenX >= vx + vw || screenY >= vy + vh)
+            {
+                _log.LogWarning($"[屏幕点击] 坐标 ({screenX},{screenY}) 超出虚拟屏幕范围，已跳过本次点击");
+                return;
+            }
             int nx = (int)Math.Round((screenX - vx) * 65535.0 / Math.Max(1, vw - 1));
             int ny = (int)Math.Round((screenY - vy) * 65535.0 / Math.Max(1, vh - 1));
 
             uint moveFlags = Win32Input.MOUSEEVENTF_MOVE | Win32Input.MOUSEEVENTF_ABSOLUTE | Win32Input.MOUSEEVENTF_VIRTUALDESK;
             SendSingleMouseInput(nx, ny, moveFlags);
             Thread.Sleep(25);
-            SendSingleMouseInput(0, 0, Win32Input.MOUSEEVENTF_LEFTDOWN);
-            Thread.Sleep(30);
-            SendSingleMouseInput(0, 0, Win32Input.MOUSEEVENTF_LEFTUP);
+
+            bool downMayHaveInjected = true;
+            InputInjectOutcome downOutcome = InputInjectOutcome.Failed;
+            try
+            {
+                downOutcome = SendSingleMouseInput(0, 0, Win32Input.MOUSEEVENTF_LEFTDOWN);
+                if (downOutcome == InputInjectOutcome.Failed)
+                {
+                    downMayHaveInjected = false;
+                    _log.LogWarning("[屏幕点击] 左键按下注入失败，本次点击未执行");
+                    return;
+                }
+                Thread.Sleep(PressHoldMs);
+            }
+            finally
+            {
+                if (downMayHaveInjected)
+                {
+                    bool upOk = false;
+                    for (int attempt = 0; attempt < 2 && !upOk; attempt++)
+                        upOk = SendSingleMouseInput(0, 0, Win32Input.MOUSEEVENTF_LEFTUP) == InputInjectOutcome.Success;
+                    if (!upOk)
+                    {
+                        _screenClickFaulted = true;
+                        _log.LogError("[输入故障] 屏幕点击左键抬起注入失败，可能遗留按下状态；已禁止后续自动点击，请检查游戏窗口与输入权限后重启程序");
+                    }
+                }
+            }
+
+            if (downOutcome == InputInjectOutcome.Unknown)
+                _log.LogWarning("[屏幕点击] 左键按下注入结果未知，已补发抬起");
         }
 
-        private static void SendSingleMouseInput(int dx, int dy, uint flags)
+        private static InputInjectOutcome SendSingleMouseInput(int dx, int dy, uint flags)
         {
-            var inputs = new Win32Input.INPUT[1];
-            inputs[0].type = Win32Input.INPUT_MOUSE;
-            inputs[0].U.mi.dx = dx;
-            inputs[0].U.mi.dy = dy;
-            inputs[0].U.mi.dwFlags = flags;
-            Win32Input.SendInput(1, inputs, Marshal.SizeOf(typeof(Win32Input.INPUT)));
+            try
+            {
+                var inputs = new Win32Input.INPUT[1];
+                inputs[0].type = Win32Input.INPUT_MOUSE;
+                inputs[0].U.mi.dx = dx;
+                inputs[0].U.mi.dy = dy;
+                inputs[0].U.mi.dwFlags = flags;
+                uint sent = Win32Input.SendInput(1, inputs, Marshal.SizeOf(typeof(Win32Input.INPUT)));
+                if (sent == 1) return InputInjectOutcome.Success;
+                return sent == 0 ? InputInjectOutcome.Failed : InputInjectOutcome.Unknown;
+            }
+            catch
+            {
+                return InputInjectOutcome.Unknown;
+            }
         }
 
         // ───────────── 按当前选择的驱动执行窗口输入 ─────────────
@@ -186,25 +232,76 @@ namespace TrustStar.Services.Implementations
 
         private void SendPhysicalClickWithRestore(IntPtr hwnd, int clientX, int clientY)
         {
+            if (!ClickGuard.TryCreate(hwnd, out var guard, out string reason)
+                || !ClickGuard.IsInsideClient(in guard, clientX, clientY, out reason))
+            {
+                _log.LogWarning($"[物理键鼠] 安全校验未通过，已跳过本次点击：{reason}");
+                return;
+            }
             if (!ForceForeground(hwnd)) return;
+            if (!ClickGuard.IsAlive(in guard, out reason))
+            {
+                _log.LogWarning($"[物理键鼠] 安全校验未通过，已跳过本次点击：{reason}");
+                return;
+            }
 
             var pt = new Win32Input.POINT { X = clientX, Y = clientY };
             if (!Win32Input.ClientToScreen(hwnd, ref pt)) return;
 
-            Win32Input.GetCursorPos(out var oldPoint);
+            bool hasOld = Win32Input.GetCursorPos(out var oldPoint);
+            bool downMayHaveInjected = false;
             try
             {
-                Win32Input.SetCursorPos(pt.X, pt.Y);
-                Thread.Sleep(50);
-                mouse_event(Win32Input.MOUSEEVENTF_LEFTDOWN, 0, 0, 0, UIntPtr.Zero);
-                Thread.Sleep(PressHoldMs);
-                mouse_event(Win32Input.MOUSEEVENTF_LEFTUP, 0, 0, 0, UIntPtr.Zero);
+                if (!TryPlaceCursor(pt.X, pt.Y, out reason))
+                {
+                    _log.LogWarning($"[物理键鼠] 安全校验未通过，已跳过本次点击：{reason}");
+                    return;
+                }
+                if (!ForceForeground(hwnd)) return;
+
+                try
+                {
+                    downMayHaveInjected = true;
+                    var down = Win32Input.MouseClick("Left", true);
+                    if (down == InputInjectOutcome.Failed)
+                    {
+                        downMayHaveInjected = false;
+                        _log.LogWarning("[物理键鼠] 左键按下注入失败，本次点击未执行");
+                        return;
+                    }
+                    Thread.Sleep(PressHoldMs);
+                    if (down == InputInjectOutcome.Unknown)
+                        _log.LogWarning("[物理键鼠] 左键按下注入结果未知，已补发抬起");
+                }
+                finally
+                {
+                    if (downMayHaveInjected)
+                    {
+                        bool upOk = false;
+                        for (int attempt = 0; attempt < 2 && !upOk; attempt++)
+                            upOk = Win32Input.MouseClick("Left", false) == InputInjectOutcome.Success;
+                        if (!upOk)
+                            _log.LogError("[输入故障] 物理键鼠左键抬起注入失败，可能遗留按下状态，请检查游戏窗口与输入权限后重启程序");
+                    }
+                }
                 Thread.Sleep(50);
             }
             finally
             {
-                Win32Input.SetCursorPos(oldPoint.X, oldPoint.Y);
+                if (hasOld) Win32Input.SetCursorPos(oldPoint.X, oldPoint.Y);
             }
+        }
+
+        private static bool TryPlaceCursor(int screenX, int screenY, out string reason)
+        {
+            reason = string.Empty;
+            for (int attempt = 0; attempt < 2; attempt++)
+            {
+                Win32Input.SetCursorPos(screenX, screenY);
+                Thread.Sleep(35);
+                if (ClickGuard.IsCursorAt(screenX, screenY, out reason)) return true;
+            }
+            return false;
         }
 
         // ───────────── 通用键鼠 ─────────────

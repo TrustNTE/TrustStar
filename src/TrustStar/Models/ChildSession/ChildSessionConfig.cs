@@ -12,6 +12,15 @@ namespace TrustStar.Models.ChildSession
         /// <summary>小窗模式的屏幕物理像素位置，和普通窗口分别记忆，切换模式时不会互相覆盖。</summary>
         public WindowPositionConfig? SmallWindowPosition { get; set; }
 
+        /// <summary>桌面分身窗口是否处于小窗口模式；窗口控制中心与启动页卡片共享并持久化该状态。</summary>
+        public bool SmallWindowModeEnabled { get; set; }
+
+        public const string CaptureStopBehaviorAutoStop = "自动停止";
+        public const string CaptureStopBehaviorPrompt = "弹窗提示";
+
+        /// <summary>截图引擎停止时对桌面分身的处理方式：自动停止 / 弹窗提示，默认弹窗提示。</summary>
+        public string CaptureStopBehavior { get; set; } = CaptureStopBehaviorPrompt;
+
         /// <summary>桌面分身窗口是否置顶；需要一边看分身画面一边操作主界面时保持置顶更方便。</summary>
         public bool TopmostEnabled { get; set; }
 

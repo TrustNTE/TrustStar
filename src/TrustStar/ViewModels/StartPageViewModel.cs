@@ -9,6 +9,7 @@ using TrustStar.Helpers;
 using TrustStar.Models;
 using TrustStar.Services.Interfaces;
 using TrustStar.ViewModels.ChildSession;
+using TrustStar.ViewModels.DriverTest;
 
 namespace TrustStar.ViewModels
 {
@@ -43,6 +44,7 @@ namespace TrustStar.ViewModels
         // 复用的现有 ViewModel
         public CaptureEngineViewModel CaptureEngine { get; }
         public ChildSessionCardViewModel ChildSessionCard { get; }
+        public DriverTestViewModel DriverTest { get; }
 
         [ObservableProperty] private string _currentBannerImage = "/Assets/Star01.png";
         [ObservableProperty] private string _statusText = "准备就绪，点击启动即可";
@@ -60,10 +62,12 @@ namespace TrustStar.ViewModels
             IDialogService dialog,
             IFileDialogService fileDialog,
             ILogBufferService logBuffer,
-            ILogOverlayService logOverlay)
+            ILogOverlayService logOverlay,
+            DriverTestViewModel driverTest)
         {
             CaptureEngine = captureEngine;
             ChildSessionCard = childSessionCard;
+            DriverTest = driverTest;
             _config = config;
             _log = log;
             _windows = windows;
@@ -154,13 +158,15 @@ namespace TrustStar.ViewModels
         private void OnCaptureEnginePropertyChanged(object? sender, PropertyChangedEventArgs e)
         {
             if (e.PropertyName is nameof(CaptureEngineViewModel.IsRunning)
+                or nameof(CaptureEngineViewModel.IsStarting)
                 or nameof(CaptureEngineViewModel.CaptureStatusText))
                 UpdateStatusText();
         }
 
         private void UpdateStatusText()
         {
-            StatusText = $"抓包：{CaptureEngine.CaptureStatusText} · 截图引擎：{(CaptureEngine.IsRunning ? "运行中" : "未运行")}";
+            string engine = CaptureEngine.IsRunning ? "运行中" : CaptureEngine.IsStarting ? "启动中" : "未运行";
+            StatusText = $"抓包：{CaptureEngine.CaptureStatusText} · 截图引擎：{engine}";
         }
 
         public void Dispose()

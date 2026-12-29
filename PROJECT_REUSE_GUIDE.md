@@ -110,9 +110,48 @@ _log.LogError("模板文件缺失，当前自动化流程已停止。");
 
 ---
 
+## 功能入口与启停判断硬性规范（开发者和 AI 必须遵守）
+
+> 本节是功能可用性判断的最高优先级约定，优先于其他章节、历史注释和上游项目写法。
+
+### 一句话原则
+
+**所有“功能能不能进入 / 启动 / 开启 / 预览”的前置判断，只由截图引擎是否运行决定；其它状态一律不准作为门槛。**
+
+### 1. 唯一判定入口与事实来源
+
+- 统一判定入口：`EngineGuard.IsReady` / `EngineGuard.EnsureReady()`；底层只认 `ICaptureEngineService.IsRunning`（截图引擎服务单例的真实运行态）。
+- 所有依赖截图能力的入口统一先过 `EngineGuard`，包括但不限于：DPS 统计（伤害排行窗口）、模组计算器窗口、副本监控页导航与启动/遮罩开关/预览/智能播报、实时触发开关、版本活动（异次元惩戒、软弹弹问答）、自动化（JS 脚本、调度器、录制回放）、驱动测试、开发者工具、图像编辑器热键。
+- 只要求截图引擎已启动即可点击/进入；**不得要求先进入游戏主界面、不得等待自动启动流程的界面检测结果、不得看玩家状态/场景识别/窗口绑定状态**。
+
+### 2. 禁止作为门槛的状态
+
+以下状态只能用于界面信息展示或具体数据源说明，**不能决定功能入口是否可用、按钮是否可点、流程是否启动**：
+
+- `IDpsEngine.IsCapturing`（抓包状态）、抓包网卡/设备状态；
+- `CaptureEngineViewModel.IsRunning` 等 ViewModel 显示态/乐观状态（点击后先置 `true`）；状态栏、按钮等显示必须直接镜像 `ICaptureEngineService.IsRunning`，不能反过来把 ViewModel 状态作为功能判定来源；
+- 玩家状态快照、场景识别、OCR/主界面检测结果；
+- 游戏窗口绑定状态、前台状态、进程状态（窗口与前台校验只在真正执行截图/输入动作时由对应服务处理）。
+
+例外：某个具体数据模式确实以对应数据源为输入时（例如「录制定位」需要抓包提供世界坐标），可以在进入该模式时检查该数据源是否就绪；但不得把该检查提前变成整个功能入口/启动按钮的门槛。
+
+### 3. 界面运行态必须与服务事实一致
+
+- 底栏「截图引擎：运行中 / 未运行」、截图卡片按钮、托盘菜单、子实例退出监听等运行态，一律读取 `ICaptureEngineService.IsRunning`（或其直接镜像），不得使用“点击即运行中”的乐观状态。
+- 自动启动等待阶段只能显示「启动中 / 等待游戏窗口」，不能显示「运行中」；截图引擎未真正 `Start()` 前，`EngineGuard` 必须判定未就绪。
+- 自动启动流程一旦检测到《星痕共鸣》游戏窗口就应立即启动截图引擎，不等待进入主界面或 OCR 界面检测完成；`CaptureEngineService.Start()` 只要求存在游戏窗口。
+
+### 4. 副本监控等业务的落地要求
+
+- 副本监控遮罩的显示/隐藏、定时刷新、预览、启动判断只看截图引擎运行状态（`ICaptureEngineService.IsRunning` / `EngineGuard.IsReady`），**不得再叠加 `IDpsEngine.IsCapturing`（抓包中）条件**；抓包状态只作为副标题文案展示。
+- 截图引擎停止时，业务按 `ICaptureBusinessModule.StopForCaptureEngineStopped()` 统一终止；不得因为抓包停止/开始去改变功能入口的可用性。
+
+---
+
 ## 目录
 
 - [日志功能硬性规范（开发者和 AI 必须遵守）](#日志功能硬性规范开发者和-ai-必须遵守)
+- [功能入口与启停判断硬性规范（开发者和 AI 必须遵守）](#功能入口与启停判断硬性规范开发者和-ai-必须遵守)
 - [1. 项目能力与复用边界](#1-项目能力与复用边界)
 - [2. 技术栈与工程结构](#2-技术栈与工程结构)
 - [3. 新机器快速启动](#3-新机器快速启动)
@@ -678,15 +717,16 @@ Assets/Data/DungeonMonitor/Dungeons/<副本名>/
 
 | 文件 | 作用 |
 | --- | --- |
-| `IForegroundInputGuard.cs` | 统一入口接口 + `ForegroundInputStrategy` 枚举 |
-| `ForegroundInputGuard.cs` | 实现：前台判断、策略执行、防误点校验、租约释放与焦点归还 |
+| `IForegroundInputGuard.cs` | 统一入口接口 + `ForegroundInputStrategy` 枚举；`TryClickWindowButton`、`IsInputFaulted`、`TryReleaseMouseButton` |
+| `ForegroundInputGuard.cs` | 实现：前台判断、策略执行、防误点校验、光标回读、注入结果校验、up 兜底与输入故障锁、租约释放 |
 | `ForegroundInputLease.cs` | 一次动作的前台租约（`IDisposable`） |
+| `Helpers/Input/Win32Input.cs` | 底层注入：`MouseClick` 返回 `Success / Failed / Unknown` 三态，`SendInput` / `SetCursorPos` 开启 `SetLastError` |
 
 设置项：设置页「窗口前台保护 → 游戏未在前台时」，配置字段 `AppConfig.RealtimeNotForegroundAction`（DI 单例：`IForegroundInputGuard → ForegroundInputGuard`）：
 
 | 值 | 含义 |
 | --- | --- |
-| `临时置顶`（`AppConfig.RealtimeNotForegroundActivate`，默认） | 临时 `SetWindowPos(HWND_TOPMOST)` 并激活游戏窗口后执行；执行完 `Dispose` 立即取消置顶（原本就置顶的窗口不取消），并把焦点归还给置顶前的原始窗口 |
+| `临时置顶`（`AppConfig.RealtimeNotForegroundActivate`，默认） | 临时 `SetWindowPos(HWND_TOPMOST)` 并激活游戏窗口后执行；执行完 `Dispose` 立即取消置顶（原本就置顶的窗口不取消），**不归还/切换焦点**——避免每次动作在游戏与原窗口间来回切前台导致闪烁和点击失效 |
 | `暂停等待`（`AppConfig.RealtimeNotForegroundPause`） | 轮询等待游戏窗口回到前台再执行；默认最多等 30 秒，超时或 `CancellationToken` 取消则本次不执行 |
 
 旧配置值「暂停并等待 / 自动切回游戏并继续」以及其它非法值由 `ConfigService.Load` 统一升级为默认「临时置顶」；策略实时读取配置，运行中切换立即生效。
@@ -716,17 +756,40 @@ if (lease == null) return; // 本次不执行
 Win32Input.KeyDown(vk);
 Thread.Sleep(holdMs);
 Win32Input.KeyUp(vk);
-// using 结束：自动释放临时置顶 + 归还原始焦点
+// using 结束：自动释放临时置顶（不归还焦点）
 ```
 
 行为约定（AI 修改时必须保持）：
 
 - `IsForeground(hwnd)` = `GetForegroundWindow() == hwnd`；已在前台直接放行，不置顶不等待。
-- 失败即跳过（fail-closed）：`Acquire` 返回 `null`、`TryPressKey` / `TryClickWindow` 返回 `false` 时本次动作没有发出，调用方不得推进状态；下一帧/下一轮重新识别到模板再调用即可。`Acquire` 可传 `waitTimeout`（`TimeSpan.InfiniteTimeSpan` 表示只靠取消结束）。
+- 失败即跳过（fail-closed）：`Acquire` 返回 `null`、`TryPressKey` / `TryClickWindow` / `TryClickWindowButton` 返回 `false` 时本次动作没有发出，调用方不得推进状态；下一帧/下一轮重新识别到模板再调用即可。`Acquire` 可传 `waitTimeout`（`TimeSpan.InfiniteTimeSpan` 表示只靠取消结束）。
 - 防误点校验：目标必须是《星痕共鸣》游戏窗口（进程 `Star`，或窗口类 `UnityWndClass` 且标题含「星痕共鸣」，见 `GameWindowFinder.IsGameWindow`）；窗口存活、未最小化、客户区尺寸有效；点击坐标必须在客户区内；等待/置顶结束后执行前再校验一次窗口与前台状态。
+- **输入注入校验（P0）**：`TryClickWindowButton` 在光标移动后 `GetCursorPos` 回读（2px 容差、最多 2 次），不到点跳过并记 WARN；按下前再次确认前台；`Win32Input.MouseClick` 区分 `Success / Failed / Unknown`，`SendInput` 成功只代表事件已注入输入流，**不代表游戏已处理**；按下到抬起保持时长读取 `AppConfig.ClickHoldMs`（默认 20ms，范围 5–500ms）。
+- **up 兜底与输入故障锁**：调用按下前先按“可能已注入”置位，`finally` 必执行抬起（含结果未知时补发）；`down` 明确失败记 WARN 且不判成功；抬起最多再补发一次，仍失败/未知记独立 ERROR、置 `IsInputFaulted` 故障锁并禁止后续自动点击，需重启程序恢复。`InputRouter` 的点击、拖拽抬起与 `InputSimulationService.ClickScreen` 也接入了同一原则。
 - 临时置顶失败（前台锁/句柄失效）会撤销本次加的置顶并返回 `null` / `false`，不盲发输入。
-- 归还焦点是 best-effort：仅当当前前台仍是游戏窗口时才尝试 `SetForegroundWindow(原前台窗口)`（失败再 `AttachThreadInput` 重试）；动作期间用户自己切到别的窗口则不去抢回。
-- 日志：不新增 INFO；过程详情（策略、坐标、原前台句柄、置顶结果）写 DEBUG；等待超时、置顶失败、安全校验未通过、目标不是游戏窗口写 WARN（置顶失败 5 秒内节流一条 WARN）。
+- 释放只取消置顶、不归还焦点：租约 `Dispose` 只对临时置顶做 `SetWindowPos(HWND_NOTOPMOST, SWP_NOACTIVATE)`，不把焦点还给原窗口；后续动作游戏仍在前台直接放行，避免频繁切换前台造成窗口闪烁与点击失效（用户实测：归还窗口会导致点击过快时点击失败）。
+- 日志：不新增 INFO；过程详情（策略、坐标、置顶结果、注入结果）写 DEBUG；等待超时、置顶失败、安全校验未通过、目标不是游戏窗口、注入失败、输入故障写 WARN / ERROR（置顶失败 5 秒内节流一条 WARN）。
+
+### 6.9 点击效果校验（`Services/ClickVerification/`，与注入校验分层）
+
+`SendInput` 成功不等于按钮生效；点击后是否生效必须由业务层按画面新帧确认。通用校验内核位于 `Services/ClickVerification/`：
+
+| 文件 | 作用 |
+| --- | --- |
+| `ClickEffectSpec.cs` | 声明点击后期望效果（`Func<Mat,bool>`）、整体超时 `TimeoutMs`、帧停滞超时 `FrameTimeoutMs`、连续确认帧数 `ConfirmFrames` |
+| `ClickEffectWatch.cs` | 非阻塞轮询器：只接受**帧序号大于基准序号且截帧时间不早于点击完成时刻**的新帧；连续 N 张新帧满足才 `Confirmed`；持续有新帧但到截止未满足返回 `TimedOut`，帧流停滞超时独立返回 `NoNewFrame` |
+| `IClickEffectVerifier.cs` / `ClickEffectVerifier.cs` | 点击前预检 `IsAlreadySatisfied` + 点击后 `Begin`；DI 注册为 Singleton |
+| `ClickEffectStatus.cs` | `ClickEffectStatus`（`NotRequested / Confirmed / AlreadySatisfied / TimedOut / NoNewFrame / Cancelled / Skipped`）、`ClickEffectPollResult`、`ClickResult(DispatchOk, Effect)` |
+
+业务接入约定：
+
+- 点击注入成功（`DispatchOk`）后不直接推进状态，必须创建 `ClickEffectWatch` 并每 tick 轮询；确认后才推进，`NotRequested` 用于未要求效果校验，`Skipped` 用于注入失败未执行校验。
+- 点击前先做效果预检；若预期效果已成立，跳过点击并直接恢复/推进状态，不照常点击后靠新帧确认。
+- 识别点击是否生效要结合控件自身语义：例如异次元「导航」点击后按钮应立即消失，当前方案为模板连续稳定命中约 0.45s 后再点击（避开面板刚出现/地图过渡期吞点击），点击注入后用点击后的新帧确认 `Btu_Carnival_Nav` 在 ROI 内连续 2 帧消失即判定生效；自动寻路的坐标/位移是异步结果（可能延迟或抓包缺失），不作为点击生效的必要条件。仅靠模板消失容易与加载、遮挡、识别失败混淆的按钮仍需使用复合条件。
+- 超时重试前必须四项复核：仍在当前步骤/界面、有新鲜帧、预期效果仍未出现、被点击控件仍在且允许重试；复核发现界面已切换则转状态恢复，不重击旧坐标。
+- 帧停滞 `NoNewFrame` 时暂停重试并记 WARN，不得因拿不到校验帧而反复盲点。
+- 取帧通过业务自己的双缓冲/截图回调获取 `Mat`，只在校验调用期间使用，不跨线程持有或释放。
+- 目前仅异次元「导航」一个点击点接入完整闭环（`YiciyuanAutomationService.TickClickNavWithVerification` 等）；其余三个导航点击点及 P2（实时触发、自救、JS 脚本）待扩展，扩展时应优先把重试/复核/恢复控制流从业务抽到 `ClickVerification` 复用。
 
 ---
 
@@ -795,7 +858,7 @@ Win32Input.KeyUp(vk);
 - 玩家头像：放入运行目录 `Assets/Avatars/`，命名为 `{UID}.png`、`jpg`、`jpeg`、`webp` 或 `bmp`。
 - 问答语音：`Assets/Data/softball/voice/` 下放 `correct.*` 和 `wrong.*`；缺失时可回退系统 TTS。
 - 副本语音：优先放各副本自己的 `voice/` 目录。
-- 软件内文档：放 `Assets/Docs/*.md`，由内置文档阅读器打开。
+- 软件内文档：放 `Assets/Docs/*.md`（csproj 通配复制，新增 md 不用改 csproj），由内置文档阅读器打开。**写作样式与「文档」按钮的调用接线方法见根目录 `AGENTS.md` 第 7 章**：完整指南用 `DocViewerWindow.ShowDoc(标题, 文件名, 兜底提示)` 或 `IWindowService.ShowDocViewerDialog`，简短说明用 `_dialog.ShowInfo`；样式以 `mouse-drive.md`、`hotkey-guide.md` 为样板。
 - 活动、主界面、自救模板：放 `Assets/RealtimeTriggers/` 对应子目录，并同步代码中的模板目录和 ROI 约定。
 
 第三方游戏图标、字体、语音和素材的版权不因仓库代码采用 MIT 就自动转为 MIT。公开复用或再分发前应单独确认授权。
@@ -846,13 +909,14 @@ services.AddTransient<MyFeaturePage>();
 
 必须同时处理：
 
-- 截图引擎未启动时的引导，参考 `EngineGuard`。
+- 截图引擎未启动时的引导，参考 `EngineGuard`；功能入口/启动/预览/开关的前置判断只能由截图引擎判定（见顶部「功能入口与启停判断硬性规范」），不得用抓包、玩家状态、界面检测或 ViewModel 乐观状态作门槛。
 - `TriggerDemand` 的申请与释放。
 - `FrameMatCaptured` 的帧生命周期。
 - 1080P 标准帧与实际点击坐标转换。
 - `ICaptureBusinessModule.StopForCaptureEngineStopped()`。
 - 自动化任务互斥、取消令牌、停止时释放按键。
 - 游戏不在前台时的策略：统一走 `IForegroundInputGuard`（见 6.8）。
+- 点击后若需确认按钮生效：按 6.9 用 `IClickEffectVerifier` / `ClickEffectWatch` 以点击后的新帧做效果校验，不要靠固定 `Thread.Sleep` 或单次旧帧判断。
 - 模板缺失、ROI 越界、OCR 失败和识别超时。
 - 页面未打开时是否仍需后台运行。
 - 模板命中状态、相似度、ROI、点击目标和全部坐标只写 DEBUG；INFO 只在动作实际执行后说明执行了什么。
@@ -1005,30 +1069,35 @@ git push origin v0.1.0
 4. 检查 exe 名、版本、更新器固定版本、实际哈希和程序集内注入值。
 5. 生成 `TrustStar_vX.Y.Z.zip` 并计算 SHA256（哈希只写入 `notice.json`，不生成 `.sha256` 资产）。
 6. 编译 `TrustStar-setup-vX.Y.Z.exe`。
-7. 生成并保留历史版本哈希的 `notice.json`（`version` / `release_note` / `download_url_template` / `sha256`，当前不写 `manifest_*` 字段）。
-8. tag 触发时创建 Release，只上传两个资产：`TrustStar_vX.Y.Z.zip` 与 `TrustStar-setup-vX.Y.Z.exe`，并把 `notice.json` 提交回 `main`。
-9. 手动 `workflow_dispatch` 只上传 workflow artifact，不创建 Release，也不回写更新清单。
+7. 生成并保留历史版本哈希的 `notice.json`（`version` / `release_note` / `download_url_template` / `cnb_download_url_template` / `download_urls` / `sha256`），主程序版本、下载模板和资产命名统一由 tag 控制。
+8. tag 触发时创建 Release（正文写入更新说明），只上传两个资产：`TrustStar_vX.Y.Z.zip` 与 `TrustStar-setup-vX.Y.Z.exe`，并把 `notice.json` 提交回 `main`。
+9. 再触发 `mirrorchyan_release.yml` 上传 zip / exe 到 Mirror酱（RID `TrustStar`，`TrustStar-setup-*.exe` 对应 win/x64，`TrustStar_*.zip` 对应 win/空 arch），并触发 `mirrorchyan_release_note.yml` 同步更新日志。
+10. 手动 `workflow_dispatch` 只上传 workflow artifact，不创建 Release，也不回写更新清单。
 
 注意：
 
 - tag 应打在 `main` 最新提交上，否则自动回写 `main` 可能失败。
-- 工作流需要 `contents: write`。
+- 工作流需要 `contents: write` 与 `actions: write` 权限（后者用于触发 Mirror酱工作流）。
+- 两个 Mirror酱工作流通过 `github.repository_owner == 'TrustNTE'` 限制仅仓库所有者可运行，需要配置 Actions Secret `MirrorChyanUploadToken`。
 - 其他 CI 环境若设置 `CI=true`，主项目会强制要求 `UpdaterSha256`，这是 fail-closed 守卫，不要绕过。
 - **Release 下载页固定只保留两个资产**：完整更新包 zip 和安装包 exe；不发布 `.sha256`、`notice.json`、增量清单、`f_*` 分片或单独更新器。
-- 当前工作流不会生成热更新清单或补丁文件，也不会写入 `updates` 分支。
+- CNB 侧增量清单与变化文件放在 `updates` 分支，不增加 GitHub / CNB Release 下载页的资产数量。
 
 ### 10.4 更新链路与保留数据
 
 正常更新链路：
 
 ```text
-主程序读取 main 分支 notice.json（raw.githubusercontent.com）
+主程序读取 main 分支 notice.json（CNB raw 优先，失败自动切 GitHub raw）
   → 比较程序集版本与可选灰度 gray
-  → 创建带 30 分钟过期时间的 HMAC 更新令牌
+  → 更新窗口：CNB 国内镜像（主渠道，优先清单增量）/ GitHub Releases（浏览器打开完整包页面）/ Mirror酱 / 网盘 / QQ群
+  → 创建带 30 分钟过期时间的 HMAC 更新令牌（清单地址 + 清单 SHA256；同时附完整 zip 回退令牌）
   → 校验本地更新器 SHA256（正式构建）
   → 启动 TrustStar.update.exe 并退出主程序
-  → 更新器验证令牌、下载域名白名单、过期时间
-  → 无 manifest 字段：下载完整 zip → 校验整包 SHA256 → 校验 zip 结构 → 解压
+  → 更新器验证令牌、下载域名白名单（含 cnb.cool）、过期时间
+  → 有 manifest 字段：校验 files.json SHA256 → 逐文件比对本地哈希，只下载变化文件
+  → 清单下载 / 校验 / 增量任一步失败：回退完整 zip（优先清单 full，其次 --fallback 令牌）
+  → 无 manifest 字段（例如 GitHub 兜底通知）：直接下载完整 zip → 校验整包 SHA256 → 校验 zip 结构 → 解压
   → 备份并替换文件；失败按 journal 回滚
   → 启动新主程序
   → 主程序把 TrustStar.update.exe.new 按内容落地为正式更新器
@@ -1036,40 +1105,37 @@ git push origin v0.1.0
 
 当前实际行为：
 
-- `notice.json` 目前只有 `version`、`release_note`、`download_url_template`、`sha256`，没有 `manifest_url_template` / `manifest_sha256`，客户端始终走完整包更新。
-- 每次发版哪怕只改代码，也会重新生成完整 zip 并上传；玩家每次都要下载完整 zip 并校验整包 SHA256。
-- 以 `v0.0.12` 为例：zip 约 307.8MB，安装包约 234.8MB；zip 解压后约 332MB，主要由主程序单文件 exe（约 148MB）、更新器 exe（约 75MB）、更新器副本 `.new`（约 75MB）和 `Assets`（约 34MB）组成。
-- 更新时保留或跳过：`config.json`、`Logs/`、`UserData/`、`Data/`、正在运行的 `TrustStar.update.exe`。
+- 更新提示主源顺序为 CNB raw（`https://cnb.cool/TrustNTE/TrustStar/-/git/raw/main/notice.json`）→ GitHub raw，每个源单独 4 秒超时，任一源失败或内容异常时自动尝试下一个源；全部失败才提示网络错误。
+- `notice.json` 解析字段：`version`、`release_note`、`download_url_template`、`cnb_download_url_template`、`download_urls { github, cnb }`、`sha256[version]`、`manifest { url, sha256 }`；同时兼容旧的 `manifest_url_template` / `manifest_sha256` 字段。主下载地址取 CNB，GitHub 仅作浏览器外链入口。
+- 更新弹窗与 TrustNTE 对齐：CNB 国内镜像（`cn.png`，文案「国内直连，优先增量更新，只下载变化文件」）、GitHub Releases（`icon_github.png`，仅 `Process.Start` 打开 releases 页面）、Mirror酱、网盘加速下载（蓝奏云 / 夸克 / 百度）、QQ 群 554037350（<https://qm.qq.com/q/hCqYILN8fS>），底部「跳过此版本 / 不再提示 / 取消」。
+- `UpdateWindowViewModel.BuildUpdaterArgs`：始终构造完整包令牌 `--fallback`；有 manifest 时传 `-I --source cnb --manifest="<清单令牌>" --fallback="<完整包令牌>"`，无 manifest 时传 `-I --source cnb --manifest="<完整包令牌>"`。
+- 更新器把 `.json` 结尾的 `--manifest` 识别为清单：清单下载、校验（≤20MB、≤5000 条）和增量准备整体包在 try 中，任一步异常都回退完整 zip；优先使用清单的 `full`，其次使用 `--fallback` 令牌；完整 zip 仍校验 SHA256、zip 结构与回滚日志。
+- 旧版客户端（v0.0.12 及更早）的更新器白名单不含 `cnb.cool` 且不支持 `--fallback`，无法直接验证 CNB 清单，需手动升级一次到 v0.0.13；从 v0.0.13 起才具备 CNB 增量与失败回退能力。
+- 每次发版仍会重新生成完整 zip 并上传 Release（GitHub 与 CNB 各一份，供安装包用户和增量失败兜底）；清单模式下玩家只下载变化文件。
+- 以 `v0.0.12` 为例：zip 约 307.8MB，安装包约 234.8MB；zip 解压后约 332MB，主要由主程序单文件 exe（约 148MB）、更新器 exe（约 75MB）、更新器副本 `.new`（约 75MB）和 `Assets`（约 34MB）组成。当前主程序是自包含单文件 exe，只改代码也会重建整个 exe 作为「变化文件」，所以单次增量通常仍需下载约 148MB 主程序；要真正只下几 MB，需要额外采用二进制差分补丁或拆分业务 DLL、改为非单文件发布。
+- 更新时保留或跳过：`config.json`、`Logs/`、`UserData/`、`Data/`、`TrustStar.update.exe`、`TrustStar.update.pdb`；**不要跳过 `TrustStar.update.exe.new`**（它是随包附带的新更新器副本）。
 - `TrustStar.update.exe.new` 由主程序启动时比对内容：与现有更新器不同则替换，相同则保留，避免重复写盘。
 
-### 10.5 热更新分支 `updates`（已建，尚未接入发布流程）
+### 10.5 CNB 旁路清单式增量发布（方案 A，已接入）
 
-为在不增加 Release 下载页文件的前提下支持代码热更新，仓库已建立独立 orphan 分支 `updates`（与 `main` 无共同历史，不存放源码）：
+单仓库双分支双通道：`main` 存源码 + `notice.json`；orphan 分支 `updates` 存根目录 `files.json` 清单与 `v{version}/files/...` 变化文件；Releases 只放完整包 zip 与安装包 exe。
 
-- 存放约定：`vX.Y.Z/files.json` 为增量清单，同目录存放本版变化文件或补丁；详见该分支 `README.md`。
-- 在线地址模板：`https://raw.githubusercontent.com/TrustNTE/TrustStar/updates/v{version}/files.json`
-- 更新器与主程序现有代码已支持增量清单，且 `raw.githubusercontent.com` 已在域名白名单内：
-  - `UpdateService` 读取 `notice.json` 的 `manifest_url_template`（替换 `{version}`）与 `manifest_sha256[version]`。
-  - `UpdateWindowViewModel.BuildUpdaterArgs`：清单地址与清单 SHA256 均有效时优先走清单令牌；否则走完整 zip 令牌。
-  - 更新器把以 `.json` 结尾的地址识别为清单：校验清单 SHA256（≤20MB、≤5000 条）→ 按本地文件哈希只下载缺失或变化的文件（每个文件地址需通过域名白名单）→ 走同一套备份、替换、回滚流程。
-  - 增量任一步失败，自动回退到清单里的 `full` 完整 zip；没有清单字段时同样走完整 zip。
+涉及文件：
 
-`notice.json` 启用热更新时的字段示例：
+- `.cnb.yml`：CNB 流水线（每天 04:17 定时 + `web_trigger_publish` + `api_trigger_publish`），运行 `python tools/cnb/publish_incremental.py --cnb-token "$CNB_TOKEN"`。
+- `tools/cnb/publish_incremental.py`：移植自 TrustNTE 的旁路清单式增量发布脚本，已适配 TrustStar 资产名（`TrustStar_v{version}.zip` / `TrustStar-setup-v{version}.exe`）与跳过规则（`config.json`、`TrustStar.update.exe`、`TrustStar.update.pdb`；目录 `Logs` / `log` / `UserData` / `Data`；不跳过 `TrustStar.update.exe.new`）。
+- `updates` 分支：`files.json` 位于分支根目录，变化文件按 `v{version}/files/<相对路径>` 存放；manifest 的下载地址使用固定 commit 的 CNB raw URL：
+  `https://cnb.cool/TrustNTE/TrustStar/-/git/raw/<updates分支commit>/files.json`
+- 注意 CNB raw 正确格式是 `/-/git/raw/...`，`/-/raw/...` 返回 HTML 页面不可用。
 
-```json
-{
-  "version": "0.0.13",
-  "release_note": "版本 v0.0.13 更新",
-  "download_url_template": "https://github.com/TrustNTE/TrustStar/releases/download/v{version}/TrustStar_v{version}.zip",
-  "sha256": {
-    "0.0.13": "<完整 zip 的 SHA256>"
-  },
-  "manifest_url_template": "https://raw.githubusercontent.com/TrustNTE/TrustStar/updates/v{version}/files.json",
-  "manifest_sha256": {
-    "0.0.13": "<files.json 的 SHA256>"
-  }
-}
-```
+发布脚本流程：
+
+1. 读取 GitHub Release（默认 `TrustNTE/TrustStar` 最新 Release 或 `--version` 指定版本）。
+2. 在 CNB 确保 tag / Release 存在，把 zip 与 exe 同步到 CNB Release（资产名、大小一致时跳过上传）。
+3. 解压完整包逐文件计算 SHA256，跳过更新器不会替换的文件/目录。
+4. 与 `updates` 分支上一版 `files.json` 比对，只把新增或变化的文件推到 `updates` 分支的 `v{version}/files/...`，并重写根目录 `files.json`（包含 `version`、`full { url, sha256, size }`、`files [{ path, size, sha256, url }]`）。
+5. 用 `updates` 分支最新 commit 的固定 raw URL 和 `files.json` SHA256 回写 CNB `main` 的 `notice.json`：`download_url_template` 与 `cnb_download_url_template` 指向 CNB Release，`download_urls` 同时写 CNB / GitHub，写 `sha256[version]` 与 `manifest { url, sha256 }`；保留已有 `release_note`，仅在没有时用 Release 正文兜底。
+6. 首次建立基线（不写 notice）：`python tools/cnb/publish_incremental.py --cnb-token "$CNB_TOKEN" --seed-only --version 0.0.12`。
 
 热更新清单 `files.json` 结构：
 
@@ -1077,7 +1143,7 @@ git push origin v0.1.0
 {
   "version": "0.0.13",
   "full": {
-    "url": "https://github.com/TrustNTE/TrustStar/releases/download/v0.0.13/TrustStar_v0.0.13.zip",
+    "url": "https://cnb.cool/TrustNTE/TrustStar/-/releases/download/v0.0.13/TrustStar_v0.0.13.zip",
     "sha256": "<完整 zip 的 SHA256>",
     "size": 0
   },
@@ -1086,18 +1152,13 @@ git push origin v0.1.0
       "path": "变化文件的相对安装路径",
       "size": 0,
       "sha256": "<文件 SHA256>",
-      "url": "https://raw.githubusercontent.com/TrustNTE/TrustStar/updates/v0.0.13/<文件名>"
+      "url": "https://cnb.cool/TrustNTE/TrustStar/-/git/raw/<updates分支commit>/v0.0.13/files/<相对路径>"
     }
   ]
 }
 ```
 
-尚未接入的部分与限制：
-
-- 当前 `publish.yml` 不生成 `files.json`、不上传变化文件、不写 `notice.json` 的 `manifest_*` 字段，因此热更新尚未生效。
-- 当前主程序是自包含单文件 exe（约 148MB），只改代码也会重建整个 exe；即使启用清单，也只能把下载量从约 308MB 降到约 148MB 加变化资源。要真正只下几 MB，需要额外采用二进制差分补丁或拆分业务 DLL、改为非单文件发布。
-- 某次版本新增较大资源或不需要热更新时，不写 `manifest_*` 字段即可整包更新。
-- `updates` 分支里只放小体积热更新文件，建议单个补丁控制在 20MB 内，不放完整 zip、安装包或更新器本体。
+注意：`updates` 分支只放清单与变化文件，不放完整 zip、安装包或更新器本体；CNB Release 仍只有 zip 与 exe 两个资产。
 
 ### 10.6 本地联调更新器
 
@@ -1153,6 +1214,8 @@ dotnet build .\TrustStar.sln -c Release
 - [ ] JS 停止、宏停止、调度器停止都能释放按住的键。
 - [ ] 模板路径穿越和文件路径穿越被拦截。
 - [ ] 缺少模板、模型或语音时有可诊断日志。
+- [ ] 点击注入前经安全校验与光标回读；按下后无论异常都执行抬起兜底；抬起失败进入输入故障锁并禁止后续自动点击。
+- [ ] 要求效果校验的点击在注入成功后等待新帧确认，超时能复核重试、`NoNewFrame` 不盲点、旧帧/点击前已满足条件不误判成功。
 
 ### 11.5 发布与更新回归
 
@@ -1225,13 +1288,14 @@ dotnet build .\TrustStar.sln -c Release
 
 ### 13.2 更新源与安全配置
 
-- `UpdateService.cs` 中的远端 `notice.json` 地址。
-- `notice.json` 中的 Release 下载模板和 `manifest_url_template`（热更新指向 `updates` 分支）。
-- `.github/workflows/publish.yml` 中的仓库、版本和资产逻辑。
-- `updates` 热更新分支（独立 orphan 分支，存放 `vX.Y.Z/files.json` 与补丁文件）。
-- `UpdateToken.cs` 中的共享签名密钥与下载域名白名单。
-- Mirror 酱资源 ID、字体下载地址、社区或网盘链接。
-- 新项目的 Release 权限和 `main` 分支写回权限。
+- `UpdateService.cs` 中的远端 `notice.json` 地址与主源顺序（CNB raw 优先、GitHub raw 兜底）。
+- `notice.json` 中的 Release 下载模板（`download_url_template` / `cnb_download_url_template` / `download_urls`）和 `manifest { url, sha256 }`（CNB `updates` 分支固定 commit 的根目录 `files.json`）。
+- `.github/workflows/publish.yml` 与 `mirrorchyan_release*.yml` 中的仓库、版本、资产逻辑与 `MirrorChyanUploadToken` Secret。
+- `.cnb.yml` 与 `tools/cnb/publish_incremental.py` 中的仓库名、资产名、跳过规则、CNB Release 与 `updates` 分支逻辑。
+- `updates` 旁路分支（独立 orphan 分支，根目录 `files.json` + `vX.Y.Z/files/...` 变化文件）。
+- `UpdateToken.cs` 中的共享签名密钥与下载域名白名单（`cnb.cool`、`raw.githubusercontent.com` 等）。
+- Mirror 酱资源 ID（`TrustStar`）、字体下载地址、社区或网盘链接、QQ 群链接（<https://qm.qq.com/q/hCqYILN8fS>）。
+- 新项目的 Release 权限、`main` 分支写回权限与 `actions: write` 触发权限。
 
 **Fork 后必须切断原项目更新源。**否则原项目发布新版本时，可能把你的修改版替换成上游程序。
 
@@ -1258,7 +1322,7 @@ dotnet build .\TrustStar.sln -c Release
 7. **原生可移植性**：当前 DLL 为 Windows x64、MSVC、AVX2；改 C ABI 时必须同步 C#。
 8. **OCR 能力边界**：当前是单行识别，不是通用检测识别一体化 OCR。
 9. **当前 GPU 默认未启用**：保留源码不等于默认可用，不应在发布说明中夸大。
-10. **异次元活动仍有未完事项**：`Assets/Docs/yiciyuan-guide.md` 明确记录报名交互模板 / ROI、部分移动接入和参数实机校准等待办；复用前先读该文档末尾限制。
+10. **异次元活动与点击校验仍有未完事项**：`Assets/Docs/yiciyuan-guide.md` 记录当前点击效果校验仅接入「导航」一个点击点，其余导航点击点（前往嘉年华 / 切换到异次元 / 立即前往）和 P2（实时触发、自救、JS 脚本）待扩展；扩展前先读该文档与 6.9。
 11. **内置文档可能含上游历史描述**：特别是输入驱动、其他游戏能力或 TrustNTE 命名；当前 TrustStar 行为以代码和实际界面为准。
 12. **没有完整自动化测试安全网**：修改协议、更新器、桌面分身和输入系统后必须扩大回归范围。
 

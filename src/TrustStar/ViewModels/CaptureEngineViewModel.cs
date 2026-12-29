@@ -5,11 +5,13 @@ using System.Windows.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using TrustStar.Helpers.Presentation;
+using TrustStar.Models.ChildSession;
 using TrustStar.Models.Input;
 using TrustStar.Models.PlayerState;
 using TrustStar.Services.Capture;
 using TrustStar.Services.ChildSession;
 using TrustStar.Services.Interfaces;
+using TrustStar.Views.Windows;
 
 namespace TrustStar.ViewModels
 {
@@ -67,6 +69,7 @@ namespace TrustStar.ViewModels
         [ObservableProperty] private string _captureStatusText = "未抓包";
 
         [ObservableProperty] private bool _isRunning;
+        [ObservableProperty] private bool _isStarting;
         [ObservableProperty] private string _startButtonText = "启动";
         [ObservableProperty] private string _statusText = "未运行";
         [ObservableProperty] private string _fpsText = "0 FPS";
@@ -80,6 +83,8 @@ namespace TrustStar.ViewModels
 
         public Visibility PreviewPlaceholderVisibility => (!IsRunning || ScreenSource == null) ? Visibility.Visible : Visibility.Collapsed;
         public Visibility PipPlaceholderVisibility => ScreenSource == null ? Visibility.Visible : Visibility.Collapsed;
+        /// <summary>截图卡片按钮是否处于可停止状态（截图引擎运行中、自动启动等待中或抓包中）；不参与任何功能入口判断。</summary>
+        public bool IsToggleActive => IsRunning || IsStarting || IsPacketCapturing;
         public string PipTitleText => "星痕共鸣（后台画中画）";
 
         private bool PreviewDemand => ShowPreviewWindow || _pipVisible;
@@ -205,9 +210,20 @@ namespace TrustStar.ViewModels
 
         partial void OnIsRunningChanged(bool value)
         {
-            StartButtonText = value ? "停止" : "启动";
             OnPropertyChanged(nameof(PreviewPlaceholderVisibility));
             UpdateRuntimeTimers();
+            RefreshToggleState();
+        }
+
+        partial void OnIsStartingChanged(bool value) => RefreshToggleState();
+
+        partial void OnIsPacketCapturingChanged(bool value) => RefreshToggleState();
+
+        private void RefreshToggleState()
+        {
+            OnPropertyChanged(nameof(IsToggleActive));
+            string text = IsToggleActive ? "停止" : "启动";
+            if (StartButtonText != text) StartButtonText = text;
         }
 
         private void OnFpsTimerTick(object? sender, EventArgs e)
@@ -282,7 +298,7 @@ namespace TrustStar.ViewModels
             _config.Save();
             _log.LogInfo($"[设置] 同时启用抓包工具：{(enabled ? "开启" : "关闭")}");
 
-            if (!IsRunning) return;
+            if (!IsToggleActive) return;
             if (enabled) { if (!IsPacketCapturing) StartPacketCapture(); }
             else if (IsPacketCapturing) StopPacketCapture();
         }
@@ -357,9 +373,9 @@ namespace TrustStar.ViewModels
         /// <summary>截图引擎可能被实时触发服务在后台自动启动/停止，这里同步启动页的按钮、状态和预览占位。</summary>
         private void SyncCaptureRuntimeState()
         {
+            // 运行态唯一以截图引擎服务真实状态为准，不再保留点击后的乐观状态；自动启动等待阶段由 IsStarting 单独表达。
             bool running = _capture.IsRunning;
-            // 自动启动流程期间按钮已提前进入「停止」态，游戏窗口绑好前截图服务尚未运行，不能被这里改回「启动」
-            if (_autoStartCts == null && IsRunning != running) IsRunning = running;
+            if (IsRunning != running) IsRunning = running;
             if (running)
             {
                 SetRunningStatus();
@@ -443,9 +459,6 @@ namespace TrustStar.ViewModels
 
             _config.Save();
 
-            // 点击启动立即进入运行态：按钮马上变成红色「停止」，启动/唤醒游戏与绑定窗口在后台流程中继续
-            IsRunning = true;
-
             if (!_config.Current.StartGameTogether)
             {
                 StartCaptureNow();
@@ -503,6 +516,7 @@ namespace TrustStar.ViewModels
 
         private void StopCaptureAndPacket()
         {
+            var captureWasRunning = _capture.IsRunning;
             StopPacketCapture();
             _capture.Stop();
             IsRunning = false;
@@ -513,19 +527,41 @@ namespace TrustStar.ViewModels
             ScreenSource = null;
             OnPropertyChanged(nameof(PreviewPlaceholderVisibility));
             OnPropertyChanged(nameof(PipPlaceholderVisibility));
-            StopChildSessionAfterCaptureStop();
+            if (captureWasRunning) HandleChildSessionAfterCaptureStop();
         }
 
         /// <summary>
-        /// 停止截图引擎时同步关闭桌面分身：主实例退出截图流程后不再需要子会话，
-        /// 拖到后台或退出时继续残留分身会占用会话并让下次启动误判为仍在运行。
+        /// 截图引擎停止后按设置处理桌面分身：自动停止，或弹窗询问是否停止；仅在归属本程序的分身仍在运行时处理，
+        /// 避免没有桌面分身时停止截图也被无意义弹窗打断。
         /// </summary>
-        private void StopChildSessionAfterCaptureStop()
+        private void HandleChildSessionAfterCaptureStop()
         {
             // 子实例本身运行在桌面分身里，不能自己注销掉宿主会话。
-            if (App.IsChildSessionInstance) return;
+            if (App.IsChildSessionInstance || !_childSession.HasActiveChildSession()) return;
 
-            _ = StopChildSessionAfterCaptureStopAsync();
+            if (string.Equals(_childSession.CaptureStopBehavior,
+                    ChildSessionConfig.CaptureStopBehaviorAutoStop, StringComparison.Ordinal))
+            {
+                _log.LogInfo("[桌面分身] 截图引擎已停止：按设置自动停止桌面分身");
+                _ = StopChildSessionAfterCaptureStopAsync();
+                return;
+            }
+
+            try
+            {
+                var stopChildSession = UiMessageBox.Confirm(
+                    "截图引擎已停止",
+                    "截图引擎已停止，桌面分身仍在运行。是否停止桌面分身？",
+                    "停止桌面分身",
+                    "保持运行");
+                _log.LogInfo($"[桌面分身] 截图引擎已停止：弹窗提示，用户选择{(stopChildSession ? "停止桌面分身" : "保持桌面分身运行")}");
+                if (stopChildSession)
+                    _ = StopChildSessionAfterCaptureStopAsync();
+            }
+            catch (Exception exception)
+            {
+                _log.LogWarning($"[桌面分身] 截图引擎停止后弹出桌面分身提示失败：{exception.GetBaseException().Message}");
+            }
         }
 
         private async Task StopChildSessionAfterCaptureStopAsync()
@@ -561,7 +597,6 @@ namespace TrustStar.ViewModels
             else
             {
                 IsRunning = false;
-                StartButtonText = "启动";
                 StatusText = "未找到游戏窗口：请先打开《星痕共鸣》";
             }
         }
@@ -582,12 +617,15 @@ namespace TrustStar.ViewModels
         {
             var cts = new CancellationTokenSource();
             _autoStartCts = cts;
-            IsRunning = true;
+            IsStarting = true;
             StatusText = clickWeGameStart ? "正在自动启动星痕共鸣…" : "正在检测游戏状态…";
             _log.LogDebug(clickWeGameStart
                 ? "[自动启动] 流程：WeGame OCR 自动启动（打开 WeGame 启动页 → OCR 识别并物理点击「启动」→ 游戏界面检测）。"
                 : "[自动启动] 流程：游戏窗口界面检测（连接开始 / 进入游戏 / 已在主界面）。");
-            _log.LogDebug($"[自动启动] 流程参数：clickWeGameStart={clickWeGameStart} freshlyLaunched={freshlyLaunched} captureStartedFirst={captureStartedFirst} IsRunning={IsRunning} IsPacketCapturing={IsPacketCapturing}");
+            _log.LogDebug($"[自动启动] 流程参数：clickWeGameStart={clickWeGameStart} freshlyLaunched={freshlyLaunched} captureStartedFirst={captureStartedFirst} IsRunning={IsRunning} IsStarting={IsStarting} IsPacketCapturing={IsPacketCapturing}");
+
+            // 只要检测到游戏窗口就立即启动截图引擎，不等主界面 OCR/界面检测完成；界面检测只负责自动点击与流程收尾。
+            _ = WaitForGameWindowAndStartCaptureAsync(cts);
 
             _ = Task.Run(async () =>
             {
@@ -682,10 +720,49 @@ namespace TrustStar.ViewModels
                             }
                             StatusText = failStatus;
                         }
+                        IsStarting = false;
                     }
                     cts.Dispose();
                 });
             });
+        }
+
+        /// <summary>
+        /// 自动启动等待期间：一旦检测到《星痕共鸣》游戏窗口就立即启动截图引擎。
+        /// 截图引擎只需要窗口句柄即可运行，不等待进入主界面；进入游戏界面的 OCR 检测仍由 GameAutoStartService 继续完成。
+        /// </summary>
+        private async Task WaitForGameWindowAndStartCaptureAsync(CancellationTokenSource flowCts)
+        {
+            DateTime deadline = DateTime.UtcNow.AddSeconds(180);
+            try
+            {
+                while (DateTime.UtcNow < deadline
+                       && !flowCts.IsCancellationRequested
+                       && ReferenceEquals(_autoStartCts, flowCts)
+                       && !_capture.IsRunning)
+                {
+                    if (GameWindowFinder.FindGameWindow() != IntPtr.Zero)
+                    {
+                        var app = Application.Current;
+                        if (app == null || app.Dispatcher.HasShutdownStarted) return;
+                        await app.Dispatcher.InvokeAsync(() =>
+                        {
+                            if (!ReferenceEquals(_autoStartCts, flowCts) || _capture.IsRunning) return;
+                            _log.LogDebug("[自动启动] 已检测到游戏窗口，提前启动截图引擎（不等待进入游戏画面）。");
+                            StartCaptureNow();
+                        });
+                        return;
+                    }
+                    await Task.Delay(500, flowCts.Token).ConfigureAwait(false);
+                }
+            }
+            catch (OperationCanceledException)
+            {
+            }
+            catch (Exception ex)
+            {
+                _log.LogDebug($"[自动启动] 等待游戏窗口提前启动截图引擎异常：{ex.Message}");
+            }
         }
 
         private void CancelAutoStart()
@@ -693,45 +770,38 @@ namespace TrustStar.ViewModels
             var cts = _autoStartCts;
             if (cts == null) return;
             _autoStartCts = null;
+            IsStarting = false;
             try { cts.Cancel(); } catch { }
             _log.LogInfo("[自动启动] 已取消自动启动。");
-            _log.LogDebug($"[自动启动] 取消自动启动：IsRunning={IsRunning} IsPacketCapturing={IsPacketCapturing}");
+            _log.LogDebug($"[自动启动] 取消自动启动：IsRunning={IsRunning} IsStarting={IsStarting} IsPacketCapturing={IsPacketCapturing}");
         }
 
         [RelayCommand]
         private void TogglePreviewWindow() => ShowPreviewWindow = !ShowPreviewWindow;
 
         [RelayCommand]
-        private void ShowMouseDriveHelp()
-        {
-            string path = System.IO.Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "Assets", "Docs", "mouse-drive.md");
-            string content = System.IO.File.Exists(path)
-                ? System.IO.File.ReadAllText(path)
-                : "键鼠驱动说明文档缺失，请检查 Assets\\Docs\\mouse-drive.md。";
-            _windows.ShowDocViewerDialog("键鼠驱动说明", content);
-        }
+        private void ShowMouseDriveHelp() => DocViewerWindow.ShowDoc(
+            "键鼠驱动说明",
+            "mouse-drive.md",
+            "键鼠驱动说明文档缺失，请检查 Assets\\Docs\\mouse-drive.md。");
 
         [RelayCommand]
-        private void ShowCaptureHelp() => _dialog.ShowInfo("截图引擎选择指南",
-            "① WGC（默认）：窗口被遮挡也能截，推荐后台使用；窗口最小化时截不到。\n" +
-            "② PrintWindow：兼容性好，窗口被遮挡也能截；每帧开销通常比 WGC 大。\n" +
-            "③ DXGI（屏幕直读）：开销最小，但游戏窗口必须露在最前面，被其他窗口挡住时截到的是遮挡窗口。\n" +
-            "④ BitBlt：开销很小，取决于游戏画面呈现方式，部分游戏只能截到第一帧。\n" +
-            "⑤ DWM：与 BitBlt 使用同一份窗口画面副本，限制相同。\n\n" +
-            "切换引擎后立即生效，无需重启截图引擎。");
+        private void ShowCaptureHelp() => DocViewerWindow.ShowDoc(
+            "截图引擎选择说明",
+            "capture-engine-guide.md",
+            "截图引擎选择说明文档缺失，请检查 Assets\\Docs\\capture-engine-guide.md。");
 
         [RelayCommand]
-        private void ShowTriggerIntervalHelp() => _dialog.ShowInfo("抓帧间隔说明",
-            "抓帧间隔 = 两张截图之间的最小间隔（毫秒），每秒抓帧数 ≈ 1000 ÷ 间隔。\n" +
-            "默认 50（约 20 张/秒，推荐）；支持运行中实时修改，最低 10。\n" +
-            "低于 10 会强制按 10 处理：截图调用本身有 5~10ms 下限，调太低只会抢 CPU 并导致游戏掉帧。");
+        private void ShowTriggerIntervalHelp() => DocViewerWindow.ShowDoc(
+            "抓帧间隔说明",
+            "capture-interval-guide.md",
+            "抓帧间隔说明文档缺失，请检查 Assets\\Docs\\capture-interval-guide.md。");
 
         [RelayCommand]
-        private void ShowPipHelp() => _dialog.ShowInfo("截图画面预览与画中画",
-            "截图画面预览用于确认软件是否拿到游戏画面。\n" +
-            "开启画中画后，截图引擎运行中且游戏切到后台约 0.5 秒，会在桌面置顶显示游戏画面小窗；切回游戏、关闭引擎或关闭开关后立即隐藏。\n" +
-            "画中画不抢焦点、不进任务栏和 Alt+Tab，位置可选左下/右下/左上/右上。\n" +
-            "③ DXGI 为屏幕直读，游戏被遮挡时画中画里看到的是遮挡它的窗口；后台画面请用 ① WGC 或 ② PrintWindow。");
+        private void ShowPipHelp() => DocViewerWindow.ShowDoc(
+            "截图画面预览与画中画说明",
+            "capture-pip-guide.md",
+            "截图画面预览与画中画说明文档缺失，请检查 Assets\\Docs\\capture-pip-guide.md。");
 
         private void UpdatePreviewDemand() => _capture.PreviewDemand = PreviewDemand;
 

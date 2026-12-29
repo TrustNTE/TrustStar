@@ -42,6 +42,7 @@ namespace TrustStar.Services.Protocol
         private readonly DpsStatistics _stats;
         private readonly ILogService _log;
         private long _currentUserUuid;
+        private long _lastDeltaDecodeWarnMs;
 
         // 自身场景属性增量累计：服务端可能分多包只带场景名/场景ID/分线中的一部分
         private readonly object _selfSceneGate = new();
@@ -542,13 +543,15 @@ namespace TrustStar.Services.Protocol
         private void ProcessSyncNearDeltaInfo(byte[] payload)
         {
             List<AoiSyncDelta> deltas;
-            try { deltas = DecodeSyncNearDeltaInfo(payload); }
+            int failedDeltaCount = 0;
+            try { deltas = DecodeSyncNearDeltaInfo(payload, out failedDeltaCount); }
             catch (Exception ex)
             {
                 _log.LogError($"[PROTO] SyncNearDeltaInfo 外层解析失败：{ex.GetType().Name}: {ex.Message}");
                 _log.LogDebug($"[PROTO] SyncNearDeltaInfo 外层解析失败堆栈：{ex}");
                 return;
             }
+            if (failedDeltaCount > 0) WarnDeltaDecodeFailed(failedDeltaCount);
             _log.LogPacket($"SyncNearDeltaInfo deltas={deltas.Count}");
             foreach (var delta in deltas)
             {
@@ -559,6 +562,18 @@ namespace TrustStar.Services.Protocol
                     _log.LogDebug($"[PROTO] 单条 delta 处理失败堆栈：{ex}");
                 }
             }
+        }
+
+        /// <summary>
+        /// 单条 delta 解码失败时 DecodeSyncNearDeltaInfo 会跳过它继续解同包其他 delta；
+        /// 这里把失败事实限流写一条 WARN，避免 0x2D 高频包刷屏，也避免再次出现静默丢伤害。
+        /// </summary>
+        private void WarnDeltaDecodeFailed(int failedDeltaCount)
+        {
+            long now = Environment.TickCount64;
+            if (now - _lastDeltaDecodeWarnMs < 30_000) return;
+            _lastDeltaDecodeWarnMs = now;
+            _log.LogWarning($"[PROTO] SyncNearDeltaInfo 有 {failedDeltaCount} 条 delta 解码失败，已跳过该 delta（30 秒内同类告警不重复）");
         }
 
         private void ProcessSyncToMeDeltaInfo(byte[] payload)
@@ -729,7 +744,7 @@ namespace TrustStar.Services.Protocol
             }
             else ApplyEnemyAttrs(delta.Uuid, delta.Attrs);
 
-            // 场景流 field11 = BuffEffectSync：AddTo 携带 BuffID，Remove 只有运行时 BuffUuid，由 DpsStatistics 按 Uuid 关联
+            // 场景流 field10 = BuffEffectSync：AddTo 携带 BuffID，Remove 只有运行时 BuffUuid，由 DpsStatistics 按 Uuid 关联（field11 是无关消息）
             foreach (var buff in delta.Buffs)
             {
                 long hostUuid = buff.HostUuid != 0 ? buff.HostUuid : delta.Uuid;

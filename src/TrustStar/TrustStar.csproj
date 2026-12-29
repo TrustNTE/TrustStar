@@ -15,8 +15,11 @@
     <Company>TrustStar</Company>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <ApplicationIcon>Assets\titlelogo.ico</ApplicationIcon>
-    <Version>1.0.0</Version>
-    <FileVersion>1.0.0.0</FileVersion>
+    <!-- 版本统一由外部决定：CI 通过 tag 传入 -p:Version；本地开发自动读取仓库根的 notice.json（最新发布版本），
+         避免每次发布还要手改 csproj/UI 里的版本号。 -->
+    <NoticeJsonPath>$(MSBuildProjectDirectory)\..\..\notice.json</NoticeJsonPath>
+    <NoticeVersion Condition="Exists('$(NoticeJsonPath)')">$([System.Text.RegularExpressions.Regex]::Match($([System.IO.File]::ReadAllText('$(NoticeJsonPath)')), '"version"\s*:\s*"([^"]+)"').Groups[1].Value)</NoticeVersion>
+    <Version Condition="'$(Version)' == '' And '$(NoticeVersion)' != ''">$(NoticeVersion)</Version>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <DebugType>embedded</DebugType>
     <NoWarn>$(NoWarn);CA1416;WFAC010</NoWarn>
@@ -86,6 +89,7 @@
     <Resource Include="Assets\Fonts\MiSans-Regular.ttf" />
     <Resource Include="Assets\Fonts\MiSans-Semibold.ttf" />
     <Resource Include="Views\Windows\Assets\icon_github.png" />
+    <Resource Include="Views\Windows\Assets\cn.png" />
     <Resource Include="Views\Windows\Assets\icon_baidu.png" />
     <Resource Include="Views\Windows\Assets\icon_qq.png" />
     <Resource Include="Views\Windows\Assets\icon_scheduler.png" />

@@ -153,6 +153,33 @@
             <Setter Property="HorizontalContentAlignment" Value="Right" />
         </Style>
 
+        <Style x:Key="RankingTabRadio" TargetType="RadioButton">
+            <Setter Property="Foreground" Value="{StaticResource AppTextSecondaryBrush}" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Focusable" Value="False" />
+            <Setter Property="Margin" Value="0,0,2,0" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="RadioButton">
+                        <Border x:Name="TabBorder" Background="Transparent" CornerRadius="7" Padding="14,4">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"
+                                              TextElement.Foreground="{TemplateBinding Foreground}" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="TabBorder" Property="Background" Value="#22FFFFFF" />
+                            </Trigger>
+                            <Trigger Property="IsChecked" Value="True">
+                                <Setter TargetName="TabBorder" Property="Background" Value="{StaticResource AppAccentBrush}" />
+                                <Setter Property="Foreground" Value="#FFFFFF" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
         <!-- 行：保留按第一名伤害归一化的彩色进度条，文字列与表头对齐 -->
         <Style x:Key="RankingRowStyle" TargetType="DataGridRow">
             <Setter Property="Background" Value="Transparent" />
@@ -267,27 +294,27 @@
                 <RowDefinition Height="Auto" />
             </Grid.RowDefinitions>
 
-            <!-- 单行紧凑顶栏：标题栏与排行工具栏合并，标题 + 统计摘要 + 刷新 + 置顶 + 窗口控制 -->
+            <!-- 单行紧凑顶栏：DPS/承伤/治疗切换 + 刷新 + 置顶 + 窗口控制 -->
             <Grid x:Name="TopBar" Grid.Row="0" MinHeight="30" Margin="0" Background="Transparent"
                   MouseLeftButtonDown="OnTopBarMouseLeftButtonDown">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*" />
                     <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
-                <Grid Grid.Column="0" VerticalAlignment="Center" Margin="14,0,10,0">
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="Auto" />
-                        <ColumnDefinition Width="*" />
-                    </Grid.ColumnDefinitions>
-                    <TextBlock x:Name="TopBarTitle" Grid.Column="0" Text="伤害排行 · TrustStar-Trust与你同在！"
-                               Foreground="{StaticResource AppTextPrimaryBrush}" FontWeight="SemiBold"
-                               VerticalAlignment="Center" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap"
-                               ToolTip="伤害排行 · TrustStar-Trust与你同在！" />
-                    <TextBlock Grid.Column="1" Text="{Binding SummaryText}"
-                               Foreground="{StaticResource AppTextSecondaryBrush}"
-                               Margin="12,0,8,0" VerticalAlignment="Center"
-                               TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" />
-                </Grid>
+                <Border Grid.Column="0" Background="#12FFFFFF" CornerRadius="9" Padding="3"
+                        VerticalAlignment="Center" HorizontalAlignment="Left" Margin="12,2,10,2">
+                    <StackPanel Orientation="Horizontal">
+                        <RadioButton Content="DPS" GroupName="RankingMetricTabs" Style="{StaticResource RankingTabRadio}"
+                                     IsChecked="{Binding IsDpsTab, Mode=OneWay}"
+                                     Command="{Binding SwitchMetricCommand}" CommandParameter="Dps" />
+                        <RadioButton Content="承伤" GroupName="RankingMetricTabs" Style="{StaticResource RankingTabRadio}"
+                                     IsChecked="{Binding IsDamageTakenTab, Mode=OneWay}"
+                                     Command="{Binding SwitchMetricCommand}" CommandParameter="DamageTaken" />
+                        <RadioButton Content="治疗" GroupName="RankingMetricTabs" Style="{StaticResource RankingTabRadio}"
+                                     IsChecked="{Binding IsHealingTab, Mode=OneWay}"
+                                     Command="{Binding SwitchMetricCommand}" CommandParameter="Healing" />
+                    </StackPanel>
+                </Border>
                 <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
                     <!-- 双箭头刷新图标：清空当前排行并重新计算，抓包连接不断开 -->
                     <Button x:Name="RefreshButton" Style="{StaticResource ToolbarIconButton}"
@@ -444,25 +471,25 @@
                             </DataGridTemplateColumn.CellTemplate>
                         </DataGridTemplateColumn>
 
-                        <DataGridTemplateColumn Header="总伤害" Width="1.35*" MinWidth="92"
+                        <DataGridTemplateColumn x:Name="MetricTotalColumn" Header="总伤害" Width="1.35*" MinWidth="92"
                                                 HeaderStyle="{StaticResource RankingColumnHeaderRight}">
                             <DataGridTemplateColumn.CellTemplate>
                                 <DataTemplate>
                                     <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="7,7">
-                                        <TextBlock Text="{Binding TotalDamageCompactText}" Foreground="#FFFFFF"
+                                        <TextBlock Text="{Binding MetricTotalCompactText}" Foreground="#FFFFFF"
                                                    FontWeight="Bold" VerticalAlignment="Center" />
-                                        <TextBlock Text="{Binding DamageShareText, StringFormat=({0})}" Foreground="#D9FFFFFF"
+                                        <TextBlock Text="{Binding MetricShareText, StringFormat=({0})}" Foreground="#D9FFFFFF"
                                                    VerticalAlignment="Center" Margin="6,0,0,0" />
                                     </StackPanel>
                                 </DataTemplate>
                             </DataGridTemplateColumn.CellTemplate>
                         </DataGridTemplateColumn>
 
-                        <DataGridTemplateColumn Header="秒伤" Width="0.55*" MinWidth="42"
+                        <DataGridTemplateColumn x:Name="MetricRateColumn" Header="秒伤" Width="0.55*" MinWidth="42"
                                                 HeaderStyle="{StaticResource RankingColumnHeaderRight}">
                             <DataGridTemplateColumn.CellTemplate>
                                 <DataTemplate>
-                                    <TextBlock Text="{Binding RealtimeDpsCompactText, StringFormat={}{0}/S}"
+                                    <TextBlock Text="{Binding MetricRateCompactText, StringFormat={}{0}/S}"
                                                Style="{StaticResource CellTextRight}" />
                                 </DataTemplate>
                             </DataGridTemplateColumn.CellTemplate>
@@ -477,7 +504,7 @@
             </Grid>
         </Border>
 
-        <TextBlock Grid.Row="2" Text="进度条按第一名伤害归一 · 点击玩家姓名打开独立详细伤害窗口（曲线 · 技能 · 天赋）"
+        <TextBlock Grid.Row="2" Text="{Binding TeamSummaryText}"
                    Foreground="{StaticResource AppTextSecondaryBrush}"
                    Opacity="{Binding DataOpacity}"
                    HorizontalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="16,0,16,12" />

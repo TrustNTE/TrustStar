@@ -13,7 +13,7 @@ namespace TrustStar.Views.ChildSession
 {
     /// <summary>
     /// 桌面分身容器窗口：承载 RDP ActiveX 画面并显示连接控制。
-    /// RDP 控件是 WinForms 宿主，因此窗口只处理宿主生命周期、窗口位置/比例和关闭确认，
+    /// RDP 控件是 WinForms 宿主，因此窗口只处理宿主生命周期、窗口位置/比例和关闭清理，
     /// 业务状态与命令都留在视图模型里，避免视图直接操作会话。
     /// </summary>
     public partial class ChildSessionWindow : Wpf.Ui.Controls.FluentWindow
@@ -104,7 +104,16 @@ namespace TrustStar.Views.ChildSession
             _changingLayout = true;
             try
             {
-                ApplySavedPosition(_viewModel.NormalWindowPosition, DefaultWindowWidth);
+                var smallWindowMode = _viewModel.IsSmallWindowMode;
+                var targetWidth = smallWindowMode ? SmallWindowWidth : DefaultWindowWidth;
+                if (smallWindowMode)
+                {
+                    Width = targetWidth;
+                    Height = targetWidth / AspectRatio + TitleBarHeight;
+                }
+                ApplySavedPosition(
+                    smallWindowMode ? _viewModel.SmallWindowPosition : _viewModel.NormalWindowPosition,
+                    targetWidth);
             }
             finally
             {
@@ -369,48 +378,25 @@ namespace TrustStar.Views.ChildSession
 
             _closeRequestInProgress = true;
             SaveCurrentPosition();
-            if (!_viewModel.HasChildSession)
-            {
-                _closeRequestInProgress = false;
-                Hide();
-                return;
-            }
 
-            // 关闭确认改为普通异步流程，不在 OnClosing 里嵌套 PushFrame 消息泵，避免重入和未观察任务异常。
-            _ = ConfirmAndLogoffAsync();
+            // 关闭按钮直接注销桌面分身并销毁窗口；隐藏到托盘由标题栏的“缩放到托盘”按钮负责。
+            _ = StopAndCloseAsync();
         }
 
-        private async Task ConfirmAndLogoffAsync()
+        private async Task StopAndCloseAsync()
         {
             try
             {
-                if (!await ConfirmLogoffAsync())
-                    return;
-
-                await _viewModel.LogoffAndHideAsync();
+                await _viewModel.LogoffForCloseAsync();
             }
             finally
             {
                 _closeRequestInProgress = false;
             }
-        }
 
-        private async Task<bool> ConfirmLogoffAsync()
-        {
-            var box = new Wpf.Ui.Controls.MessageBox
-            {
-                Title = "关闭 TrustStar 桌面分身",
-                Content = "关闭会断开 RDP 并注销桌面分身，其中所有正在运行的软件都会被关闭，未保存的数据会丢失。是否继续？",
-                PrimaryButtonText = "确定",
-                CloseButtonText = "取消",
-                SizeToContent = SizeToContent.WidthAndHeight,
-                MinWidth = 400,
-                MaxWidth = 560,
-                ResizeMode = ResizeMode.NoResize,
-                Owner = this,
-                WindowStartupLocation = WindowStartupLocation.CenterOwner
-            };
-            return await box.ShowDialogAsync() == Wpf.Ui.Controls.MessageBoxResult.Primary;
+            if (_viewModel.HasChildSession) return;
+            AllowClose = true;
+            Close();
         }
 
         protected override void OnClosed(EventArgs e)

@@ -11,14 +11,10 @@ namespace TrustStar.Services.Capture
     {
         private const int SwRestore = 9;
         private const int KeepAliveIntervalMs = 250;
-        private const uint WmActivateApp = 0x001C;
-        private const uint WmActivate = 0x0006;
-        private const uint WmSetFocus = 0x0007;
 
         [DllImport("user32.dll")] private static extern bool IsIconic(IntPtr hWnd);
         [DllImport("user32.dll")] private static extern bool IsWindow(IntPtr hWnd);
         [DllImport("user32.dll")] private static extern bool ShowWindow(IntPtr hWnd, int nCmdShow);
-        [DllImport("user32.dll", SetLastError = true)] private static extern IntPtr PostMessage(IntPtr hWnd, uint msg, IntPtr wParam, IntPtr lParam);
 
         private readonly ILogService _log;
         private readonly object _gate = new();
@@ -47,8 +43,8 @@ namespace TrustStar.Services.Capture
                 token = _cts.Token;
             }
 
+            // 只做最小化还原，不伪造激活/焦点消息：否则游戏会误判已获得焦点而锁定鼠标并接管移动输入
             TryRestoreIfMinimized(hWnd);
-            SendActivateMessages(hWnd);
             lock (_gate)
             {
                 if (_cts == null) return;
@@ -67,7 +63,6 @@ namespace TrustStar.Services.Capture
                 _restoreLogged = false;
             }
             TryRestoreIfMinimized(hWnd);
-            SendActivateMessages(hWnd);
         }
 
         private async Task KeepAliveLoopAsync(CancellationToken token)
@@ -106,17 +101,6 @@ namespace TrustStar.Services.Capture
             {
                 _log.LogDebug($"[截图引擎] 窗口保活检查失败：{ex.Message}");
             }
-        }
-
-        private static void SendActivateMessages(IntPtr hWnd)
-        {
-            try
-            {
-                PostMessage(hWnd, WmActivateApp, (IntPtr)1, IntPtr.Zero);
-                PostMessage(hWnd, WmActivate, (IntPtr)1, IntPtr.Zero);
-                PostMessage(hWnd, WmSetFocus, IntPtr.Zero, IntPtr.Zero);
-            }
-            catch { }
         }
 
         /// <summary>截图引擎停止时调用：取消并释放保活任务，不留下后台线程与定时对象。</summary>

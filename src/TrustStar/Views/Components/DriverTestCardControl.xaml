@@ -1,0 +1,148 @@
+<UserControl x:Class="TrustStar.Views.Components.DriverTestCardControl"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
+             FontFamily="{StaticResource AppFontRegular}">
+    <UserControl.Resources>
+        <BooleanToVisibilityConverter x:Key="BoolToVis" />
+    </UserControl.Resources>
+
+    <!-- 「键鼠驱动测试」卡片：点击测试 / OCR 测试 / 模板测试（需先启动截图引擎） -->
+    <ui:CardExpander Margin="0,0,0,12" ContentPadding="0" Icon="{ui:SymbolIcon Keyboard24}" IsExpanded="False">
+        <ui:CardExpander.Header>
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <StackPanel Grid.Column="0" VerticalAlignment="Center">
+                    <ui:TextBlock FontTypography="Body" Text="键鼠驱动测试" />
+                    <ui:TextBlock FontTypography="Caption" Foreground="{ui:ThemeResource TextFillColorSecondaryBrush}"
+                                  Text="测试点击、OCR 与模板匹配；使用前需先启动截图引擎" />
+                </StackPanel>
+            </Grid>
+        </ui:CardExpander.Header>
+
+        <StackPanel Margin="16">
+            <!-- 快速填充分隔符 -->
+            <StackPanel Orientation="Horizontal" Margin="0,0,0,12">
+                <ui:TextBlock Text="快速填充分隔符:" VerticalAlignment="Center" Margin="0,0,8,0"
+                              Foreground="{ui:ThemeResource TextFillColorSecondaryBrush}" />
+                <TextBox Width="56" Height="30" VerticalContentAlignment="Center" TextAlignment="Center" Padding="4,0"
+                         Text="{Binding CoordinateSeparator, UpdateSourceTrigger=PropertyChanged}" />
+                <ui:TextBlock Text="默认 ,（示例：1365,507 或 1365,507,1712,687）" VerticalAlignment="Center" Margin="10,0,0,0"
+                              FontTypography="Caption" Foreground="{ui:ThemeResource TextFillColorSecondaryBrush}" />
+            </StackPanel>
+
+            <!-- 1. 点击测试 -->
+            <ui:TextBlock FontTypography="Body" Text="点击测试" FontWeight="Bold" Margin="0,0,0,2" />
+            <ui:TextBlock FontTypography="Caption" Foreground="{ui:ThemeResource TextFillColorSecondaryBrush}"
+                          Text="按 1920×1080 逻辑坐标向游戏窗口发送一次鼠标左键点击。" TextWrapping="Wrap" Margin="0,0,0,8" />
+            <StackPanel Orientation="Horizontal" Margin="0,0,0,4">
+                <ui:TextBlock Text="X:" VerticalAlignment="Center" Margin="0,0,6,0" />
+                <TextBox Width="72" Height="32" VerticalContentAlignment="Center" TextAlignment="Center" Padding="4,0"
+                         Text="{Binding ClickXText, UpdateSourceTrigger=PropertyChanged}" />
+                <ui:TextBlock Text="Y:" VerticalAlignment="Center" Margin="14,0,6,0" />
+                <TextBox Width="72" Height="32" VerticalContentAlignment="Center" TextAlignment="Center" Padding="4,0"
+                         Text="{Binding ClickYText, UpdateSourceTrigger=PropertyChanged}" />
+                <ui:Button Content="点击测试" Command="{Binding RunClickTestCommand}" IsEnabled="{Binding IsNotBusy}"
+                           Margin="16,0,0,0" />
+                <ui:TextBox Width="220" Height="32" Margin="12,0,0,0" VerticalContentAlignment="Center"
+                            PlaceholderText="快速填充 1365,507"
+                            ToolTip="按分隔符填写两个坐标，自动填入 X、Y"
+                            Text="{Binding QuickClickText, UpdateSourceTrigger=PropertyChanged}" />
+            </StackPanel>
+
+            <Separator Margin="0,12,0,12" BorderThickness="0,1,0,0" />
+
+            <!-- 2. OCR 测试 -->
+            <ui:TextBlock FontTypography="Body" Text="OCR 测试" FontWeight="Bold" Margin="0,0,0,2" />
+            <ui:TextBlock FontTypography="Caption" Foreground="{ui:ThemeResource TextFillColorSecondaryBrush}"
+                          Text="按 1920×1080 逻辑坐标截取区域做 OCR；x1 y1 x2 y2 全部留空 = 全屏 OCR。" TextWrapping="Wrap" Margin="0,0,0,8" />
+            <StackPanel Orientation="Horizontal" Margin="0,0,0,4">
+                <ui:TextBlock Text="x1:" VerticalAlignment="Center" Margin="0,0,6,0" />
+                <TextBox Width="64" Height="32" VerticalContentAlignment="Center" TextAlignment="Center" Padding="4,0"
+                         Text="{Binding OcrX1Text, UpdateSourceTrigger=PropertyChanged}" />
+                <ui:TextBlock Text="y1:" VerticalAlignment="Center" Margin="10,0,6,0" />
+                <TextBox Width="64" Height="32" VerticalContentAlignment="Center" TextAlignment="Center" Padding="4,0"
+                         Text="{Binding OcrY1Text, UpdateSourceTrigger=PropertyChanged}" />
+                <ui:TextBlock Text="x2:" VerticalAlignment="Center" Margin="10,0,6,0" />
+                <TextBox Width="64" Height="32" VerticalContentAlignment="Center" TextAlignment="Center" Padding="4,0"
+                         Text="{Binding OcrX2Text, UpdateSourceTrigger=PropertyChanged}" />
+                <ui:TextBlock Text="y2:" VerticalAlignment="Center" Margin="10,0,6,0" />
+                <TextBox Width="64" Height="32" VerticalContentAlignment="Center" TextAlignment="Center" Padding="4,0"
+                         Text="{Binding OcrY2Text, UpdateSourceTrigger=PropertyChanged}" />
+                <ui:Button Content="OCR 测试" Command="{Binding RunOcrTestCommand}" IsEnabled="{Binding IsNotBusy}"
+                           Margin="16,0,0,0" />
+                <ui:TextBox Width="220" Height="32" Margin="12,0,0,0" VerticalContentAlignment="Center"
+                            PlaceholderText="快速填充 1365,507,1712,687"
+                            ToolTip="按分隔符填写四个坐标，自动填入 x1、y1、x2、y2"
+                            Text="{Binding QuickOcrText, UpdateSourceTrigger=PropertyChanged}" />
+            </StackPanel>
+
+            <Separator Margin="0,12,0,12" BorderThickness="0,1,0,0" />
+
+            <!-- 3. 模板测试 -->
+            <ui:TextBlock FontTypography="Body" Text="模板测试" FontWeight="Bold" Margin="0,0,0,2" />
+            <ui:TextBlock FontTypography="Caption" Foreground="{ui:ThemeResource TextFillColorSecondaryBrush}"
+                          Text="在 ROI 内匹配导入的模板（阈值 0.85），命中后按所选动作执行；ROI 全部留空 = 全屏搜索。" TextWrapping="Wrap" Margin="0,0,0,8" />
+
+            <!-- ROI 区域 -->
+            <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
+                <ui:TextBlock Text="ROI 区域:" VerticalAlignment="Center" Width="72" />
+                <ui:TextBlock Text="x1:" VerticalAlignment="Center" Margin="0,0,6,0" />
+                <TextBox Width="64" Height="32" VerticalContentAlignment="Center" TextAlignment="Center" Padding="4,0"
+                         Text="{Binding TemplateX1Text, UpdateSourceTrigger=PropertyChanged}" />
+                <ui:TextBlock Text="y1:" VerticalAlignment="Center" Margin="10,0,6,0" />
+                <TextBox Width="64" Height="32" VerticalContentAlignment="Center" TextAlignment="Center" Padding="4,0"
+                         Text="{Binding TemplateY1Text, UpdateSourceTrigger=PropertyChanged}" />
+                <ui:TextBlock Text="x2:" VerticalAlignment="Center" Margin="10,0,6,0" />
+                <TextBox Width="64" Height="32" VerticalContentAlignment="Center" TextAlignment="Center" Padding="4,0"
+                         Text="{Binding TemplateX2Text, UpdateSourceTrigger=PropertyChanged}" />
+                <ui:TextBlock Text="y2:" VerticalAlignment="Center" Margin="10,0,6,0" />
+                <TextBox Width="64" Height="32" VerticalContentAlignment="Center" TextAlignment="Center" Padding="4,0"
+                         Text="{Binding TemplateY2Text, UpdateSourceTrigger=PropertyChanged}" />
+                <ui:TextBox Width="220" Height="32" Margin="12,0,0,0" VerticalContentAlignment="Center"
+                            PlaceholderText="快速填充 1365,507,1712,687"
+                            ToolTip="按分隔符填写四个坐标，自动填入 x1、y1、x2、y2"
+                            Text="{Binding QuickTemplateRoiText, UpdateSourceTrigger=PropertyChanged}" />
+            </StackPanel>
+
+            <!-- 模板导入 -->
+            <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
+                <ui:TextBlock Text="模板图片:" VerticalAlignment="Center" Width="72" />
+                <ui:TextBlock Text="{Binding TemplateDisplayText}" VerticalAlignment="Center" Width="240"
+                              TextTrimming="CharacterEllipsis" ToolTip="{Binding TemplatePath}"
+                              Foreground="{ui:ThemeResource TextFillColorPrimaryBrush}" />
+                <ui:Button Content="导入模板" Command="{Binding ImportTemplateCommand}" IsEnabled="{Binding IsNotBusy}" />
+            </StackPanel>
+
+            <!-- 命中后动作：点击（左键/右键）或按键（自定义按键），按选择显示/隐藏 -->
+            <StackPanel Orientation="Horizontal" Margin="0,0,0,4">
+                <ui:TextBlock Text="命中动作:" VerticalAlignment="Center" Width="72" />
+                <ComboBox Width="96" Height="32" VerticalContentAlignment="Center"
+                          ItemsSource="{Binding TemplateActionOptions}"
+                          SelectedIndex="{Binding SelectedTemplateActionIndex, Mode=TwoWay}" />
+
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="12,0,0,0"
+                            Visibility="{Binding IsClickAction, Converter={StaticResource BoolToVis}}">
+                    <ui:TextBlock Text="鼠标按键:" VerticalAlignment="Center" Margin="0,0,8,0" />
+                    <ComboBox Width="96" Height="32" VerticalContentAlignment="Center"
+                              ItemsSource="{Binding ClickButtonOptions}"
+                              SelectedIndex="{Binding SelectedClickButtonIndex, Mode=TwoWay}" />
+                </StackPanel>
+
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="12,0,0,0"
+                            Visibility="{Binding IsKeyAction, Converter={StaticResource BoolToVis}}">
+                    <ui:TextBlock Text="自定义按键:" VerticalAlignment="Center" Margin="0,0,8,0" />
+                    <TextBox Width="110" Height="32" VerticalContentAlignment="Center" TextAlignment="Center" Padding="4,0"
+                             ToolTip="支持字母/数字、F1~F12、Space/Enter/Esc/Tab/方向键，或 0x 虚拟键码"
+                             Text="{Binding CustomKeyText, UpdateSourceTrigger=PropertyChanged}" />
+                </StackPanel>
+
+                <ui:Button Content="模板测试" Command="{Binding RunTemplateTestCommand}" IsEnabled="{Binding IsNotBusy}"
+                           Margin="16,0,0,0" />
+            </StackPanel>
+        </StackPanel>
+    </ui:CardExpander>
+</UserControl>

@@ -143,7 +143,7 @@ namespace TrustStar.ViewModels.ChildSession
             ? "开启桌面分身声音，不影响主桌面的其他程序；切换时会自动重新连接 RDP"
             : "关闭桌面分身声音，不影响主桌面的其他程序；切换时会自动重新连接 RDP";
 
-        public string WindowSizeModeMenuHeader => IsSmallWindowMode ? "还原窗口" : "小窗模式";
+        public string WindowSizeModeMenuHeader => IsSmallWindowMode ? "还原窗口" : "小窗口模式";
 
         public string WindowSizeModeMenuToolTip => IsSmallWindowMode
             ? "将桌面分身窗口还原至默认大小"
@@ -173,6 +173,7 @@ namespace TrustStar.ViewModels.ChildSession
             _keepAspectRatio = _childSessionService.KeepAspectRatio;
             _normalWindowPosition = _childSessionService.NormalWindowPosition;
             _smallWindowPosition = _childSessionService.SmallWindowPosition;
+            _isSmallWindowMode = _childSessionService.SmallWindowModeEnabled;
             _sendSystemShortcutsToRemote = _childSessionService.SendSystemShortcutsToRemote;
             _isAudioMuted = _childSessionService.AudioMuted;
             _isWatchModeEnabled = _childSessionService.WatchModeEnabled;
@@ -211,7 +212,13 @@ namespace TrustStar.ViewModels.ChildSession
             _childSessionService.SmallWindowPosition = value;
         }
 
-        public async Task LogoffAndHideAsync()
+        public Task LogoffAndHideAsync() =>
+            LogoffCoreAsync(() => _childSessionService.LogoffAndHideAsync());
+
+        public Task LogoffForCloseAsync() =>
+            LogoffCoreAsync(() => _childSessionService.LogoffForWindowCloseAsync());
+
+        private async Task LogoffCoreAsync(Func<Task> logoffAction)
         {
             if (IsSessionClosing) return;
 
@@ -221,7 +228,7 @@ namespace TrustStar.ViewModels.ChildSession
             {
                 // 先让“正在关闭”状态完成一次渲染，再执行可能耗时的注销操作，避免界面看起来无响应。
                 await Dispatcher.Yield(DispatcherPriority.Render);
-                await _childSessionService.LogoffAndHideAsync();
+                await logoffAction();
             }
             catch (Exception exception)
             {
@@ -402,7 +409,11 @@ namespace TrustStar.ViewModels.ChildSession
         }
 
         [RelayCommand]
-        private void ToggleSmallWindowMode() => IsSmallWindowMode = !IsSmallWindowMode;
+        private void ToggleSmallWindowMode()
+        {
+            if (!Execute(() => _childSessionService.SetSmallWindowMode(!_childSessionService.SmallWindowModeEnabled))) return;
+            IsSmallWindowMode = _childSessionService.SmallWindowModeEnabled;
+        }
 
         [RelayCommand]
         private void ToggleKeepAspectRatio()
@@ -730,6 +741,7 @@ namespace TrustStar.ViewModels.ChildSession
             IsAdaptive = _childSessionService.SmartSizingEnabled;
             IsOneToOne = !IsAdaptive;
             KeepAspectRatio = _childSessionService.KeepAspectRatio;
+            IsSmallWindowMode = _childSessionService.SmallWindowModeEnabled;
             SendSystemShortcutsToRemote = _childSessionService.SendSystemShortcutsToRemote;
             IsWatchModeEnabled = _childSessionService.WatchModeEnabled;
             IsAudioMuted = _childSessionService.AudioMuted;
@@ -747,7 +759,7 @@ namespace TrustStar.ViewModels.ChildSession
                 ChildSessionStatusText = childSessionId is null
                     ? "正在确认桌面分身会话已注销"
                     : $"正在注销桌面分身会话 {childSessionId.Value}";
-                ConnectionStatusToolTip = "关闭期间已暂停桌面分身操作，完成后窗口会自动隐藏。";
+                ConnectionStatusToolTip = "关闭期间已暂停桌面分身操作，完成后会自动更新状态。";
                 NotifyHasChildSessionIfChanged();
                 return;
             }

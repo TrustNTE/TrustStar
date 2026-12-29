@@ -178,7 +178,7 @@
                                 <ui:TextBlock FontTypography="Body" Text="游戏未在前台时" />
                                 <ui:TextBlock FontTypography="Caption" Foreground="{ui:ThemeResource TextFillColorSecondaryBrush}"
                                               TextWrapping="Wrap" Margin="0,4,24,0"
-                                              Text="所有按键/点击执行前都会检查游戏窗口是否在前台。「临时置顶」（默认）：临时置顶并激活游戏窗口执行，执行完立即释放置顶并把焦点归还给原窗口；「暂停等待」：等待游戏回到前台再执行，超时或停止则本次不执行。" />
+                                              Text="所有按键/点击执行前都会检查游戏窗口是否在前台。「临时置顶」（默认）：临时置顶并激活游戏窗口执行，执行完立即释放置顶；「暂停等待」：等待游戏回到前台再执行，超时或停止则本次不执行。" />
                             </StackPanel>
                             <ComboBox Grid.Column="1" Width="220" Margin="0,0,36,0" VerticalAlignment="Center"
                                       ItemsSource="{Binding RealtimeNotForegroundOptions}"

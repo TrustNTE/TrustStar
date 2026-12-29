@@ -7,6 +7,12 @@ namespace TrustStar.Services.Interfaces
         string CurrentMainVersion { get; }
         string UpdaterExePath { get; }
 
+        /// <summary>最近一次版本检查是否发现远端存在更新版本；用于界面只读状态显示。</summary>
+        bool HasNewVersion { get; }
+
+        /// <summary>更新版本状态变化通知。</summary>
+        event EventHandler? UpdateStatusChanged;
+
         /// <summary>拉取远端更新清单并比对版本（支持灰度、增量清单字段、忽略版本）。</summary>
         Task<UpdateCheckResult> CheckUpdateAsync(UpdateOption option);
 

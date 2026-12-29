@@ -1,8 +1,10 @@
 using System.Collections.Concurrent;
 using OpenCvSharp;
 using TrustStar.Models;
+using TrustStar.Models.PlayerState;
 using TrustStar.Models.Yiciyuan;
 using TrustStar.Services.Capture;
+using TrustStar.Services.ClickVerification;
 using TrustStar.Services.InputGuard;
 using TrustStar.Services.Interfaces;
 using TrustStar.Services.MainInterface;
@@ -15,17 +17,21 @@ namespace TrustStar.Services.Yiciyuan
     /// 游星岛 · 异次元惩戒自动化状态机（外部只读抓包 + 截图模板匹配 + 键鼠模拟，无注入、无 GameBridge）。
     ///
     /// 一轮流程（点「启动」后：不在开放时间先停在「等待开放时间」，到点进入判位）：
-    ///   DecidingBranch（只按是否在 NPC 咪夏附近分两种，不再区分在游星岛还是别的地图）
+    ///   DecidingBranch（先判断是否在主界面，不在则自救后重判主界面）
     ///     ├─ 在 NPC 咪夏附近（距离 ≤ NpcArriveRadiusMeters）→ WaitingInteract
     ///     └─ 不在 NPC 附近 → NavigatingToNpc：统一活动导航
-    ///            （按 ESC 前先判主界面（不在则自救）→ 前台保护下按 ESC → 前往嘉年华（图片+文字模板都在才点图片中心）
-    ///              → 切换到异次元 → 异次元活动界面（仅判断）→ 立即前往 → 导航（点击后按钮消失）→ 等自动寻路到 NPC）
+    ///            （按 ESC 前确认主界面 → 按 ESC → 前往嘉年华（图片+文字模板都在才点图片中心）
+    ///              → 切换到异次元 → 异次元活动界面（仅判断）→ 立即前往
+    ///              → 导航（稳定命中后再点，确认按钮消失为准，未消失 500ms 后重试 ≤2 次）
+    ///              → 等待回到主界面（加载 3s 后检查，最长 12s，超时重跑整条导航）
+    ///              → 获取坐标（无坐标短按 W 120ms 触发 attr52）+ 先跟随自动寻路，停住未到或未启动则 WASD 补齐
+    ///              → 到达即停住角色/中断自动寻路）
     ///   → WaitingInteract（站在 NPC 咪夏旁边一圈内即可按 F，不需要交互模板；三条件见下）→ 按 F → Registering
     ///   → 抓包 0x08 1004452 读秒 → WaitingTeleportIn → 抓包 0x05 295 进场
     ///   → MovingToDummy（WASD 走到木桩）→ WaitingGameStart（抓包 1004453 开始）
     ///   → Fighting（1 技能 5250 脚踢 CD 好就放；2 技能 5251 拳打 120ms 连点；都 CD 左键普攻；静默挂机不输入）
     ///   → 抓包 1004454 结束 → WaitingGameEnd → 抓包 0x05 298 出场
-    ///   → Cooldown（报名成功起 150 秒，期间 WASD 走回 NPC）→ DecidingBranch → …
+    ///   → Cooldown（出场回固定点后 WASD 走回 NPC，到达后按报名冷却 150s 等待/直接回 WaitingInteract）→ …
     ///   按 F 前三条件必须同时满足：站在 NPC 咪夏旁边 + 报名内置 CD 已过 + 场地里没人（见 TickWaitingInteract / IsFieldOccupied）。
     /// </summary>
     public sealed class YiciyuanAutomationService : IYiciyuanAutomationService, ICaptureBusinessModule
@@ -41,12 +47,24 @@ namespace TrustStar.Services.Yiciyuan
         private const long NavArrivalTimeoutMs = 60000;
         private const long ArrivalAutoNavGraceMs = 1200;   // 点「导航」后先给缺德地图一点启动时间，不抢着按 WASD
         private const long ArrivalAutoNavIdleMs = 900;     // 自动寻路停住这么久还没到 NPC，就改用 WASD 补齐
+        private const long ArrivalStopSettleMs = 300;      // 到达 NPC 后短按 S 中断自动寻路，等待角色停稳再进入下一步
+        private const int PositionTriggerHoldMs = 120;     // 无自身坐标时短按 W 的时长，用来触发 0x2E attr52 下发
+        private const long PositionTriggerIntervalMs = 1200;
         private const long RegisterTimeoutMs = 4000;
         private const long TeleportInTimeoutMs = 15000;
         private const long WalkToDummyTimeoutMs = 20000;
         private const long GameStartTimeoutMs = 90000;
         private const long FightFallbackEndMs = 95000;
         private const long GameEndTimeoutMs = 30000;
+        // 等待回到主界面：地图加载 3 秒后开始检查，最长 12 秒，超时重跑整条导航
+        private const long NavReturnMainInitialWaitMs = 3000;
+        private const long NavReturnMainTimeoutMs = 12000;
+        // 点击「导航」前的稳定确认与点击后的效果校验（只确认按钮消失）：重试次数与冷却
+        private const long NavStableBeforeClickMs = 450;
+        private const int NavClickMaxRetries = 2;
+        private const int NavClickRetryCooldownMs = 500;
+        private const int NavEffectTimeoutMs = 2500;
+        private const int NavFrameTimeoutMs = 1000;
 
         private const string DefaultOpenStart = "10:00";
         private const string DefaultOpenEnd = "24:00";
@@ -65,7 +83,7 @@ namespace TrustStar.Services.Yiciyuan
         /// <summary>前往 NPC 的活动导航步骤（按队列顺序执行）。</summary>
         private enum NavStep
         {
-            /// <summary>按 ESC 打开活动入口面板（按键前先判主界面，不在则自救；按键统一走 IForegroundInputGuard 前台保护）。</summary>
+            /// <summary>按 ESC 打开活动入口面板（按键前确认主界面；不在主界面则退回判位先自救）。</summary>
             PressEscKey,
 
             /// <summary>前往嘉年华：Btu_Carnival_ActivityImage 与 Btu_Carnival_ActivityText 两个模板都在 → 点击图片中心。</summary>
@@ -80,11 +98,14 @@ namespace TrustStar.Services.Yiciyuan
             /// <summary>点击「立即前往」（Btu_Carnival_GoNow 中心）。</summary>
             ClickGoNow,
 
-            /// <summary>点击「导航」（Btu_Carnival_Nav 中心）→ 缺德地图自动寻路到 NPC 咪夏；点击后按钮消失。</summary>
+            /// <summary>点击「导航」（Btu_Carnival_Nav 中心）：稳定命中 0.45s 后点击，以按钮消失作为点击生效依据。</summary>
             ClickNav,
 
-            /// <summary>等自动寻路走到 NPC 咪夏（按玩家坐标距离判断）。</summary>
-            WaitArrival,
+            /// <summary>等待回到主界面：点击导航后地图加载 3s 开始检查，最长 12s，超时重跑整条导航。</summary>
+            WaitReturnMain,
+
+            /// <summary>获取坐标（无坐标短按 W 120ms 触发 attr52）→ 自动寻路先跟随，停住未到或未启动用 WASD 补齐 → 到达 NPC。</summary>
+            WalkToNpc,
         }
 
         private readonly IConfigService _config;
@@ -92,6 +113,7 @@ namespace TrustStar.Services.Yiciyuan
         private readonly ICaptureEngineService _capture;
         private readonly IGameWindowBindingService _window;
         private readonly IForegroundInputGuard _guard;
+        private readonly IClickEffectVerifier _clickVerifier;
         private readonly ICoordinateMapper _coordMapper;
         private readonly IPlayerStateService _playerState;
         private readonly CaptureBusinessLifecycleService _lifecycle;
@@ -124,6 +146,10 @@ namespace TrustStar.Services.Yiciyuan
         private Mat? _readyFrameMat;
         private long _pendingFrameAtMs;
         private long _readyFrameAtMs;
+        // 帧序号单调递增：点击效果校验只接受点击后的新帧，避免拿点击前的缓存帧误判
+        private long _frameSeq;
+        private long _pendingFrameSeq;
+        private long _readyFrameSeq;
 
         // 运行态
         private bool _isRunning;
@@ -141,16 +167,28 @@ namespace TrustStar.Services.Yiciyuan
         private long _navStepEnteredAtMs;
         private int _navHits;
         private int _navAttempt;
+        // 点击「导航」后的效果校验状态：watch 非空表示点击已注入，正在按点击后的新帧确认按钮消失
+        private ClickEffectWatch? _navClickWatch;
+        private long _navStableSinceMs;
+        private long _navStableLastFrameSeq;
+        private bool _navHasClicked;
+        private int _navClickRetries;
+        private long _navNextClickAtMs;
+        private bool _navVerifyNoFrameLogged;
         private readonly Dictionary<YiciyuanTemplateId, bool> _lastFoundById = new(); // 每个模板上次「找到了/没找到」的日志去重状态
-        // WaitArrival：先看缺德地图自动寻路有没有在带人走，停住后还没到 NPC 再用 WASD 补齐
+        // WalkToNpc：先看缺德地图自动寻路有没有在带人走，停住后还没到 NPC 再用 WASD 补齐；到达后要中断自动寻路并停稳
         private bool _arrivalWatchInitialized;
         private float _arrivalWatchLastX;
         private float _arrivalWatchLastZ;
         private long _arrivalWatchLastMoveAtMs;
+        private bool _walkOverrodeAutoNav;
+        private bool _autoNavStopSent;
+        private long _autoNavStopAtMs;
+        private long _lastPositionTriggerAtMs;
         // 传送落地后先确认坐标刷新到落点（298 出场落点 / 295 进场落点），避免拿上一张地图的旧坐标开始走
         private bool _landingConfirmed;
 
-        // 打开地图前的自救：不在主界面时调用 ISelfRescueService（其内部已复用 IMainInterfaceService 判断主界面）
+        // 判位自救：不在主界面时调用 ISelfRescueService（其内部已复用 IMainInterfaceService 判断主界面），成功后重判主界面
         private Task<bool>? _mapRescueTask;
         private CancellationTokenSource? _mapRescueCts;
         private long _mainCheckMinFrameAtMs; // 自救完成后只认这个时间之后截到的新帧再判主界面，避免拿自救前的旧帧反复触发
@@ -187,6 +225,7 @@ namespace TrustStar.Services.Yiciyuan
             ICaptureEngineService capture,
             IGameWindowBindingService window,
             IForegroundInputGuard guard,
+            IClickEffectVerifier clickVerifier,
             ICoordinateMapper coordMapper,
             IPlayerStateService playerState,
             CaptureBusinessLifecycleService lifecycle,
@@ -199,6 +238,7 @@ namespace TrustStar.Services.Yiciyuan
             _capture = capture;
             _window = window;
             _guard = guard;
+            _clickVerifier = clickVerifier;
             _coordMapper = coordMapper;
             _playerState = playerState;
             _lifecycle = lifecycle;
@@ -283,6 +323,7 @@ namespace TrustStar.Services.Yiciyuan
                 _stateEnteredAtMs = Environment.TickCount64;
                 _lastMessage = reason;
                 _navPlan = null;
+                ResetNavClickVerification();
                 _cooldownStartAtMs = 0;
                 rescueCts = _mapRescueCts;
                 _mapRescueCts = null;
@@ -294,7 +335,7 @@ namespace TrustStar.Services.Yiciyuan
             // 停止时取消进行中的自救流程与前台「暂停等待」
             try { rescueCts?.Cancel(); } catch { }
             try { runCts?.Cancel(); } catch { }
-            // 取消后再释放走位租约：保证正在按住的 WASD 已经抬起，并取消临时置顶、归还焦点
+            // 取消后再释放走位租约：保证正在按住的 WASD 已经抬起，并取消临时置顶（不归还焦点）
             _walker.EndWalk();
 
             // 只撤销异次元惩戒自己的抓帧需求，实时触发等其他功能按各自来源登记/释放
@@ -321,6 +362,7 @@ namespace TrustStar.Services.Yiciyuan
             _navAttempt = 0;
             _navPlan = null;
             _navStepEnteredAtMs = 0;
+            ResetNavClickVerification();
             _lastFoundById.Clear();
             _mapRescueTask = null;
             _mapRescueCts = null;
@@ -341,10 +383,7 @@ namespace TrustStar.Services.Yiciyuan
             _cooldownStartAtMs = 0;
             _lastWaitingFrameLogAtMs = 0;
             _openTimeParseWarned = false;
-            _arrivalWatchInitialized = false;
-            _arrivalWatchLastX = 0;
-            _arrivalWatchLastZ = 0;
-            _arrivalWatchLastMoveAtMs = 0;
+            ResetWalkToNpcState();
             _landingConfirmed = false;
         }
 
@@ -427,6 +466,7 @@ namespace TrustStar.Services.Yiciyuan
                 }
                 frame.CopyTo(_pendingFrameMat);
                 _pendingFrameAtMs = timestampMs;
+                _pendingFrameSeq = ++_frameSeq;
             }
         }
 
@@ -437,6 +477,7 @@ namespace TrustStar.Services.Yiciyuan
                 if (_pendingFrameMat == null) return;
                 (_pendingFrameMat, _readyFrameMat) = (_readyFrameMat, _pendingFrameMat);
                 _readyFrameAtMs = _pendingFrameAtMs;
+                _readyFrameSeq = _pendingFrameSeq;
             }
         }
 
@@ -447,6 +488,21 @@ namespace TrustStar.Services.Yiciyuan
                 if (_readyFrameMat == null || now - _readyFrameAtMs > FrameStaleMs) return null;
                 if (_readyFrameAtMs < minFrameAtMs) return null;
                 return _readyFrameMat;
+            }
+        }
+
+        /// <summary>取当前标准帧快照（带序号和截帧时间）；Mat 只在本次轮询调用期间使用。</summary>
+        private bool TryGetFrameSnapshot(long now, out ClickFrameSnapshot snapshot)
+        {
+            lock (_frameGate)
+            {
+                if (_readyFrameMat == null || now - _readyFrameAtMs > FrameStaleMs)
+                {
+                    snapshot = default;
+                    return false;
+                }
+                snapshot = new ClickFrameSnapshot(_readyFrameMat, _readyFrameSeq, _readyFrameAtMs);
+                return true;
             }
         }
 
@@ -618,15 +674,32 @@ namespace TrustStar.Services.Yiciyuan
 
         private void TickDecidingBranch(long now)
         {
-            var st = _playerState.Current;
-            if (!st.HasSceneInfo && !st.HasPosition)
+            if (_mapRescueTask != null)
             {
-                UpdateMessageIfChanged("等待抓包识别玩家状态（场景 / 坐标）…");
+                TickDecideSelfRescue(now);
                 return;
             }
 
-            // 只按距离分「在 NPC 附近 / 不在 NPC 附近」：在附近直接等 F 报名，否则统一走活动导航去 NPC（不再区分游星岛 / 别的地图）
-            bool nearNpc = IsNearNpc();
+            // 先判主界面：不在主界面先自救，成功后重新判主界面，再判是否在 NPC 附近
+            Mat? frame = CurrentFrame(now, _mainCheckMinFrameAtMs);
+            if (frame == null)
+            {
+                LogWaitingFrameDebug(now, "判断是否在主界面");
+                UpdateMessageIfChanged("等待截图帧…判断主界面");
+                return;
+            }
+
+            if (!_mainInterface.IsMainInterface(frame))
+            {
+                StartDecideSelfRescue();
+                return;
+            }
+            _mainCheckMinFrameAtMs = 0;
+
+            // 主界面确认后再判是否在 NPC 旁边：有坐标按距离判断；尚未收到坐标时走活动导航，
+            // 到「获取坐标」步骤再短按 W 触发 attr 52
+            var st = _playerState.Current;
+            bool nearNpc = st.HasPosition && IsNearNpc();
             lock (_gate) _branch = nearNpc ? YiciyuanBranch.InNpcRange : YiciyuanBranch.NotNearNpc;
             _navAttempt = 0;
 
@@ -635,14 +708,84 @@ namespace TrustStar.Services.Yiciyuan
                 SetState(YiciyuanState.WaitingInteract, "已在 NPC 咪夏附近");
                 return;
             }
+            if (!st.HasPosition)
+                _log.LogDebug("[异次元惩戒] 判位：已在主界面，尚未收到自身坐标，先按不在 NPC 旁处理并执行活动导航");
             StartNavigation();
         }
 
-        // ───────────── 状态：活动导航（ESC → 前往嘉年华 → 异次元 → 立即前往 → 导航）─────────────
+        /// <summary>判位发现不在主界面：启动一次 ISelfRescueService 自救，完成后回到 DecidingBranch 重新判断主界面。</summary>
+        private void StartDecideSelfRescue()
+        {
+            _walker.EndWalk();
+            CancellationTokenSource cts;
+            lock (_gate)
+            {
+                cts = CancellationTokenSource.CreateLinkedTokenSource(_cts?.Token ?? CancellationToken.None);
+                _mapRescueCts = cts;
+            }
+            _navHits = 0;
+            _lastFoundById.Clear();
+            _log.LogDebug("[异次元惩戒] 判位：不在主界面，开始执行自救流程");
+            UpdateMessageIfChanged("不在主界面，正在自救…");
+            try
+            {
+                _mapRescueTask = _selfRescue.RescueAsync(cts.Token);
+            }
+            catch (Exception ex)
+            {
+                _log.LogWarning($"[异次元惩戒] 启动自救流程异常：{ex.GetBaseException().Message}");
+                lock (_gate) { if (ReferenceEquals(_mapRescueCts, cts)) _mapRescueCts = null; }
+                try { cts.Dispose(); } catch { }
+                Fault("不在主界面，自救启动失败");
+            }
+        }
+
+        private void TickDecideSelfRescue(long now)
+        {
+            if (!_mapRescueTask!.IsCompleted)
+            {
+                UpdateMessageIfChanged("不在主界面，正在自救…");
+                return;
+            }
+
+            var finishedTask = _mapRescueTask;
+            _mapRescueTask = null;
+            CancellationTokenSource? rescueCts;
+            lock (_gate)
+            {
+                rescueCts = _mapRescueCts;
+                _mapRescueCts = null;
+            }
+            try { rescueCts?.Dispose(); } catch { }
+
+            bool rescued;
+            try { rescued = finishedTask.GetAwaiter().GetResult(); }
+            catch (Exception ex)
+            {
+                _log.LogWarning($"[异次元惩戒] 自救流程异常：{ex.GetBaseException().Message}");
+                rescued = false;
+            }
+
+            if (!_isRunning) return;
+
+            if (!rescued)
+            {
+                Fault("不在主界面，自救失败或已取消");
+                return;
+            }
+
+            _log.LogInfo("[异次元惩戒] 自救成功，已回到主界面");
+            _log.LogDebug("[异次元惩戒] 自救完成，重新判断是否在主界面");
+            UpdateMessageIfChanged("自救成功，重新判断主界面");
+            // 自救期间可能残留旧帧：只认自救结束之后截到的新帧再判一次主界面
+            _mainCheckMinFrameAtMs = Environment.TickCount64;
+        }
+
+        // ───────────── 状态：活动导航（ESC → 前往嘉年华 → 异次元 → 立即前往 → 导航 → 回主界面 → 走向 NPC）─────────────
 
         /// <summary>
         /// 不在 NPC 附近时的统一导航步骤：按 ESC 打开活动入口 → 前往嘉年华 → 切换到异次元 → 异次元活动界面
-        /// → 立即前往 → 导航（点击后按钮消失）→ 等自动寻路到 NPC 咪夏。各步骤内部按画面状态可跳过已走过的步骤，重试时不会重复按 ESC。
+        /// → 立即前往 → 导航 → 等待回到主界面 → 获取坐标并走向 NPC 咪夏。各步骤内部按画面状态可跳过已走过的步骤，重试时不会重复按 ESC。
         /// </summary>
         private static Queue<NavStep> BuildNavPlan() => new(new[]
         {
@@ -652,7 +795,8 @@ namespace TrustStar.Services.Yiciyuan
             NavStep.CheckYiciyuanPage,
             NavStep.ClickGoNow,
             NavStep.ClickNav,
-            NavStep.WaitArrival,
+            NavStep.WaitReturnMain,
+            NavStep.WalkToNpc,
         });
 
         private void StartNavigation()
@@ -663,10 +807,10 @@ namespace TrustStar.Services.Yiciyuan
             _navHits = 0;
             _lastFoundById.Clear();
             _navStepEnteredAtMs = now;
-            _arrivalWatchInitialized = false;
-            _arrivalWatchLastMoveAtMs = 0;
+            ResetNavClickVerification();
+            ResetWalkToNpcState();
 
-            SetState(YiciyuanState.NavigatingToNpc, "不在 NPC 附近：ESC → 前往嘉年华 → 异次元 → 立即前往 → 导航");
+            SetState(YiciyuanState.NavigatingToNpc, "不在 NPC 附近：ESC → 前往嘉年华 → 异次元 → 立即前往 → 导航 → 回到主界面 → 走向 NPC");
             _log.LogDebug($"[异次元惩戒] 导航计划：{string.Join(" → ", _navPlan.Select(DescribeNavStep))}");
         }
 
@@ -680,7 +824,9 @@ namespace TrustStar.Services.Yiciyuan
 
             NavStep step = _navPlan.Peek();
 
-            if (step != NavStep.WaitArrival && now - _navStepEnteredAtMs > NavStepTimeoutMs)
+            // WaitReturnMain（12s）与 WalkToNpc（60s）在各自步骤内按专用超时处理，其余步骤统一 10s
+            if (step is not (NavStep.WaitReturnMain or NavStep.WalkToNpc)
+                && now - _navStepEnteredAtMs > NavStepTimeoutMs)
             {
                 if (_navAttempt < 2)
                 {
@@ -715,31 +861,26 @@ namespace TrustStar.Services.Yiciyuan
                     break;
 
                 case NavStep.ClickNav:
-                    TickClickNavTemplate(now, YiciyuanTemplateId.Nav, "缺德地图为您导航");
+                    TickClickNavWithVerification(now);
                     break;
 
-                case NavStep.WaitArrival:
-                    TickWaitArrival(now);
+                case NavStep.WaitReturnMain:
+                    TickWaitReturnMain(now);
+                    break;
+
+                case NavStep.WalkToNpc:
+                    TickWalkToNpc(now);
                     break;
             }
         }
 
         /// <summary>
-        /// 不在 NPC 附近时按 ESC 打开活动入口面板：
-        /// 每次执行前先调 IMainInterfaceService.IsMainInterface(frame) 判断当前是不是在主界面，
-        /// 不在主界面则调 ISelfRescueService.RescueAsync 走完整自救流程回到主界面（自救服务内部已复用主界面判断）；
-        /// 确认在主界面后统一走 IForegroundInputGuard 按 ESC（临时置顶后立即释放，不长期占用）。
+        /// 按 ESC 打开活动入口面板：先确认主界面（不在主界面则退回判位先自救），
+        /// 再统一走 IForegroundInputGuard 按 ESC（临时置顶后立即释放，不长期占用）。
         /// 画面里已经能看到嘉年华入口或异次元活动界面时跳过按 ESC（面板已经开着，再按会把面板关掉）。
         /// </summary>
         private void TickPressEscKey(long now)
         {
-            // 自救进行中 / 刚结束：先处理自救状态，不依赖可能已过期的旧帧
-            if (_mapRescueTask != null)
-            {
-                TickRescueBeforeNavigation(now);
-                return;
-            }
-
             Mat? frame = CurrentFrame(now, _mainCheckMinFrameAtMs);
             if (frame == null)
             {
@@ -757,10 +898,11 @@ namespace TrustStar.Services.Yiciyuan
                 return;
             }
 
-            // 每次按 ESC 前调用主界面判断
+            // 按 ESC 前确认主界面；不在主界面时退回判位，由判位流程先自救再重新判断是否在 NPC 附近
             if (!_mainInterface.IsMainInterface(frame))
             {
-                TickRescueBeforeNavigation(now);
+                _log.LogDebug("[异次元惩戒] 按 ESC 前不在主界面，退回判位先自救");
+                SetState(YiciyuanState.DecidingBranch, "不在主界面，返回判位自救");
                 return;
             }
 
@@ -772,81 +914,8 @@ namespace TrustStar.Services.Yiciyuan
         }
 
         /// <summary>
-        /// 导航前判断不在主界面：执行一次 ISelfRescueService.RescueAsync 并等待结果。
-        /// 自救可能重启游戏耗时长，期间保持当前步骤不触发 10 秒步骤超时；成功后回到主界面继续按 ESC。
-        /// </summary>
-        private void TickRescueBeforeNavigation(long now)
-        {
-            _navStepEnteredAtMs = now;
-
-            if (_mapRescueTask == null)
-            {
-                CancellationTokenSource cts;
-                lock (_gate)
-                {
-                    cts = CancellationTokenSource.CreateLinkedTokenSource(_cts?.Token ?? CancellationToken.None);
-                    _mapRescueCts = cts;
-                }
-                _navHits = 0;
-                _lastFoundById.Clear();
-                _log.LogDebug("[异次元惩戒] 导航前判断不在主界面，开始执行自救流程");
-                UpdateMessageIfChanged("不在主界面，正在自救…");
-                try
-                {
-                    _mapRescueTask = _selfRescue.RescueAsync(cts.Token);
-                }
-                catch (Exception ex)
-                {
-                    _log.LogWarning($"[异次元惩戒] 启动自救流程异常：{ex.GetBaseException().Message}");
-                    lock (_gate) { if (ReferenceEquals(_mapRescueCts, cts)) _mapRescueCts = null; }
-                    try { cts.Dispose(); } catch { }
-                    Fault("不在主界面，自救启动失败，无法继续导航");
-                }
-                return;
-            }
-
-            if (!_mapRescueTask.IsCompleted)
-            {
-                UpdateMessageIfChanged("不在主界面，正在自救…");
-                return;
-            }
-
-            var finishedTask = _mapRescueTask;
-            _mapRescueTask = null;
-            CancellationTokenSource? rescueCts;
-            lock (_gate)
-            {
-                rescueCts = _mapRescueCts;
-                _mapRescueCts = null;
-            }
-            try { rescueCts?.Dispose(); } catch { }
-
-            bool rescued;
-            try { rescued = finishedTask.GetAwaiter().GetResult(); }
-            catch (Exception ex)
-            {
-                _log.LogWarning($"[异次元惩戒] 自救流程异常：{ex.GetBaseException().Message}");
-                rescued = false;
-            }
-
-            if (!_isRunning) return;
-
-            if (!rescued)
-            {
-                Fault("不在主界面，自救失败或已取消，无法继续导航");
-                return;
-            }
-
-            _log.LogInfo("[异次元惩戒] 自救成功，已回到主界面");
-            _log.LogDebug("[异次元惩戒] 自救完成后继续按 ESC 键导航");
-            UpdateMessageIfChanged("自救成功，继续导航");
-            // 自救期间可能残留旧帧：只认自救结束之后截到的新帧再判一次主界面
-            _mainCheckMinFrameAtMs = Environment.TickCount64;
-        }
-
-        /// <summary>
         /// 按 ESC 键打开活动入口面板：统一走 IForegroundInputGuard（已在前台直接按；不在前台按设置页策略暂停等待或临时置顶，
-        /// 动作结束立即释放临时置顶并归还原始焦点）。返回 false 表示这次没按出去，不推进导航步骤。
+        /// 动作结束立即释放临时置顶，不归还焦点）。返回 false 表示这次没按出去，不推进导航步骤。
         /// </summary>
         private bool PressEscKey()
         {
@@ -960,6 +1029,193 @@ namespace TrustStar.Services.Yiciyuan
         }
 
         /// <summary>
+        /// 点击「导航」：
+        /// 1) 导航按钮连续稳定命中约 0.45s 后再点击，避免面板刚出现/地图过渡时点击被吞；
+        /// 2) 点击注入后用点击后的新帧确认「导航按钮消失」（连续 2 帧），不再要求坐标或位移；
+        /// 3) 超时先复核：按钮已消失按成功推进；按钮仍在且未超过 2 次重试则 500ms 后重试。
+        /// </summary>
+        private void TickClickNavWithVerification(long now)
+        {
+            if (_navClickWatch != null)
+            {
+                PollNavClickVerification(now);
+                return;
+            }
+            if (now < _navNextClickAtMs) return;
+
+            var def = YiciyuanTemplateCatalog.Find(YiciyuanTemplateId.Nav);
+            if (def == null || !EnsureNavTemplateReady(YiciyuanTemplateId.Nav)) return;
+            if (!TryGetFrameSnapshot(now, out var snapshot))
+            {
+                LogWaitingFrameDebug(now, "点击导航按钮");
+                UpdateMessageIfChanged("等待截图帧…");
+                return;
+            }
+
+            var match = _matcher.Match(snapshot.Frame, YiciyuanTemplateId.Nav, out double bestScore);
+            LogTemplateCheckDebug(def, match != null, bestScore);
+
+            if (match == null)
+            {
+                _navStableSinceMs = 0;
+                _navStableLastFrameSeq = 0;
+                _navHits = 0;
+                if (_navHasClicked)
+                {
+                    // 已注入过点击，重试等待期间按钮消失：按点击生效推进
+                    _log.LogDebug("[异次元惩戒] 「导航」按钮已消失，按点击已生效推进");
+                    AdvanceNavStep(now, "缺德地图为您导航", isAction: true);
+                }
+                return;
+            }
+
+            if (_navStableSinceMs == 0 || _navStableLastFrameSeq != snapshot.Sequence)
+            {
+                if (_navStableSinceMs == 0) _navStableSinceMs = now;
+                _navStableLastFrameSeq = snapshot.Sequence;
+            }
+            _navHits++;
+
+            // 首次点击前需按钮稳定 0.4–0.5s；超时重试已确认过界面，冷却结束即可按最新坐标重点
+            if (!_navHasClicked && now - _navStableSinceMs < NavStableBeforeClickMs) return;
+
+            if (!ClickMatch(match))
+            {
+                // 注入未确认（前台拦截/坐标校验失败/注入失败）时不推进，也不在下一帧立刻狂点
+                _navStableSinceMs = 0;
+                _navStableLastFrameSeq = 0;
+                _navHits = 0;
+                _navNextClickAtMs = now + NavClickRetryCooldownMs;
+                return;
+            }
+
+            _navHasClicked = true;
+            _navClickWatch = _clickVerifier.Begin(BuildNavEffectSpec(), snapshot.Sequence, Environment.TickCount64);
+            _navVerifyNoFrameLogged = false;
+            _navStepEnteredAtMs = Environment.TickCount64;
+            _log.LogDebug($"[异次元惩戒] 「导航」点击已注入（重试 {_navClickRetries}/{NavClickMaxRetries}），等待新帧确认按钮消失（基准帧={snapshot.Sequence}，超时={NavEffectTimeoutMs}ms，帧停滞阈值={NavFrameTimeoutMs}ms）");
+        }
+
+        private void PollNavClickVerification(long now)
+        {
+            var watch = _navClickWatch;
+            if (watch == null) return;
+
+            ClickFrameSnapshot? snapshot = TryGetFrameSnapshot(now, out var current) ? current : null;
+            switch (watch.Poll(snapshot, now))
+            {
+                case ClickEffectPollResult.Pending:
+                    return;
+
+                case ClickEffectPollResult.Cancelled:
+                    _navClickWatch = null;
+                    return;
+
+                case ClickEffectPollResult.Confirmed:
+                    _navClickWatch = null;
+                    _navClickRetries = 0;
+                    _navNextClickAtMs = 0;
+                    _log.LogDebug($"[异次元惩戒] 「导航」点击效果已确认：按钮已消失（耗时约 {now - watch.ClickCompletedAtMs}ms）");
+                    AdvanceNavStep(now, "缺德地图为您导航", isAction: true);
+                    return;
+
+                case ClickEffectPollResult.NoNewFrame:
+                    // 帧流停滞时暂停重试并报错，不因拿不到校验帧而反复盲点
+                    if (!_navVerifyNoFrameLogged)
+                    {
+                        _navVerifyNoFrameLogged = true;
+                        _log.LogWarning("[异次元惩戒] 「导航」点击效果校验等待新帧超时（截图帧停滞），已暂停重试，等待新帧恢复");
+                    }
+                    return;
+
+                case ClickEffectPollResult.TimedOut:
+                    _navClickWatch = null;
+                    _log.LogWarning("[异次元惩戒] 点击「导航」后效果校验超时（按钮未消失），开始重试前复核");
+                    RecheckBeforeNavClickRetry(now);
+                    return;
+            }
+        }
+
+        private ClickEffectSpec BuildNavEffectSpec()
+        {
+            // 点击注入已由前台保护确认；游戏响应偏慢时坐标/位移可能晚于按钮消失，这里只以按钮消失为准
+            return new ClickEffectSpec(
+                "导航按钮消失",
+                frame => _matcher.Match(frame, YiciyuanTemplateId.Nav) == null,
+                timeoutMs: NavEffectTimeoutMs,
+                frameTimeoutMs: NavFrameTimeoutMs,
+                confirmFrames: TemplateConfirmHits);
+        }
+
+        /// <summary>
+        /// 重试前复核：仍在当前导航步骤、有新鲜帧；按钮已消失则按生效推进，
+        /// 按钮仍在且未超过 2 次重试则 500ms 后重试点击。
+        /// </summary>
+        private void RecheckBeforeNavClickRetry(long now)
+        {
+            if (!_isRunning) return;
+            if (_navPlan == null || _navPlan.Count == 0 || _navPlan.Peek() != NavStep.ClickNav)
+            {
+                _log.LogDebug("[异次元惩戒] 导航点击复核：当前步骤已变化，不再重试原点击");
+                return;
+            }
+            if (!TryGetFrameSnapshot(now, out var snapshot))
+            {
+                _log.LogDebug("[异次元惩戒] 导航点击复核：暂无新鲜截图帧，不重击原坐标");
+                _navNextClickAtMs = now + NavClickRetryCooldownMs;
+                return;
+            }
+
+            var def = YiciyuanTemplateCatalog.Find(YiciyuanTemplateId.Nav);
+            if (def == null || !EnsureNavTemplateReady(YiciyuanTemplateId.Nav)) return;
+            var navMatch = _matcher.Match(snapshot.Frame, YiciyuanTemplateId.Nav, out double bestScore);
+            LogTemplateCheckDebug(def, navMatch != null, bestScore);
+            if (navMatch == null)
+            {
+                _log.LogDebug("[异次元惩戒] 导航点击复核：按钮已消失，按点击已生效推进");
+                AdvanceNavStep(now, "缺德地图为您导航", isAction: true);
+                return;
+            }
+
+            if (_navClickRetries >= NavClickMaxRetries)
+            {
+                _log.LogWarning($"[异次元惩戒] 导航点击复核：已重试 {_navClickRetries} 次仍未生效，转入状态恢复");
+                RestartNavigationOrFault("点击「导航」效果校验超时（已重试）");
+                return;
+            }
+
+            _navClickRetries++;
+            _navStableSinceMs = 0;
+            _navStableLastFrameSeq = 0;
+            _navNextClickAtMs = now + NavClickRetryCooldownMs;
+            _navStepEnteredAtMs = now;
+            _log.LogDebug($"[异次元惩戒] 导航点击复核：仍停留原界面且导航按钮存在，{NavClickRetryCooldownMs}ms 后重试点击（第 {_navClickRetries}/{NavClickMaxRetries} 次）");
+        }
+
+        private void RestartNavigationOrFault(string reason)
+        {
+            if (_navAttempt < 2)
+            {
+                _log.LogWarning($"[异次元惩戒] {reason}，重试整条导航");
+                StartNavigation();
+                return;
+            }
+            Fault(reason);
+        }
+
+        private void ResetNavClickVerification()
+        {
+            try { _navClickWatch?.Cancel(); } catch { }
+            _navClickWatch = null;
+            _navStableSinceMs = 0;
+            _navStableLastFrameSeq = 0;
+            _navHasClicked = false;
+            _navClickRetries = 0;
+            _navNextClickAtMs = 0;
+            _navVerifyNoFrameLogged = false;
+        }
+
+        /// <summary>
         /// 导航步骤公共的模板检查：模板缺失记错误日志并中止；写 debug「找到了 / 未找到」；
         /// 命中返回 true（match 非空）；未命中把 _navHits 清零返回 false。
         /// </summary>
@@ -1024,13 +1280,79 @@ namespace TrustStar.Services.Yiciyuan
                 _log.LogDebug($"[异次元惩戒] 没有找到模板：{def.FileName}（最高相似度 {bestScore:F2}）");
         }
 
-        private void TickWaitArrival(long now)
+        /// <summary>
+        /// 导航确认后等待地图加载并回到主界面：前 3s 只等待，之后每 tick 用自救结束后截到的新帧判主界面，最长 12s；
+        /// 超时重跑整条导航（回到按 ESC）。
+        /// </summary>
+        private void TickWaitReturnMain(long now)
         {
-            if (IsNearNpc())
+            long elapsed = now - _navStepEnteredAtMs;
+            if (elapsed > NavReturnMainTimeoutMs)
             {
-                _navPlan = null;
-                SetState(YiciyuanState.WaitingInteract, "已到达 NPC 咪夏旁");
+                RestartNavigationOrFault("等待回到主界面超时");
                 return;
+            }
+
+            if (elapsed < NavReturnMainInitialWaitMs)
+            {
+                UpdateMessageIfChanged("等待地图加载回到主界面…");
+                return;
+            }
+
+            Mat? frame = CurrentFrame(now, _navStepEnteredAtMs);
+            if (frame == null)
+            {
+                LogWaitingFrameDebug(now, "等待回到主界面");
+                UpdateMessageIfChanged("等待地图加载回到主界面…");
+                return;
+            }
+
+            if (_mainInterface.IsMainInterface(frame))
+            {
+                _log.LogDebug($"[异次元惩戒] 已回到主界面（等待 {elapsed}ms），开始获取自身坐标并走向 NPC 咪夏");
+                AdvanceNavStep(now, string.Empty, isAction: false);
+                return;
+            }
+
+            UpdateMessageIfChanged("等待地图加载回到主界面…");
+        }
+
+        /// <summary>
+        /// 获取自身坐标并走向 NPC 咪夏：
+        /// 无坐标 → 每 1.2s 短按 W 120ms 触发 0x2E attr 52；有坐标 → 先跟随缺德地图自动寻路，
+        /// 未启动/中途停住/未到 → WASD 闭环补齐；到达 NPC 半径后停住角色（短按 S 中断自动寻路）再进入交互等待。
+        /// </summary>
+        private void TickWalkToNpc(long now)
+        {
+            var st = _playerState.Current;
+
+            if (st.HasPosition && IsNearNpc())
+            {
+                if (_walkOverrodeAutoNav)
+                {
+                    _navPlan = null;
+                    SetState(YiciyuanState.WaitingInteract, "已到达 NPC 咪夏旁");
+                    return;
+                }
+
+                // 自动寻路把人带到了 NPC 旁：停住角色，避免自动寻路继续把人带离 NPC
+                if (!_autoNavStopSent)
+                {
+                    if (!TryPressKey(YiciyuanFacts.WalkBackKeyVirtualKey)) return;
+                    _autoNavStopSent = true;
+                    _autoNavStopAtMs = now;
+                    _log.LogDebug("[异次元惩戒] 自动寻路已到 NPC 咪夏旁，短按 S 停止角色");
+                    return;
+                }
+                if (now - _autoNavStopAtMs < ArrivalStopSettleMs) return;
+                if (IsNearNpc())
+                {
+                    _navPlan = null;
+                    SetState(YiciyuanState.WaitingInteract, "已到达 NPC 咪夏旁");
+                    return;
+                }
+                // 停步被带出交互圈：改用 WASD 走回 NPC
+                _walkOverrodeAutoNav = true;
             }
 
             if (now - _navStepEnteredAtMs > NavArrivalTimeoutMs)
@@ -1041,20 +1363,40 @@ namespace TrustStar.Services.Yiciyuan
                     StartNavigation();
                     return;
                 }
-                Fault("导航自动前往 NPC 咪夏超时");
+                Fault("导航走向 NPC 咪夏超时");
                 return;
             }
 
-            // 缺德地图自动寻路可能只走一段 / 停在半路：先看坐标是否还在被它带动，停住后再用 WASD 走到 NPC 旁
-            var st = _playerState.Current;
+            if (!st.HasPosition)
+            {
+                UpdateMessageIfChanged("等待自身坐标…");
+                if (now - _lastPositionTriggerAtMs < PositionTriggerIntervalMs) return;
+                _lastPositionTriggerAtMs = now;
+                _walker.EndWalk();
+
+                IntPtr hwnd = _window.Handle;
+                if (hwnd == IntPtr.Zero) return;
+                var lease = _guard.Acquire(hwnd, RunToken);
+                if (lease == null) return;
+                using (lease)
+                {
+                    if (_guard.TryHoldKeys(lease, new[] { YiciyuanFacts.WalkForwardKeyVirtualKey }, PositionTriggerHoldMs, RunToken))
+                    {
+                        _walkOverrodeAutoNav = true;
+                        _log.LogDebug("[异次元惩戒] 尚未收到自身坐标，短按 W 触发坐标同步");
+                    }
+                }
+                return;
+            }
+
             if (!_arrivalWatchInitialized)
             {
                 _arrivalWatchInitialized = true;
-                _arrivalWatchLastX = st.HasPosition ? st.X : 0;
-                _arrivalWatchLastZ = st.HasPosition ? st.Z : 0;
+                _arrivalWatchLastX = st.X;
+                _arrivalWatchLastZ = st.Z;
                 _arrivalWatchLastMoveAtMs = now;
             }
-            else if (st.HasPosition)
+            else
             {
                 double mx = st.X - _arrivalWatchLastX;
                 double mz = st.Z - _arrivalWatchLastZ;
@@ -1067,21 +1409,32 @@ namespace TrustStar.Services.Yiciyuan
             }
 
             bool autoNavMoving = now - _arrivalWatchLastMoveAtMs < ArrivalAutoNavIdleMs;
-            if (now - _navStepEnteredAtMs < ArrivalAutoNavGraceMs || autoNavMoving)
+            if (!_walkOverrodeAutoNav)
             {
-                UpdateMessageIfChanged("缺德地图导航中…自动前往 NPC 咪夏");
-                return;
-            }
-
-            if (!st.HasPosition)
-            {
-                UpdateMessageIfChanged("自动导航未到 NPC 旁，等待玩家坐标…");
-                return;
+                if (now - _navStepEnteredAtMs < ArrivalAutoNavGraceMs || autoNavMoving)
+                {
+                    UpdateMessageIfChanged("缺德地图导航中…自动前往 NPC 咪夏");
+                    return;
+                }
+                _walkOverrodeAutoNav = true;
+                _log.LogDebug($"[异次元惩戒] 自动寻路未到达 NPC，切换 WASD 走向 NPC 咪夏（当前位置 X={st.X:F1} Z={st.Z:F1}）");
             }
 
             double dist = YiciyuanFacts.NpcMixiaPos.DistanceXZ(st.X, st.Z);
-            UpdateMessageIfChanged($"自动导航未到 NPC 旁，WASD 走向 NPC 咪夏（剩余 {dist:F1}m）");
+            UpdateMessageIfChanged($"WASD 走向 NPC 咪夏（剩余 {dist:F1}m）");
             TryWalkToward("NPC 咪夏", YiciyuanFacts.NpcMixiaPos);
+        }
+
+        private void ResetWalkToNpcState()
+        {
+            _arrivalWatchInitialized = false;
+            _arrivalWatchLastX = 0;
+            _arrivalWatchLastZ = 0;
+            _arrivalWatchLastMoveAtMs = 0;
+            _walkOverrodeAutoNav = false;
+            _autoNavStopSent = false;
+            _autoNavStopAtMs = 0;
+            _lastPositionTriggerAtMs = 0;
         }
 
         private void AdvanceNavStep(long now, string infoText, bool isAction = false)
@@ -1091,8 +1444,8 @@ namespace TrustStar.Services.Yiciyuan
             _navHits = 0;
             _lastFoundById.Clear();
             _mainCheckMinFrameAtMs = 0;
-            _arrivalWatchInitialized = false;
-            _arrivalWatchLastMoveAtMs = 0;
+            ResetNavClickVerification();
+            ResetWalkToNpcState();
             if (string.IsNullOrEmpty(infoText)) return;
             if (isAction)
                 _log.LogInfo($"[异次元惩戒] {infoText}");
@@ -1108,7 +1461,8 @@ namespace TrustStar.Services.Yiciyuan
             NavStep.CheckYiciyuanPage => "异次元活动界面",
             NavStep.ClickGoNow => "立即前往",
             NavStep.ClickNav => "导航",
-            NavStep.WaitArrival => "自动寻路 + WASD 到达 NPC 旁",
+            NavStep.WaitReturnMain => "等待回到主界面",
+            NavStep.WalkToNpc => "获取坐标并走向 NPC 咪夏",
             _ => step.ToString(),
         };
 
@@ -1393,12 +1747,11 @@ namespace TrustStar.Services.Yiciyuan
 
             string progress = target > 0 ? $"第 {round}/{target} 轮" : $"第 {round} 轮";
             long cooldownRemain = RegisterCooldownRemainMs(Environment.TickCount64);
-            if (cooldownRemain <= 0)
-            {
-                SetState(YiciyuanState.DecidingBranch, $"{reason}，{progress}结束，报名冷却已过，重新判位");
-                return;
-            }
-            SetState(YiciyuanState.Cooldown, $"{reason}，{progress}结束，报名冷却剩余 {Math.Ceiling(cooldownRemain / 1000.0):0} 秒");
+            // 出场后统一先进入冷却/回 NPC 状态：人在固定出场点（距 NPC 约 5.5m），必须 WASD 走回 NPC 旁，
+            // 不能直接回判位触发整条活动导航
+            SetState(YiciyuanState.Cooldown, cooldownRemain > 0
+                ? $"{reason}，{progress}结束，报名冷却剩余 {Math.Ceiling(cooldownRemain / 1000.0):0} 秒"
+                : $"{reason}，{progress}结束，WASD 走回 NPC 咪夏");
         }
 
         // ───────────── 状态：冷却 + 走回 NPC ─────────────
@@ -1406,44 +1759,49 @@ namespace TrustStar.Services.Yiciyuan
         private void TickCooldown(long now)
         {
             long remain = _cooldownStartAtMs + YiciyuanFacts.RegisterCooldownMs - now;
-            if (remain > 0)
+            var st = _playerState.Current;
+
+            if (st.HasPosition && IsNearNpc())
             {
-                var st = _playerState.Current;
-                if (st.HasPosition)
+                _walker.EndWalk();
+                if (remain <= 0)
                 {
-                    double dist = YiciyuanFacts.NpcMixiaPos.DistanceXZ(st.X, st.Z);
-                    if (dist <= YiciyuanFacts.NpcArriveRadiusMeters)
-                    {
-                        // 已经走回 NPC 旁：松开方向键按键并释放临时置顶，冷却期间不再占着窗口
-                        _walker.EndWalk();
-                        UpdateMessageIfChanged($"报名冷却中，已回到 NPC 咪夏旁，剩余 {Math.Ceiling(remain / 1000.0):0} 秒");
-                    }
-                    else
-                    {
-                        if (!_landingConfirmed)
-                        {
-                            // 298 出场落点固定 (366.80, 60.15, 103.40)：等坐标刷新到落点附近再走，避免拿副本里的旧坐标下令
-                            if (YiciyuanFacts.TeleportOutPos.DistanceXZ(st.X, st.Z) <= 4.0)
-                            {
-                                _landingConfirmed = true;
-                            }
-                            else
-                            {
-                                UpdateMessageIfChanged("已出场，等待落点坐标刷新…");
-                                return;
-                            }
-                        }
-                        UpdateMessageIfChanged($"报名冷却中，剩余 {Math.Ceiling(remain / 1000.0):0} 秒；WASD 走回 NPC 咪夏（剩余 {dist:F1}m）");
-                        TryWalkToward("NPC 咪夏", YiciyuanFacts.NpcMixiaPos);
-                    }
+                    SetState(YiciyuanState.WaitingInteract, "已回到 NPC 咪夏旁，报名冷却已过");
+                    return;
+                }
+                UpdateMessageIfChanged($"报名冷却中，已回到 NPC 咪夏旁，剩余 {Math.Ceiling(remain / 1000.0):0} 秒");
+                return;
+            }
+
+            if (!st.HasPosition)
+            {
+                UpdateMessageIfChanged(remain > 0
+                    ? $"报名冷却中，剩余 {Math.Ceiling(remain / 1000.0):0} 秒；等待自身坐标…"
+                    : "等待自身坐标…");
+                return;
+            }
+
+            if (!_landingConfirmed)
+            {
+                // 298 出场落点固定 (366.80, 60.15, 103.40)：等坐标刷新到落点附近再走，避免拿副本里的旧坐标下令
+                if (YiciyuanFacts.TeleportOutPos.DistanceXZ(st.X, st.Z) <= 4.0)
+                {
+                    _landingConfirmed = true;
                 }
                 else
                 {
-                    UpdateMessageIfChanged($"报名冷却中，剩余 {Math.Ceiling(remain / 1000.0):0} 秒");
+                    UpdateMessageIfChanged(remain > 0
+                        ? $"报名冷却中，剩余 {Math.Ceiling(remain / 1000.0):0} 秒；已出场，等待落点坐标刷新…"
+                        : "已出场，等待落点坐标刷新…");
+                    return;
                 }
-                return;
             }
-            SetState(YiciyuanState.DecidingBranch, "报名冷却结束，重新判位");
+
+            double dist = YiciyuanFacts.NpcMixiaPos.DistanceXZ(st.X, st.Z);
+            UpdateMessageIfChanged(remain > 0
+                ? $"报名冷却中，剩余 {Math.Ceiling(remain / 1000.0):0} 秒；WASD 走回 NPC 咪夏（剩余 {dist:F1}m）"
+                : $"WASD 走回 NPC 咪夏（剩余 {dist:F1}m）");
+            TryWalkToward("NPC 咪夏", YiciyuanFacts.NpcMixiaPos);
         }
 
         // ───────────── 抓包判据：报名内置 CD / 场地里有没有人 ─────────────
@@ -1495,7 +1853,7 @@ namespace TrustStar.Services.Yiciyuan
 
         /// <summary>
         /// 朝目标点走动的唯一入口：按自身坐标闭环，用 W/A/S/D 短按逐步靠近目标。
-        /// 按键走 IForegroundInputGuard 的租约 + TryHoldKeys（连续行走只临时置顶一次，结束/换状态立即释放并归还焦点）。
+        /// 按键走 IForegroundInputGuard 的租约 + TryHoldKeys（连续行走只临时置顶一次，结束/换状态立即释放置顶，不归还焦点）。
         /// </summary>
         private bool TryWalkToward(string targetName, WorldPoint target)
         {
@@ -1545,7 +1903,7 @@ namespace TrustStar.Services.Yiciyuan
         private void SetState(YiciyuanState newState, string reason)
         {
             long now = Environment.TickCount64;
-            // 离开当前状态就结束这段连续行走：释放临时置顶、归还焦点并清掉旧方向标定
+            // 离开当前状态就结束这段连续行走：释放临时置顶（不归还焦点）并清掉旧方向标定
             _walker.EndWalk();
             lock (_gate)
             {
@@ -1555,9 +1913,12 @@ namespace TrustStar.Services.Yiciyuan
                 _navHits = 0;
                 _lastFoundById.Clear();
                 _landingConfirmed = false;
-                _arrivalWatchInitialized = false;
-                _arrivalWatchLastMoveAtMs = 0;
-                if (newState != YiciyuanState.NavigatingToNpc) _navPlan = null;
+                ResetWalkToNpcState();
+                if (newState != YiciyuanState.NavigatingToNpc)
+                {
+                    ResetNavClickVerification();
+                    _navPlan = null;
+                }
                 if (newState == YiciyuanState.Fighting)
                 {
                     _kickCasts = 0;

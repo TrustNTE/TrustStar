@@ -18,7 +18,6 @@ namespace TrustStar.Views
         private readonly IChildSessionService _childSession;
         private Type _currentPageType = typeof(StartPage);
         private bool _isExitRequested;
-        private WindowState _lastNonMinimizedState = WindowState.Normal;
         private WindowState _restoreWindowState = WindowState.Normal;
 
         public MainWindow(INavigationService navigationService, INavigationViewPageProvider pageProvider,
@@ -69,15 +68,14 @@ namespace TrustStar.Views
                 System.Windows.Threading.DispatcherPriority.Background);
         }
 
-        /// <summary>取消跳转或打开排行弹窗后恢复当前页面对应菜单项的高亮。</summary>
+        /// <summary>取消跳转后恢复当前页面对应菜单项的高亮。</summary>
         private void RestoreActiveNavigationItem()
         {
-            RankingNavItem.IsActive = false;
             var items = RootNavigation.MenuItems.OfType<NavigationViewItem>()
                 .Concat(RootNavigation.FooterMenuItems.OfType<NavigationViewItem>());
             foreach (var item in items)
             {
-                if (item != RankingNavItem && item.TargetPageType == _currentPageType)
+                if (item.TargetPageType == _currentPageType)
                 {
                     item.IsActive = true;
                     break;
@@ -85,45 +83,24 @@ namespace TrustStar.Views
             }
         }
 
-        /// <summary>点击左侧「伤害排行」直接打开独立弹窗，不改变主窗口当前页面与导航高亮。</summary>
-        private void RankingNavItem_Click(object sender, RoutedEventArgs e)
-        {
-            if (DataContext is MainWindowViewModel vm)
-                vm.OpenRankingCommand.Execute(null);
-
-            // NavigationView 点击菜单项后会自行把该项设为 IsActive，这里恢复主页面高亮
-            Dispatcher.BeginInvoke(new Action(RestoreActiveNavigationItem),
-                System.Windows.Threading.DispatcherPriority.Background);
-        }
-
         private void MainWindow_StateChanged(object? sender, EventArgs e)
         {
-            if (WindowState == WindowState.Maximized)
-                _lastNonMinimizedState = WindowState.Maximized;
-            else if (WindowState == WindowState.Normal)
-                _lastNonMinimizedState = WindowState.Normal;
-
             MaxIcon.Symbol = WindowState == WindowState.Maximized
                 ? SymbolRegular.SquareMultiple24
                 : SymbolRegular.Square24;
-
-            // 最小化时隐藏主窗口并保留托盘图标，由托盘双击或右键菜单恢复
-            if (WindowState == WindowState.Minimized && IsVisible && !_isExitRequested)
-            {
-                _restoreWindowState = _lastNonMinimizedState;
-                Dispatcher.BeginInvoke(new Action(() =>
-                {
-                    if (IsVisible && WindowState == WindowState.Minimized) HideToTray();
-                }), System.Windows.Threading.DispatcherPriority.Background);
-            }
         }
 
-        private void MinimizeWindow_Click(object sender, RoutedEventArgs e)
+        private void MinimizeToTray_Click(object sender, RoutedEventArgs e)
         {
             _restoreWindowState = WindowState == WindowState.Maximized
                 ? WindowState.Maximized
                 : WindowState.Normal;
             HideToTray();
+        }
+
+        private void MinimizeWindow_Click(object sender, RoutedEventArgs e)
+        {
+            WindowState = WindowState.Minimized;
         }
 
         private void HideToTray()
@@ -147,7 +124,7 @@ namespace TrustStar.Views
 
         protected override void OnClosing(CancelEventArgs e)
         {
-            // 退出前确认同时关闭自己启动的桌面分身；确认后由服务释放流程发起注销，避免阻塞窗口关闭。
+            // 退出前阻止主程序与仍在运行的桌面分身同时退出，提示用户先停止桌面分身。
             if (!_isExitRequested
                 && !Dispatcher.HasShutdownStarted
                 && !EnsureChildSessionClosedBeforeExit())
@@ -165,19 +142,19 @@ namespace TrustStar.Views
             base.OnClosing(e);
         }
 
-        /// <summary>退出前确认：若存在由 TrustStar 启动且仍活动的桌面分身，说明会一并注销后再退出。</summary>
+        /// <summary>退出前保护：桌面分身仍在运行时阻止退出并提示先停止，避免连带注销正在运行的分身。</summary>
         private bool EnsureChildSessionClosedBeforeExit()
         {
             if (App.IsChildSessionInstance || !_childSession.HasActiveChildSession())
                 return true;
 
             if (!IsVisible) ShowWindow();
-            return UiMessageBox.Confirm(
-                "退出 TrustStar",
-                "桌面分身仍在运行，退出 TrustStar 会同时断开 RDP 并注销桌面分身，"
-                + "其中正在运行的游戏和其他程序都会被关闭。是否继续退出？",
-                "关闭分身并退出",
-                "取消");
+            UiMessageBox.Info(
+                "无法退出 TrustStar",
+                "桌面分身还在运行，请先停止桌面分身。",
+                "知道了",
+                this);
+            return false;
         }
 
         protected override void OnClosed(EventArgs e)

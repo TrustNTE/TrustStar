@@ -3,7 +3,7 @@
                  xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
                  xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
                  Title="发现新版本"
-                 Height="620" Width="550"
+                 Height="720" Width="550"
                  WindowStartupLocation="CenterScreen"
                  WindowBackdropType="Mica"
                  ExtendsContentIntoTitleBar="True"
@@ -30,25 +30,41 @@
             </ScrollViewer>
         </Border>
 
-        <ScrollViewer Grid.Row="2" Margin="24,0,24,8" VerticalScrollBarVisibility="Auto" MaxHeight="300">
+        <ScrollViewer Grid.Row="2" Margin="24,0,24,8" VerticalScrollBarVisibility="Auto" MaxHeight="400">
             <StackPanel>
-                <!-- 1. GitHub 更新 -->
+                <!-- 1. 国内 CNB 镜像更新（主渠道，优先文件级增量） -->
+                <ui:CardControl Margin="0,0,0,8">
+                    <ui:CardControl.Icon>
+                        <ui:ImageIcon Source="pack://application:,,,/Views/Windows/Assets/cn.png" Width="32" Height="32" />
+                    </ui:CardControl.Icon>
+                    <ui:CardControl.Header>
+                        <StackPanel>
+                            <ui:TextBlock Text="从国内镜像更新（CNB）" FontTypography="Body" />
+                            <ui:TextBlock Text="国内直连，优先增量更新，只下载变化文件"
+                                          FontTypography="Caption"
+                                          Foreground="{ui:ThemeResource TextFillColorSecondaryBrush}" />
+                        </StackPanel>
+                    </ui:CardControl.Header>
+                    <ui:Button Content="立即更新" MinWidth="90" Command="{Binding UpdateFromCnbCommand}" />
+                </ui:CardControl>
+
+                <!-- 2. GitHub Releases 外链（完整包下载页） -->
                 <ui:CardControl Margin="0,0,0,8">
                     <ui:CardControl.Icon>
                         <ui:ImageIcon Source="pack://application:,,,/Views/Windows/Assets/icon_github.png" Width="32" Height="32" />
                     </ui:CardControl.Icon>
                     <ui:CardControl.Header>
                         <StackPanel>
-                            <ui:TextBlock Text="从 Github 更新" FontTypography="Body" />
-                            <ui:TextBlock Text="开源渠道，国内下载可能较慢"
+                            <ui:TextBlock Text="GitHub Releases" FontTypography="Body" />
+                            <ui:TextBlock Text="开源渠道，完整包下载页（浏览器打开）"
                                           FontTypography="Caption"
                                           Foreground="{ui:ThemeResource TextFillColorSecondaryBrush}" />
                         </StackPanel>
                     </ui:CardControl.Header>
-                    <ui:Button Content="立即更新" MinWidth="90" Command="{Binding UpdateFromGithubCommand}" />
+                    <ui:Button Content="打开页面" Appearance="Secondary" Command="{Binding OpenGithubReleasesCommand}" />
                 </ui:CardControl>
 
-                <!-- 2. Mirror酱 更新 -->
+                <!-- 3. Mirror酱 更新 -->
                 <ui:CardControl Margin="0,0,0,8">
                     <ui:CardControl.Icon>
                         <ui:SymbolIcon Symbol="Cloud24" FontSize="26" />
@@ -64,7 +80,7 @@
                     <ui:Button Content="立即更新" MinWidth="90" Command="{Binding UpdateFromMirrorCommand}" />
                 </ui:CardControl>
 
-                <!-- 3. 网盘更新 -->
+                <!-- 4. 网盘更新 -->
                 <ui:CardControl Margin="0,0,0,8">
                     <ui:CardControl.Icon>
                         <ui:ImageIcon Source="pack://application:,,,/Views/Windows/Assets/icon_baidu.png" Width="32" Height="32" />
@@ -84,7 +100,7 @@
                     </StackPanel>
                 </ui:CardControl>
 
-                <!-- 4. QQ 群更新 -->
+                <!-- 5. QQ 群更新 -->
                 <ui:CardControl>
                     <ui:CardControl.Icon>
                         <ui:ImageIcon Source="pack://application:,,,/Views/Windows/Assets/icon_qq.png" Width="32" Height="32" />
@@ -92,7 +108,7 @@
                     <ui:CardControl.Header>
                         <StackPanel>
                             <ui:TextBlock Text="QQ群更新" FontTypography="Body" />
-                            <ui:TextBlock Text="加入官方群，在群文件下载最新版"
+                            <ui:TextBlock Text="加入官方群 554037350，在群文件下载最新版"
                                           FontTypography="Caption"
                                           Foreground="{ui:ThemeResource TextFillColorSecondaryBrush}" />
                         </StackPanel>

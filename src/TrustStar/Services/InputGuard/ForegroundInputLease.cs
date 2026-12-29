@@ -4,7 +4,7 @@ using System.Threading;
 namespace TrustStar.Services.InputGuard
 {
     /// <summary>
-    /// 一次按键/点击动作的前台租约：Dispose 时按需释放临时置顶并归还原始焦点，可安全重复调用。
+    /// 一次按键/点击动作的前台租约：Dispose 时按需释放临时置顶（不归还焦点），可安全重复调用。
     /// 用于「按下→保持→抬起」或拖拽这类需要跨多个底层调用的连续动作：整段用一个租约包住。
     /// </summary>
     public sealed class ForegroundInputLease : IDisposable

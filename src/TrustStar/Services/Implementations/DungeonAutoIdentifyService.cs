@@ -17,6 +17,7 @@ namespace TrustStar.Services.Implementations
         private readonly IDungeonMonitorService _monitor;
         private readonly ISceneCatalogService _sceneCatalog;
         private readonly IDungeonSeasonCatalogService _seasonCatalog;
+        private readonly ILogService _log;
 
         private readonly object _indexGate = new();
         private Index? _index;
@@ -24,11 +25,13 @@ namespace TrustStar.Services.Implementations
         public DungeonAutoIdentifyService(
             IDungeonMonitorService monitor,
             ISceneCatalogService sceneCatalog,
-            IDungeonSeasonCatalogService seasonCatalog)
+            IDungeonSeasonCatalogService seasonCatalog,
+            ILogService log)
         {
             _monitor = monitor;
             _sceneCatalog = sceneCatalog;
             _seasonCatalog = seasonCatalog;
+            _log = log;
         }
 
         public DungeonIdentificationResult? Identify(PlayerStateSnapshot state)
@@ -106,25 +109,33 @@ namespace TrustStar.Services.Implementations
         {
             var index = new Index();
 
-            // 赛季目录里的正式名作为别名（如「不稳定空间·弥妄·巨龙爪痕」与 profile.DungeonName 不完全一致时兜底）
-            var seasonAliases = new Dictionary<string, List<string>>(StringComparer.OrdinalIgnoreCase);
-            foreach (var season in _seasonCatalog.Seasons)
+            // 智能播报只支持当前赛季副本：只索引当前赛季目录里的方案（没有标记当前赛季时退回第一个赛季）
+            var currentSeason = _seasonCatalog.Seasons.FirstOrDefault(s => s.IsCurrentSeason)
+                ?? _seasonCatalog.Seasons.FirstOrDefault();
+            if (currentSeason == null)
             {
-                foreach (var entry in season.Dungeons)
+                _log.LogDebug("[DUNGEON-SMART] 赛季目录为空，无法构建副本识别索引");
+                return index;
+            }
+
+            var seasonAliases = new Dictionary<string, List<string>>(StringComparer.OrdinalIgnoreCase);
+            var allowedProfileIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var entry in currentSeason.Dungeons)
+            {
+                if (string.IsNullOrWhiteSpace(entry.ProfileId)) continue;
+                allowedProfileIds.Add(entry.ProfileId);
+                if (string.IsNullOrWhiteSpace(entry.Name)) continue;
+                if (!seasonAliases.TryGetValue(entry.ProfileId, out var names))
                 {
-                    if (string.IsNullOrWhiteSpace(entry.ProfileId) || string.IsNullOrWhiteSpace(entry.Name)) continue;
-                    if (!seasonAliases.TryGetValue(entry.ProfileId, out var names))
-                    {
-                        names = new List<string>();
-                        seasonAliases[entry.ProfileId] = names;
-                    }
-                    names.Add(entry.Name);
+                    names = new List<string>();
+                    seasonAliases[entry.ProfileId] = names;
                 }
+                names.Add(entry.Name);
             }
 
             foreach (var profile in _monitor.AvailableProfiles)
             {
-                if (profile == null || string.IsNullOrWhiteSpace(profile.Id)) continue;
+                if (profile == null || string.IsNullOrWhiteSpace(profile.Id) || !allowedProfileIds.Contains(profile.Id)) continue;
 
                 var idMatch = AutoIdRegex.Match(profile.Id.Trim());
                 if (idMatch.Success && int.TryParse(idMatch.Groups[1].Value, out int sceneId) && sceneId > 0)

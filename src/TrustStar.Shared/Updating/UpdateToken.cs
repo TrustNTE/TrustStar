@@ -17,7 +17,7 @@ namespace TrustStar.Shared.Updating
         {
             "github.com", "raw.githubusercontent.com", "objects.githubusercontent.com",
             "release-assets.githubusercontent.com", "mirrorchyan.com", "api.mirrorchyan.com",
-            "localhost", "127.0.0.1"
+            "cnb.cool", "localhost", "127.0.0.1"
         };
 
         private static readonly string[] AllowedSuffixes =

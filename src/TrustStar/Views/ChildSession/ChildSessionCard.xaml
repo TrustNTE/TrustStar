@@ -61,10 +61,38 @@
                                   Foreground="{ui:ThemeResource TextFillColorSecondaryBrush}"
                                   Text="{Binding StatusText}" TextWrapping="Wrap" />
                 </StackPanel>
-                <ui:HyperlinkButton Grid.Column="1" Margin="0,0,36,0" VerticalAlignment="Center"
-                                    Content="打开桌面分身窗口" Command="{Binding OpenWindowCommand}"
-                                    Icon="{ui:SymbolIcon DesktopCursor24}"
-                                    ToolTip="打开桌面分身窗口；已连接时会直接显示画面" />
+                <StackPanel Grid.Column="1" Margin="0,0,36,0" Orientation="Horizontal" VerticalAlignment="Center">
+                    <ui:HyperlinkButton Content="文档" Command="{Binding ShowHelpCommand}"
+                                        Icon="{ui:SymbolIcon BookQuestionMark24}"
+                                        Margin="0,0,16,0"
+                                        ToolTip="点击查看桌面分身使用说明" />
+                    <ui:HyperlinkButton Content="{Binding WindowSizeModeButtonText}"
+                                        Command="{Binding ToggleSmallWindowModeCommand}"
+                                        Margin="0,0,16,0"
+                                        ToolTip="{Binding WindowSizeModeButtonToolTip}" />
+                    <ui:HyperlinkButton Content="打开桌面分身窗口" Command="{Binding OpenWindowCommand}"
+                                        Icon="{ui:SymbolIcon DesktopCursor24}"
+                                        ToolTip="打开桌面分身窗口；已连接时会直接显示画面" />
+                </StackPanel>
+            </Grid>
+
+            <Separator Margin="-18,0" BorderThickness="0,1,0,0" />
+            <Grid Margin="16">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <StackPanel Grid.Column="0" VerticalAlignment="Center">
+                    <ui:TextBlock FontTypography="Body" Text="截图引擎停止时桌面分身"
+                                  Foreground="{ui:ThemeResource TextFillColorPrimaryBrush}" />
+                    <ui:TextBlock FontTypography="Caption"
+                                  Foreground="{ui:ThemeResource TextFillColorSecondaryBrush}"
+                                  Text="默认：弹窗提示" />
+                </StackPanel>
+                <ComboBox Grid.Column="1" Width="160" Margin="0,0,36,0" VerticalAlignment="Center"
+                          ItemsSource="{Binding CaptureStopBehaviorOptions}"
+                          SelectedItem="{Binding SelectedCaptureStopBehavior, Mode=TwoWay}"
+                          ToolTip="自动停止：停止截图引擎后直接注销桌面分身；弹窗提示：停止截图引擎后询问是否停止桌面分身" />
             </Grid>
         </StackPanel>
     </ui:CardExpander>

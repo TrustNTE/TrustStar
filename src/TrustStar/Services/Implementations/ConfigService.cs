@@ -141,6 +141,8 @@ namespace TrustStar.Services.Implementations
             string? rawForegroundAction = Current.RealtimeNotForegroundAction;
             Current.RealtimeNotForegroundAction = NormalizeForegroundAction(rawForegroundAction);
             bool foregroundActionMigrated = !string.Equals(rawForegroundAction, Current.RealtimeNotForegroundAction, StringComparison.Ordinal);
+            // 物理点击保持时长：未配置/非法值回到默认 20ms，允许在合理范围内调整
+            Current.ClickHoldMs = Math.Clamp(Current.ClickHoldMs <= 0 ? 20 : Current.ClickHoldMs, 5, 500);
 
             // 设置页外观（移植自 TrustSP）：主题/字体非法值回默认
             if (Current.AppTheme is not ("浅色" or "深色" or "跟随系统"))

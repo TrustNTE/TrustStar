@@ -46,6 +46,8 @@ namespace TrustStar.Update
         private static string? TargetUrl { get; set; }
         private static string? ExpectedSha256 { get; set; }
         private static string? TargetVersion { get; set; }
+        private static string? FallbackUrl { get; set; }
+        private static string? FallbackSha256 { get; set; }
 
         public static CancellationToken CancelToken => _cts.Token;
 
@@ -147,6 +149,26 @@ namespace TrustStar.Update
                 ExpectedSha256 = payload.S;
                 TargetVersion = payload.V;
 #endif
+                // 完整包回退令牌：主程序始终附带，用于清单下载或增量任一步失败时兜底走完整 zip
+                if (!string.IsNullOrWhiteSpace(p.FallbackToken))
+                {
+                    if (!UpdateToken.TryParse(p.FallbackToken, out var fallbackPayload, out string fallbackErr))
+                    {
+                        Log("完整包回退令牌无效，已忽略：" + fallbackErr);
+                    }
+                    else if (!string.IsNullOrEmpty(TargetVersion)
+                        && !string.Equals(fallbackPayload.V, TargetVersion, StringComparison.OrdinalIgnoreCase))
+                    {
+                        Log($"完整包回退令牌版本({fallbackPayload.V})与目标版本({TargetVersion})不一致，已忽略。");
+                    }
+                    else
+                    {
+                        FallbackUrl = fallbackPayload.U;
+                        FallbackSha256 = fallbackPayload.S;
+                        Log($"已绑定完整包回退地址：版本 {fallbackPayload.V}");
+                    }
+                }
+
                 if (string.IsNullOrWhiteSpace(TargetUrl))
                 {
                     Log("未提供有效的更新地址。");
@@ -204,12 +226,14 @@ namespace TrustStar.Update
                 string? sourceDir = null;
 
                 // 清单令牌（URL 以 .json 结尾）走文件级增量：按清单逐个比对本地哈希，只下载变化的文件。
-                // 清单本身的 SHA256 已由主程序的签名令牌锁定；增量任一步失败都回退到清单里的完整 zip。
+                // 清单本身的 SHA256 已由主程序的签名令牌锁定；清单拉取、校验、增量任一步失败都回退完整 zip，
+                // 优先用清单里的 full，其次用主程序传入的 fallback 令牌，保证玩家最终能更新成功。
                 if (IsManifestUrl(TargetUrl!))
                 {
-                    UpdateManifest manifest = await DownloadAndVerifyManifestAsync(TargetUrl!, ExpectedSha256!, tempRoot, win, CancelToken);
+                    UpdateManifest? manifest = null;
                     try
                     {
+                        manifest = await DownloadAndVerifyManifestAsync(TargetUrl!, ExpectedSha256!, tempRoot, win, CancelToken);
                         sourceDir = await PrepareIncrementalSourceDirAsync(manifest, extractDir, win, CancelToken);
                         if (sourceDir == null)
                         {
@@ -229,15 +253,27 @@ namespace TrustStar.Update
                     {
                         Log("增量更新失败，回退完整包：" + ex);
                         win.UpdateStatus("增量下载失败，正在切换完整包...");
-                        if (manifest.Full == null
-                            || !UpdateToken.IsAllowedUrl(manifest.Full.Url)
-                            || !UpdateToken.IsValidSha256(manifest.Full.Sha256))
-                            throw new Exception("增量更新失败，且清单中缺少可用的完整包地址：" + ex.Message);
+                        string? fallbackUrl = null;
+                        string? fallbackSha = null;
+                        if (manifest?.Full != null
+                            && UpdateToken.IsAllowedUrl(manifest.Full.Url)
+                            && UpdateToken.IsValidSha256(manifest.Full.Sha256))
+                        {
+                            fallbackUrl = manifest.Full.Url;
+                            fallbackSha = manifest.Full.Sha256;
+                        }
+                        else if (UpdateToken.IsAllowedUrl(FallbackUrl) && UpdateToken.IsValidSha256(FallbackSha256))
+                        {
+                            fallbackUrl = FallbackUrl;
+                            fallbackSha = FallbackSha256;
+                        }
+                        if (fallbackUrl == null || fallbackSha == null)
+                            throw new Exception("增量更新失败，且没有可用的完整包地址：" + ex.Message);
 
-                        TargetUrl = manifest.Full.Url!;
-                        ExpectedSha256 = manifest.Full.Sha256!;
-                        if (string.IsNullOrEmpty(TargetVersion) && !string.IsNullOrEmpty(manifest.Version))
-                            TargetVersion = manifest.Version;
+                        TargetUrl = fallbackUrl;
+                        ExpectedSha256 = fallbackSha;
+                        if (string.IsNullOrEmpty(TargetVersion) && !string.IsNullOrEmpty(manifest?.Version))
+                            TargetVersion = manifest!.Version;
                     }
                 }
 
@@ -523,6 +559,7 @@ namespace TrustStar.Update
             public string? Sha256;
             public string? Version;
             public string? ManifestToken;
+            public string? FallbackToken;
         }
 
         private static Params ParseArgs(string[] args)
@@ -541,6 +578,8 @@ namespace TrustStar.Update
                     p.Version = a[(a.IndexOf('=') + 1)..];
                 else if (a.StartsWith("--manifest=", StringComparison.Ordinal))
                     p.ManifestToken = a[(a.IndexOf('=') + 1)..];
+                else if (a.StartsWith("--fallback=", StringComparison.Ordinal))
+                    p.FallbackToken = a[(a.IndexOf('=') + 1)..];
             }
             return p;
         }

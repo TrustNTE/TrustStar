@@ -28,6 +28,8 @@ namespace TrustStar.Services.ChildSession
         bool AudioMuted { get; }
         bool WatchModeEnabled { get; }
         bool FullScreenEnabled { get; }
+        bool SmallWindowModeEnabled { get; }
+        string CaptureStopBehavior { get; }
         int DesktopWidth { get; }
         int DesktopHeight { get; }
 
@@ -58,6 +60,8 @@ namespace TrustStar.Services.ChildSession
         bool SetSendSystemShortcutsToRemote(bool enabled);
         bool SetAudioMuted(bool muted);
         void SetWatchModeEnabled(bool enabled);
+        void SetSmallWindowMode(bool enabled);
+        void SetCaptureStopBehavior(string behavior);
 
         /// <summary>弹出 Windows 凭据输入框并保存自动登录凭据；用户取消返回 false。</summary>
         bool PromptAndSaveCredential(IntPtr ownerWindowHandle);
@@ -76,6 +80,9 @@ namespace TrustStar.Services.ChildSession
 
         /// <summary>断开 RDP、注销归属于本程序的桌面分身会话并隐藏分身窗口。</summary>
         Task LogoffAndHideAsync(uint? expectedSessionId = null);
+
+        /// <summary>断开 RDP、注销归属于本程序的桌面分身会话并关闭分身窗口（点击窗口关闭按钮时使用）。</summary>
+        Task LogoffForWindowCloseAsync(uint? expectedSessionId = null);
 
         /// <summary>命令行启动时追加给子实例的参数。</summary>
         string? ExtraChildSessionArguments { get; set; }

@@ -28,6 +28,8 @@ namespace TrustStar.Models
         public string ReleaseNote { get; init; } = string.Empty;
         public string? TencentUrl { get; init; }
         public string? DownloadUrl { get; init; }
+        /// <summary>CNB 国内镜像下载地址（完整包 zip）。</summary>
+        public string? CnbDownloadUrl { get; init; }
         public string? Sha256 { get; init; }
         /// <summary>文件级增量清单地址（为空则回退整包下载）。</summary>
         public string? ManifestUrl { get; init; }

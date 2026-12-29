@@ -11,8 +11,5 @@ namespace TrustStar.Services.Interfaces
 
         /// <summary>设置并保存该副本该条目的播报开关。</summary>
         void SetEnabled(string profileId, string itemKey, bool enabled);
-
-        /// <summary>任意条目的勾选状态变化后触发。</summary>
-        event Action? Changed;
     }
 }

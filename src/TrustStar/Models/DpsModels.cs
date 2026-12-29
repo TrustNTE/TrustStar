@@ -71,7 +71,13 @@ namespace TrustStar.Models
         public long HealingCritLucky { get; set; }
         public long TotalHealing { get; set; }
 
+        public long TotalTakenDamage { get; set; }
+        public double RealTimeTakenDps { get; set; }
+        public double MaxRealTimeTakenDps { get; set; }
+
         public double DamageSharePercent { get; set; }
+        public double HealingSharePercent { get; set; }
+        public double TakenSharePercent { get; set; }
         public int Rank { get; set; }
         public IReadOnlyList<SkillStatData> Skills { get; set; } = Array.Empty<SkillStatData>();
         /// <summary>每秒采样：实时秒伤 + 累计伤害，用于玩家详细窗口的时间曲线图。</summary>
@@ -104,8 +110,10 @@ namespace TrustStar.Models
         public bool IsCapturing { get; init; }
         public long TeamTotalDamage { get; init; }
         public long TeamTotalHealing { get; init; }
+        public long TeamTotalTakenDamage { get; init; }
         public double TeamRealtimeDps { get; init; }
         public double TeamRealtimeHps { get; init; }
+        public double TeamRealtimeTakenDps { get; init; }
         public double TeamMaxRealtimeDps { get; init; }
         public string? CurrentPlayerUid { get; init; }
         public int CombatDurationSeconds { get; init; }

@@ -4,6 +4,7 @@ using System.Threading;
 using TrustStar.Helpers.Input;
 using TrustStar.Models.Input;
 using TrustStar.Services.Capture;
+using TrustStar.Services.InputGuard;
 using TrustStar.Services.Interfaces;
 
 namespace TrustStar.Services.Automation
@@ -31,15 +32,17 @@ namespace TrustStar.Services.Automation
         private readonly IRenderContextManager _render;
         private readonly IConfigService _config;
         private readonly ILogService _log;
+        private readonly IForegroundInputGuard _guard;
         private readonly object _sync = new();
         private readonly HashSet<int> _heldKeys = new();
         private string? _heldMouseButton;
 
-        public InputRouter(IRenderContextManager render, IConfigService config, ILogService log)
+        public InputRouter(IRenderContextManager render, IConfigService config, ILogService log, IForegroundInputGuard guard)
         {
             _render = render;
             _config = config;
             _log = log;
+            _guard = guard;
         }
 
         public InputDriveType CurrentDrive => InputDriveTypeExtensions.Parse(_config.Current.MouseDriveType);
@@ -67,26 +70,47 @@ namespace TrustStar.Services.Automation
 
         public void ClickLogicalWith(InputDriveType drive, IntPtr hwnd, int logicalX, int logicalY, bool isLeft = true)
         {
-            if (!TryResolveClientPoint(hwnd, logicalX, logicalY, out int px, out int py, out int screenX, out int screenY)) return;
-            Win32Input.MouseMoveAbsolute(screenX, screenY);
+            if (!TryResolveClientPoint(hwnd, logicalX, logicalY, out int clientX, out int clientY, out _, out _)) return;
             string button = isLeft ? "Left" : "Right";
-            Win32Input.MouseClick(button, true);
-            Win32Input.MouseClick(button, false);
+            // 统一走前台保护与注入校验入口，避免脚本点击绕过窗口归属/坐标/注入结果检查
+            _guard.TryClickWindowButton(hwnd, clientX, clientY, button, CancellationToken.None);
         }
 
         public void MiddleClickLogicalWith(InputDriveType drive, IntPtr hwnd, int logicalX, int logicalY)
         {
-            if (!TryResolveClientPoint(hwnd, logicalX, logicalY, out _, out _, out int screenX, out int screenY)) return;
-            Win32Input.MouseMoveAbsolute(screenX, screenY);
-            Win32Input.MouseClick("Middle", true);
-            Win32Input.MouseClick("Middle", false);
+            if (!TryResolveClientPoint(hwnd, logicalX, logicalY, out int clientX, out int clientY, out _, out _)) return;
+            _guard.TryClickWindowButton(hwnd, clientX, clientY, "Middle", CancellationToken.None);
         }
 
         public void MouseDownWith(InputDriveType drive, IntPtr hwnd, int logicalX, int logicalY)
         {
-            if (!TryResolveClientPoint(hwnd, logicalX, logicalY, out _, out _, out int screenX, out int screenY)) return;
-            Win32Input.MouseMoveAbsolute(screenX, screenY);
-            Win32Input.MouseClick("Left", true);
+            if (_guard.IsInputFaulted)
+            {
+                _log.LogWarning("[输入路由] 输入故障状态未解除，已禁止鼠标按下");
+                return;
+            }
+            if (!TryResolveClientPoint(hwnd, logicalX, logicalY, out int clientX, out int clientY, out int screenX, out int screenY)) return;
+            if (!ClickGuard.TryCreate(hwnd, out var guard, out string reason)
+                || !ClickGuard.IsInsideClient(in guard, clientX, clientY, out reason))
+            {
+                _log.LogWarning($"[输入路由] 鼠标按下安全校验未通过，已跳过：{reason}");
+                return;
+            }
+            using ForegroundInputLease? lease = _guard.Acquire(hwnd, CancellationToken.None);
+            if (lease == null) return;
+
+            if (!TryMoveCursorToTarget(screenX, screenY, out reason))
+            {
+                _log.LogWarning($"[输入路由] 鼠标按下安全校验未通过，已跳过：{reason}");
+                return;
+            }
+
+            var outcome = Win32Input.MouseClick("Left", true);
+            if (outcome == InputInjectOutcome.Failed)
+            {
+                _log.LogWarning("[输入路由] 左键按下注入失败，已跳过本次按下");
+                return;
+            }
             lock (_sync) _heldMouseButton = "Left";
         }
 
@@ -98,7 +122,25 @@ namespace TrustStar.Services.Automation
                 button = _heldMouseButton ?? "Left";
                 _heldMouseButton = null;
             }
-            Win32Input.MouseClick(button, false);
+            SendMouseUpChecked(button);
+        }
+
+        private void SendMouseUpChecked(string button)
+        {
+            // 复用前台保护的故障锁：up 失败会记录 ERROR 并阻断后续自动点击
+            _guard.TryReleaseMouseButton(button);
+        }
+
+        private static bool TryMoveCursorToTarget(int screenX, int screenY, out string reason)
+        {
+            reason = string.Empty;
+            for (int attempt = 0; attempt < 2; attempt++)
+            {
+                Win32Input.SetCursorPos(screenX, screenY);
+                Thread.Sleep(35);
+                if (ClickGuard.IsCursorAt(screenX, screenY, out reason)) return true;
+            }
+            return false;
         }
 
         public void ReleaseAllHeldKeys(IntPtr hwnd)
@@ -119,7 +161,7 @@ namespace TrustStar.Services.Automation
             }
             if (button != null)
             {
-                try { Win32Input.MouseClick(button, false); } catch { }
+                try { SendMouseUpChecked(button); } catch { }
             }
         }
 

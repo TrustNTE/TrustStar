@@ -41,15 +41,18 @@
                              Margin="0,0,8,0"
                              Fill="{Binding ConnectionStatusBrush}"
                              ToolTip="{Binding ConnectionStatusToolTip}" />
-                    <TextBlock VerticalAlignment="Center" Text="TrustStar 桌面分身" />
+                    <TextBlock Margin="0,0,12,0"
+                               VerticalAlignment="Center"
+                               Text="TrustStar 桌面分身"
+                               TextTrimming="CharacterEllipsis" />
                 </StackPanel>
             </ui:TitleBar.Header>
             <ui:TitleBar.TrailingContent>
-                <StackPanel VerticalAlignment="Top"
+                <StackPanel VerticalAlignment="Center"
                             Orientation="Horizontal"
                             IsEnabled="{Binding IsSessionInteractionEnabled}">
-                    <ui:Button Width="76"
-                               Height="32"
+                    <ui:Button Height="32"
+                               Padding="8,0"
                                Background="Transparent"
                                BorderBrush="Transparent"
                                CornerRadius="0"
@@ -61,8 +64,8 @@
                         </ui:Button.Icon>
                         <ui:Button.Content>启动</ui:Button.Content>
                     </ui:Button>
-                    <ui:Button Width="76"
-                               Height="32"
+                    <ui:Button Height="32"
+                               Padding="8,0"
                                Background="Transparent"
                                BorderBrush="Transparent"
                                CornerRadius="0"
@@ -73,8 +76,8 @@
                         </ui:Button.Icon>
                         <ui:Button.Content>隐藏</ui:Button.Content>
                     </ui:Button>
-                    <ui:Button Width="104"
-                               Height="32"
+                    <ui:Button Height="32"
+                               Padding="8,0"
                                Background="Transparent"
                                BorderBrush="Transparent"
                                CornerRadius="0"
@@ -85,8 +88,8 @@
                         </ui:Button.Icon>
                         <ui:Button.Content>切换窗口</ui:Button.Content>
                     </ui:Button>
-                    <ui:Button Width="96"
-                               Height="32"
+                    <ui:Button Height="32"
+                               Padding="8,0"
                                Background="Transparent"
                                BorderBrush="Transparent"
                                CornerRadius="0"
@@ -110,8 +113,8 @@
                             <TextBlock Text="{Binding WatchModeMenuHeader}" />
                         </ui:Button.Content>
                     </ui:Button>
-                    <ui:DropDownButton Width="108"
-                                       Height="32"
+                    <ui:DropDownButton Height="32"
+                                       Padding="8,0"
                                        Background="Transparent"
                                        BorderBrush="Transparent"
                                        CornerRadius="0"
@@ -186,6 +189,7 @@
                     </ui:DropDownButton>
                     <ui:Button Width="40"
                                Height="32"
+                               Padding="0"
                                Background="Transparent"
                                BorderBrush="Transparent"
                                CornerRadius="0"
@@ -208,6 +212,7 @@
                     </ui:Button>
                     <ui:Button Width="40"
                                Height="32"
+                               Padding="0"
                                Background="Transparent"
                                BorderBrush="Transparent"
                                CornerRadius="0"
@@ -230,6 +235,7 @@
                     </ui:Button>
                     <ui:Button Width="40"
                                Height="32"
+                               Padding="0"
                                Background="Transparent"
                                BorderBrush="Transparent"
                                CornerRadius="0"
@@ -242,6 +248,7 @@
                     </ui:Button>
                     <ui:Button Width="40"
                                Height="32"
+                               Padding="0"
                                Background="Transparent"
                                BorderBrush="Transparent"
                                CornerRadius="0"
@@ -250,6 +257,19 @@
                                Visibility="{Binding IsTopmost, Converter={StaticResource BoolToVis}}">
                         <ui:Button.Icon>
                             <ui:SymbolIcon Symbol="Pin24" />
+                        </ui:Button.Icon>
+                    </ui:Button>
+                    <!-- 缩放至托盘：仅隐藏桌面分身窗口，保持 RDP 连接与子会话运行，可从主程序托盘菜单恢复 -->
+                    <ui:Button Width="40"
+                               Height="32"
+                               Padding="0"
+                               Background="Transparent"
+                               BorderBrush="Transparent"
+                               CornerRadius="0"
+                               Command="{Binding HideCommand}"
+                               ToolTip="缩放至托盘（保持桌面分身运行）">
+                        <ui:Button.Icon>
+                            <ui:SymbolIcon Symbol="TriangleDown24" />
                         </ui:Button.Icon>
                     </ui:Button>
                 </StackPanel>

@@ -7,7 +7,7 @@ namespace TrustStar.Services.InputGuard
     /// <summary>
     /// 游戏窗口前台保护：所有按键/点击的统一入口。
     /// 负责判断窗口是否前台、按玩家设置处理「窗口不在前台」、执行动作前后防误点校验，
-    /// 并在动作结束后释放临时置顶、归还原始焦点。
+    /// 并在动作结束后只释放临时置顶（不归还焦点，避免切前台来回闪烁导致点击失效）。
     /// </summary>
     public interface IForegroundInputGuard
     {
@@ -19,7 +19,7 @@ namespace TrustStar.Services.InputGuard
 
         /// <summary>
         /// 按当前策略准备一次输入。
-        /// 返回非 null 表示可以执行，Dispose 时自动释放临时置顶并归还原始焦点；
+        /// 返回非 null 表示可以执行，Dispose 时自动释放临时置顶（不归还焦点）；
         /// 返回 null 表示本次不执行（窗口无效、等待超时/取消或临时置顶激活失败），调用方应跳过本次动作。
         /// </summary>
         /// <param name="hwnd">目标游戏窗口句柄。</param>
@@ -45,5 +45,17 @@ namespace TrustStar.Services.InputGuard
         /// 返回是否实际执行；false 表示本次点击没有发出去，调用方应跳过本次动作（不要推进状态）。
         /// </summary>
         bool TryClickWindow(IntPtr hwnd, int clientX, int clientY, CancellationToken ct = default);
+
+        /// <summary>
+        /// 按指定鼠标键（Left / Right / Middle）执行一次带注入校验的窗口内点击；
+        /// 返回 true 仅表示按键按下与抬起都已注入成功，不代表游戏已经处理该点击。
+        /// </summary>
+        bool TryClickWindowButton(IntPtr hwnd, int clientX, int clientY, string button, CancellationToken ct = default);
+
+        /// <summary>鼠标抬起故障锁是否已置位：置位后所有自动点击都会被拒绝，直到程序重启。</summary>
+        bool IsInputFaulted { get; }
+
+        /// <summary>尽力补发一次鼠标抬起（供拖拽等非整次点击流程复用同一故障锁）。</summary>
+        bool TryReleaseMouseButton(string button);
     }
 }

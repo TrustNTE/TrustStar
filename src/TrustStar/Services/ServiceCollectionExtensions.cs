@@ -5,6 +5,8 @@ using TrustStar.Services.Automation.Macro;
 using TrustStar.Services.Automation.Scripting;
 using TrustStar.Services.Capture;
 using TrustStar.Services.ChildSession;
+using TrustStar.Services.ClickVerification;
+using TrustStar.Services.DriverTest;
 using TrustStar.Services.InputGuard;
 using TrustStar.Services.Fonts;
 using TrustStar.Services.Implementations;
@@ -17,6 +19,7 @@ using TrustStar.Services.Yiciyuan;
 using TrustStar.ViewModels;
 using TrustStar.ViewModels.Automation;
 using TrustStar.ViewModels.ChildSession;
+using TrustStar.ViewModels.DriverTest;
 using TrustStar.ViewModels.DungeonMonitor;
 using TrustStar.ViewModels.Hotkey;
 using TrustStar.ViewModels.ModuleCalculator;
@@ -109,8 +112,12 @@ namespace TrustStar.Services
 
             // 实时触发：输入模拟 + 语音提醒 + 执行引擎（坐标/模板匹配/队伍协议状态机）
             services.AddSingleton<IInputSimulationService, InputSimulationService>();
-            // 窗口前台保护：所有按键/点击统一入口（判断前台 → 按玩家设置暂停等待或临时置顶 → 执行后释放并归还焦点）
+            // 窗口前台保护：所有按键/点击统一入口（判断前台 → 按玩家设置暂停等待或临时置顶 → 执行后只释放置顶、不归还焦点）
             services.AddSingleton<IForegroundInputGuard, ForegroundInputGuard>();
+            // 点击效果校验：按 ROI 新帧确认模板消失/出现等预期效果，与输入注入校验分层
+            services.AddSingleton<IClickEffectVerifier, ClickEffectVerifier>();
+            // 键鼠驱动测试：启动页卡片上的点击 / OCR / 模板测试，统一走截图引擎与前台输入保护
+            services.AddSingleton<IDriverTestService, DriverTestService>();
             services.AddSingleton<IRealtimeTriggerVoiceService, RealtimeTriggerVoiceService>();
             services.AddSingleton<IRealtimeTriggerService, RealtimeTriggerService>();
 
@@ -149,6 +156,7 @@ namespace TrustStar.Services
             services.AddSingleton<MainWindowViewModel>();
             services.AddSingleton<StartPageViewModel>();
             services.AddSingleton<ChildSessionCardViewModel>();
+            services.AddSingleton<DriverTestViewModel>();
             services.AddSingleton<RealtimeTriggerViewModel>();
             services.AddSingleton<RankingViewModel>();
             services.AddSingleton<CaptureEngineViewModel>();

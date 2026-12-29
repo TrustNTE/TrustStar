@@ -26,8 +26,6 @@ namespace TrustStar.Services.Implementations
         private readonly object _lock = new();
         private readonly Dictionary<string, Dictionary<string, bool>> _profiles = new(StringComparer.OrdinalIgnoreCase);
 
-        public event Action? Changed;
-
         public DungeonBroadcastSettingsService(ILogService log)
         {
             _log = log;
@@ -59,7 +57,6 @@ namespace TrustStar.Services.Implementations
                 SaveCore();
                 _log.LogDebug($"[DUNGEON-SMART] 播报勾选变更：{profileId}/{itemKey} → {(enabled ? "播报" : "关闭")}");
             }
-            Changed?.Invoke();
         }
 
         private void LoadCore()

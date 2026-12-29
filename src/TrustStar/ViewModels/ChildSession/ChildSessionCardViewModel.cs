@@ -1,10 +1,13 @@
 using System;
+using System.Collections.ObjectModel;
 using System.Threading.Tasks;
 using System.Windows;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using TrustStar.Models.ChildSession;
 using TrustStar.Services.ChildSession;
 using TrustStar.Services.Interfaces;
+using TrustStar.Views.Windows;
 
 namespace TrustStar.ViewModels.ChildSession
 {
@@ -33,6 +36,26 @@ namespace TrustStar.ViewModels.ChildSession
 
         [ObservableProperty]
         private bool _isExpanded;
+
+        [ObservableProperty]
+        [NotifyPropertyChangedFor(nameof(WindowSizeModeButtonText))]
+        [NotifyPropertyChangedFor(nameof(WindowSizeModeButtonToolTip))]
+        private bool _isSmallWindowMode;
+
+        [ObservableProperty]
+        private string _selectedCaptureStopBehavior = ChildSessionConfig.CaptureStopBehaviorPrompt;
+
+        public ObservableCollection<string> CaptureStopBehaviorOptions { get; } = new()
+        {
+            ChildSessionConfig.CaptureStopBehaviorAutoStop,
+            ChildSessionConfig.CaptureStopBehaviorPrompt
+        };
+
+        public string WindowSizeModeButtonText => IsSmallWindowMode ? "还原窗口" : "小窗口模式";
+
+        public string WindowSizeModeButtonToolTip => IsSmallWindowMode
+            ? "将桌面分身窗口还原至默认大小"
+            : "将桌面分身窗口缩放为小窗口布局；窗口隐藏或尚未打开时在下次打开生效";
 
         /// <summary>子实例运行在桌面分身内部，不再展示启动页入口，避免在第一层分身里再开第二层。</summary>
         public bool IsAvailable => !App.IsChildSessionInstance;
@@ -75,6 +98,47 @@ namespace TrustStar.ViewModels.ChildSession
             catch (Exception exception)
             {
                 _log.LogError($"[桌面分身] 打开桌面分身窗口失败：{exception.GetBaseException().Message}");
+            }
+        }
+
+        [RelayCommand(CanExecute = nameof(CanToggle))]
+        private void ShowHelp() => DocViewerWindow.ShowDoc(
+            "桌面分身使用说明",
+            "child-session-guide.md",
+            "桌面分身使用说明文档缺失，请检查 Assets\\Docs\\child-session-guide.md。");
+
+        [RelayCommand(CanExecute = nameof(CanToggle))]
+        private void ToggleSmallWindowMode()
+        {
+            if (!CanToggle) return;
+
+            try
+            {
+                var enabled = !IsSmallWindowMode;
+                _childSession.SetSmallWindowMode(enabled);
+                _log.LogDebug($"[桌面分身] 启动页切换窗口模式：{(enabled ? "小窗口模式" : "还原窗口")}");
+            }
+            catch (Exception exception)
+            {
+                _log.LogError($"[桌面分身] 切换小窗口模式失败：{exception.GetBaseException().Message}");
+            }
+
+            SyncState();
+        }
+
+        partial void OnSelectedCaptureStopBehaviorChanged(string value)
+        {
+            if (_disposed || !IsAvailable || string.IsNullOrWhiteSpace(value)) return;
+            if (string.Equals(_childSession.CaptureStopBehavior, value, StringComparison.Ordinal)) return;
+
+            try
+            {
+                _childSession.SetCaptureStopBehavior(value);
+            }
+            catch (Exception exception)
+            {
+                _log.LogError($"[桌面分身] 设置截图引擎停止后的处理方式失败：{exception.GetBaseException().Message}");
+                SelectedCaptureStopBehavior = _childSession.CaptureStopBehavior;
             }
         }
 
@@ -142,6 +206,11 @@ namespace TrustStar.ViewModels.ChildSession
                 StatusText = "桌面分身不可用";
                 return;
             }
+
+            IsSmallWindowMode = _childSession.SmallWindowModeEnabled;
+            var captureStopBehavior = _childSession.CaptureStopBehavior;
+            if (!string.Equals(SelectedCaptureStopBehavior, captureStopBehavior, StringComparison.Ordinal))
+                SelectedCaptureStopBehavior = captureStopBehavior;
 
             var connectedState = _childSession.ConnectedState;
             var hasSession = _childSession.IsOwnedChildSessionActive;

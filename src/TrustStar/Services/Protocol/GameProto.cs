@@ -77,8 +77,10 @@ namespace TrustStar.Services.Protocol
         }
 
         /// <summary>
-        /// AoiSyncDelta field 10 → BuffEffectSync{2 repeated BuffEffect}。
-        /// 当前客户端已把旧 BuffInfoSync 删除，字段前移；Type 为 BuffEvent（1=AddTo、2=Remove、3=Replace、4=Timer、5=StackLayer、6=RemoveLayer）。
+        /// AoiSyncDelta field 10 → BuffEffectSync{2 repeated BuffEffect}（2026-12-28~29 实机抓包复核）。
+        /// Type 为 BuffEvent（1=AddTo、2=Remove、3=Replace、4=Timer、5=StackLayer、6=RemoveLayer）。
+        /// 注意：AoiSyncDelta.field 11 是另一条无关消息（其 field 2 为 varint），不能按 BuffEffectSync 解析；
+        /// 字段映射与改动前后原因见 DecodeAoiSyncDelta 的方法注释。
         /// </summary>
         public sealed class BuffEffectEntry
         {
@@ -179,19 +181,23 @@ namespace TrustStar.Services.Protocol
 
         // ───────────── 逐字段解码 ─────────────
 
-        public static List<AoiSyncDelta> DecodeSyncNearDeltaInfo(byte[] data)
+        /// <param name="failedDeltaCount">解码失败被跳过的 delta 数，调用方据此做限流告警，避免再次静默丢数据。</param>
+        public static List<AoiSyncDelta> DecodeSyncNearDeltaInfo(byte[] data, out int failedDeltaCount)
         {
             var list = new List<AoiSyncDelta>();
+            failedDeltaCount = 0;
             var input = new CodedInputStream(data);
             uint tag;
             while ((tag = input.ReadTag()) != 0)
             {
-                if (WireFormat.GetTagFieldNumber(tag) == 1)
+                if (WireFormat.GetTagFieldNumber(tag) == 1 &&
+                    WireFormat.GetTagWireType(tag) == WireFormat.WireType.LengthDelimited)
                 {
-                    // 单个 delta 解码失败时只跳过该 delta，不能让同一包里的其他玩家伤害一起丢掉
+                    // 单个 delta 解码失败时只跳过该 delta，不能让同一包里的其他玩家伤害一起丢掉；
+                    // 失败数量通过 failedDeltaCount 交回 PacketProcessor 做限流 WARN，不再完全静默。
                     var raw = input.ReadBytes().ToByteArray();
                     try { list.Add(DecodeAoiSyncDelta(raw)); }
-                    catch { }
+                    catch { failedDeltaCount++; }
                 }
                 else
                     input.SkipLastField();
@@ -206,18 +212,21 @@ namespace TrustStar.Services.Protocol
             uint tag;
             while ((tag = input.ReadTag()) != 0)
             {
-                if (WireFormat.GetTagFieldNumber(tag) == 1)
+                if (WireFormat.GetTagFieldNumber(tag) == 1 &&
+                    WireFormat.GetTagWireType(tag) == WireFormat.WireType.LengthDelimited)
                 {
                     var inner = new CodedInputStream(input.ReadBytes().ToByteArray());
                     uint t2;
                     while ((t2 = inner.ReadTag()) != 0)
                     {
-                        switch (WireFormat.GetTagFieldNumber(t2))
-                        {
-                            case 1: result.BaseDelta = DecodeAoiSyncDelta(inner.ReadBytes().ToByteArray()); break;
-                            case 5: result.Uuid = inner.ReadInt64(); break;
-                            default: inner.SkipLastField(); break;
-                        }
+                        int innerField = WireFormat.GetTagFieldNumber(t2);
+                        var innerWireType = WireFormat.GetTagWireType(t2);
+                        if (innerField == 1 && innerWireType == WireFormat.WireType.LengthDelimited)
+                            result.BaseDelta = DecodeAoiSyncDelta(inner.ReadBytes().ToByteArray());
+                        else if (innerField == 5 && innerWireType == WireFormat.WireType.Varint)
+                            result.Uuid = inner.ReadInt64();
+                        else
+                            inner.SkipLastField();
                     }
                 }
                 else input.SkipLastField();
@@ -602,6 +611,29 @@ namespace TrustStar.Services.Protocol
             }
         }
 
+        /// <summary>
+        /// 解码 0x2D / 0x2E 里的单条 AoiSyncDelta。
+        ///
+        /// 【字段号与改动前后说明 —— 2026-12-29 修正，勿再把 BuffEffectSync 改到 field 11】
+        /// 2026-12-27 提交 8f570a34 曾把 BuffEffectSync 从 field 10 改到 field 11，理由是“field10 是 BuffInfoSync，field5 是 varint”。
+        /// 用 2026-12-28~29 的 5 份实机抓包（UDP/ 下：其他地图到活动地图活动位置、完整传送流程、别人副本我不能报名、
+        /// 不思议的追逃游戏/潜行者原地挂机不动、潜行者移动终点）复核：
+        ///   - field 10 的每条记录都是 repeated field2 → BuffEffect{1 Type,2 BuffUuid,3 HostUuid,4 TriggerTime,5 LogicEffect}，
+        ///     与 DecodeBuffEffect 的字段完全吻合；entry 内 field5 全部是 LengthDelimited，没有 varint；
+        ///   - field 11 是另一条无关消息：{1 varint(递增ID),2 varint(4505/4507),3 varint,5 bytes(空),6 vec3}，其 field 2 是 varint。
+        /// 改动前后的影响对比：
+        ///   - 改前（field 10 = BuffEffectSync）：Buff 事件正常进入 PlayerBuffEffectReceived / ApplyBuffEffect；
+        ///     field 11 落到 default 按自己的 wire type 跳过，delta 的 attrs / field7 伤害 / 坐标等全部正常。
+        ///   - 改后（field 11 = BuffEffectSync）：field 10 被默认跳过 → 0x2D/0x2E 的 Buff 事件静默丢失；
+        ///     field 11 被当 BuffEffectSync：DecodeBuffEffectSync 不校验 wire type，把 varint 4505 当字节长度调用 ReadBytes，
+        ///     抛出 InvalidProtocolBufferException(TruncatedMessage)。0x2D 的 per-delta catch 会静默丢掉整条 delta
+        ///     （木桩 uuid=19071040 的 delta 同时带 field11+field7，每次 666666 的 5250/5251 伤害全部漏算）；
+        ///     0x2E 则整包解码失败并刷 ERROR；VS 调试时每次首次异常打印一行，输出窗口被刷几千条。
+        /// 结论：field 10 恢复为 BuffEffectSync；field 11 不解析，按 default 的 SkipLastField 跳过。
+        ///
+        /// 所有字段分支都必须同时校验 wire type：字段号相同但 wire type 不符时交给 SkipLastField 按真实类型跳过，
+        /// 绝不能把 varint 交给 ReadBytes/ReadString（本次异常就是这种误读造成的）。
+        /// </summary>
         public static AoiSyncDelta DecodeAoiSyncDelta(byte[] data)
         {
             var m = new AoiSyncDelta();
@@ -609,16 +641,26 @@ namespace TrustStar.Services.Protocol
             uint tag;
             while ((tag = input.ReadTag()) != 0)
             {
-                switch (WireFormat.GetTagFieldNumber(tag))
+                int field = WireFormat.GetTagFieldNumber(tag);
+                var wireType = WireFormat.GetTagWireType(tag);
+                switch (field)
                 {
-                    case 1: m.Uuid = input.ReadInt64(); break;
-                    case 2: m.Attrs = DecodeAttrCollection(input.ReadBytes().ToByteArray()); break;
-                    case 7: m.SkillEffects = DecodeSkillEffect(input.ReadBytes().ToByteArray()); break;
-                    // 正式 proto：field10 = BuffInfoSync（Buff状态，不是效果事件），field11 = BuffEffectSync（生效/移除）
-                    // 之前把 field10 当 BuffEffectSync 解，BuffInfo 的 field5(TableUuid, varint) 会被误读成 bytes 抛异常，
-                    // 导致整包 SyncNearDeltaInfo 解析中断，战斗激烈时其他玩家伤害被整包丢弃。
-                    case 11: DecodeBuffEffectSync(input.ReadBytes().ToByteArray(), m.Buffs); break;
-                    default: input.SkipLastField(); break;
+                    case 1 when wireType == WireFormat.WireType.Varint:
+                        m.Uuid = input.ReadInt64();
+                        break;
+                    case 2 when wireType == WireFormat.WireType.LengthDelimited:
+                        m.Attrs = DecodeAttrCollection(input.ReadBytes().ToByteArray());
+                        break;
+                    case 7 when wireType == WireFormat.WireType.LengthDelimited:
+                        m.SkillEffects = DecodeSkillEffect(input.ReadBytes().ToByteArray());
+                        break;
+                    // 正式服实测 field10 = BuffEffectSync；field11 是无关消息（varint field2），走 default 跳过，详见方法注释。
+                    case 10 when wireType == WireFormat.WireType.LengthDelimited:
+                        DecodeBuffEffectSync(input.ReadBytes().ToByteArray(), m.Buffs);
+                        break;
+                    default:
+                        input.SkipLastField();
+                        break;
                 }
             }
             return m;
@@ -630,7 +672,10 @@ namespace TrustStar.Services.Protocol
             uint tag;
             while ((tag = input.ReadTag()) != 0)
             {
-                if (WireFormat.GetTagFieldNumber(tag) == 2)
+                // 必须同时校验 wire type：只有 LengthDelimited 的 field 2 才是 BuffEffect 子消息。
+                // 只判断字段号会把 varint 交给 ReadBytes() 当长度读取（2026-12-27~29 的 TruncatedMessage 刷屏即由此产生）。
+                if (WireFormat.GetTagFieldNumber(tag) == 2 &&
+                    WireFormat.GetTagWireType(tag) == WireFormat.WireType.LengthDelimited)
                     output.Add(DecodeBuffEffect(input.ReadBytes().ToByteArray()));
                 else
                     input.SkipLastField();
@@ -644,17 +689,29 @@ namespace TrustStar.Services.Protocol
             uint tag;
             while ((tag = input.ReadTag()) != 0)
             {
-                switch (WireFormat.GetTagFieldNumber(tag))
+                int field = WireFormat.GetTagFieldNumber(tag);
+                var wireType = WireFormat.GetTagWireType(tag);
+                switch (field)
                 {
-                    case 1: entry.Type = input.ReadInt32(); break;
-                    case 2: entry.BuffUuid = input.ReadInt32(); break;
-                    case 3: entry.HostUuid = input.ReadInt64(); break;
-                    case 4: entry.TriggerTime = input.ReadInt64(); break;
-                    case 5:
+                    case 1 when wireType == WireFormat.WireType.Varint:
+                        entry.Type = input.ReadInt32();
+                        break;
+                    case 2 when wireType == WireFormat.WireType.Varint:
+                        entry.BuffUuid = input.ReadInt32();
+                        break;
+                    case 3 when wireType == WireFormat.WireType.Varint:
+                        entry.HostUuid = input.ReadInt64();
+                        break;
+                    case 4 when wireType == WireFormat.WireType.Varint:
+                        entry.TriggerTime = input.ReadInt64();
+                        break;
+                    case 5 when wireType == WireFormat.WireType.LengthDelimited:
                         int buffId = DecodeBuffLogicEffect(input.ReadBytes().ToByteArray());
                         if (buffId > 0) entry.BuffId = buffId;
                         break;
-                    default: input.SkipLastField(); break;
+                    default:
+                        input.SkipLastField();
+                        break;
                 }
             }
             return entry;
@@ -703,12 +760,22 @@ namespace TrustStar.Services.Protocol
             uint tag;
             while ((tag = input.ReadTag()) != 0)
             {
-                switch (WireFormat.GetTagFieldNumber(tag))
+                int field = WireFormat.GetTagFieldNumber(tag);
+                var wireType = WireFormat.GetTagWireType(tag);
+                switch (field)
                 {
-                    case 1: m.Uuid = input.ReadInt64(); break;
-                    case 2: m.Damages.Add(DecodeSyncDamageInfo(input.ReadBytes().ToByteArray())); break;
-                    case 3: m.TotalDamage = input.ReadInt64(); break;
-                    default: input.SkipLastField(); break;
+                    case 1 when wireType == WireFormat.WireType.Varint:
+                        m.Uuid = input.ReadInt64();
+                        break;
+                    case 2 when wireType == WireFormat.WireType.LengthDelimited:
+                        m.Damages.Add(DecodeSyncDamageInfo(input.ReadBytes().ToByteArray()));
+                        break;
+                    case 3 when wireType == WireFormat.WireType.Varint:
+                        m.TotalDamage = input.ReadInt64();
+                        break;
+                    default:
+                        input.SkipLastField();
+                        break;
                 }
             }
             return m;
@@ -721,6 +788,12 @@ namespace TrustStar.Services.Protocol
             uint tag;
             while ((tag = input.ReadTag()) != 0)
             {
+                // SyncDamageInfo 需要读取的字段全部是 varint；wire type 不符时按真实类型跳过，避免误读。
+                if (WireFormat.GetTagWireType(tag) != WireFormat.WireType.Varint)
+                {
+                    input.SkipLastField();
+                    continue;
+                }
                 switch (WireFormat.GetTagFieldNumber(tag))
                 {
                     case 2: m.IsMiss = input.ReadBool(); break;
@@ -747,7 +820,8 @@ namespace TrustStar.Services.Protocol
             uint tag;
             while ((tag = input.ReadTag()) != 0)
             {
-                if (WireFormat.GetTagFieldNumber(tag) == 1)
+                if (WireFormat.GetTagFieldNumber(tag) == 1 &&
+                    WireFormat.GetTagWireType(tag) == WireFormat.WireType.LengthDelimited)
                     list.Add(DecodeEntity(input.ReadBytes().ToByteArray()));
                 else
                     input.SkipLastField();
@@ -762,12 +836,22 @@ namespace TrustStar.Services.Protocol
             uint tag;
             while ((tag = input.ReadTag()) != 0)
             {
-                switch (WireFormat.GetTagFieldNumber(tag))
+                int field = WireFormat.GetTagFieldNumber(tag);
+                var wireType = WireFormat.GetTagWireType(tag);
+                switch (field)
                 {
-                    case 1: m.Uuid = input.ReadInt64(); break;
-                    case 2: m.EntType = input.ReadInt32(); break;
-                    case 3: m.Attrs = DecodeAttrCollection(input.ReadBytes().ToByteArray()); break;
-                    default: input.SkipLastField(); break;
+                    case 1 when wireType == WireFormat.WireType.Varint:
+                        m.Uuid = input.ReadInt64();
+                        break;
+                    case 2 when wireType == WireFormat.WireType.Varint:
+                        m.EntType = input.ReadInt32();
+                        break;
+                    case 3 when wireType == WireFormat.WireType.LengthDelimited:
+                        m.Attrs = DecodeAttrCollection(input.ReadBytes().ToByteArray());
+                        break;
+                    default:
+                        input.SkipLastField();
+                        break;
                 }
             }
             return m;
@@ -780,11 +864,19 @@ namespace TrustStar.Services.Protocol
             uint tag;
             while ((tag = input.ReadTag()) != 0)
             {
-                switch (WireFormat.GetTagFieldNumber(tag))
+                int field = WireFormat.GetTagFieldNumber(tag);
+                var wireType = WireFormat.GetTagWireType(tag);
+                switch (field)
                 {
-                    case 1: m.Uuid = input.ReadInt64(); break;
-                    case 2: m.Attrs.Add(DecodeAttr(input.ReadBytes().ToByteArray())); break;
-                    default: input.SkipLastField(); break;
+                    case 1 when wireType == WireFormat.WireType.Varint:
+                        m.Uuid = input.ReadInt64();
+                        break;
+                    case 2 when wireType == WireFormat.WireType.LengthDelimited:
+                        m.Attrs.Add(DecodeAttr(input.ReadBytes().ToByteArray()));
+                        break;
+                    default:
+                        input.SkipLastField();
+                        break;
                 }
             }
             return m;
@@ -797,11 +889,19 @@ namespace TrustStar.Services.Protocol
             uint tag;
             while ((tag = input.ReadTag()) != 0)
             {
-                switch (WireFormat.GetTagFieldNumber(tag))
+                int field = WireFormat.GetTagFieldNumber(tag);
+                var wireType = WireFormat.GetTagWireType(tag);
+                switch (field)
                 {
-                    case 1: m.Id = input.ReadInt32(); break;
-                    case 2: m.RawData = input.ReadBytes().ToByteArray(); break;
-                    default: input.SkipLastField(); break;
+                    case 1 when wireType == WireFormat.WireType.Varint:
+                        m.Id = input.ReadInt32();
+                        break;
+                    case 2 when wireType == WireFormat.WireType.LengthDelimited:
+                        m.RawData = input.ReadBytes().ToByteArray();
+                        break;
+                    default:
+                        input.SkipLastField();
+                        break;
                 }
             }
             return m;

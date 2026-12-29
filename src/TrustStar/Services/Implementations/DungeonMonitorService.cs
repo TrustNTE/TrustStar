@@ -221,10 +221,15 @@ namespace TrustStar.Services.Implementations
                 _timers.RemoveAll(t => (nowUtc - t.DeadlineUtc).TotalSeconds > 5);
 
                 bool announce = rule?.Announce ?? true;
+                // 未配置规则且连技能名都查不到的未知技能不播报，避免一直播「敌人准备释放技能」这类无信息量的提示
+                if (rule == null && name.StartsWith("技能 ", StringComparison.Ordinal)) announce = false;
                 if (announce)
                 {
-                    string clip = rule != null && !string.IsNullOrWhiteSpace(rule.VoiceClip) ? rule.VoiceClip : _profile.GenericWarnClip;
-                    string text = rule != null && !string.IsNullOrWhiteSpace(rule.Advice) ? $"{name}，{rule.Advice}" : $"{name}，准备释放";
+                    // 只有配置了专属语音素材才播豆包音色文件；没有素材时留空走系统 TTS，把技能名完整念出来
+                    string clip = rule != null && !string.IsNullOrWhiteSpace(rule.VoiceClip) ? rule.VoiceClip : string.Empty;
+                    string text = rule != null && !string.IsNullOrWhiteSpace(rule.Advice)
+                        ? $"{name}，{rule.Advice}"
+                        : $"敌人准备释放 {name}，注意应对";
                     cue = new DungeonMonitorVoiceCue
                     {
                         ProfileId = _profile.Id,
@@ -308,8 +313,11 @@ namespace TrustStar.Services.Implementations
                                             && (nowUtc - last).TotalSeconds <= SameSkillAnnounceGapSeconds;
                     if (announce && !alreadyAnnounced)
                     {
-                        string clip = !string.IsNullOrWhiteSpace(rule!.VoiceClip) ? rule.VoiceClip : _profile.GenericWarnClip;
-                        string text = !string.IsNullOrWhiteSpace(rule.Advice) ? $"{name}，{rule.Advice}" : $"{name}，正在读条";
+                        // 有专属语音素材播豆包音色文件；没有素材时留空走系统 TTS，把技能名念清楚，不再用通用「敌人准备释放技能」素材
+                        string clip = !string.IsNullOrWhiteSpace(rule!.VoiceClip) ? rule.VoiceClip : string.Empty;
+                        string text = !string.IsNullOrWhiteSpace(rule.Advice)
+                            ? $"{name}，{rule.Advice}"
+                            : $"敌人正在释放 {name}，注意应对";
                         cue = new DungeonMonitorVoiceCue
                         {
                             ProfileId = _profile.Id,

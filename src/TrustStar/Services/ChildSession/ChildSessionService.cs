@@ -69,6 +69,8 @@ namespace TrustStar.Services.ChildSession
         public bool AudioMuted => _config.AudioMuted;
         public bool WatchModeEnabled => _config.WatchModeEnabled;
         public bool FullScreenEnabled => _config.FullScreenEnabled;
+        public bool SmallWindowModeEnabled => _config.SmallWindowModeEnabled;
+        public string CaptureStopBehavior => NormalizeCaptureStopBehavior(_config.CaptureStopBehavior);
         public int DesktopWidth => _config.DesktopWidth;
         public int DesktopHeight => _config.DesktopHeight;
         public bool IsOwnedChildSessionActive => _ownership.Owns(ChildSessionId);
@@ -343,6 +345,30 @@ namespace TrustStar.Services.ChildSession
             RefreshState(enabled ? "桌面分身已进入全屏模式" : "桌面分身已退出全屏模式");
         }
 
+        public void SetSmallWindowMode(bool enabled)
+        {
+            ThrowIfDisposed();
+            if (_config.SmallWindowModeEnabled == enabled) return;
+            _config.SmallWindowModeEnabled = enabled;
+            SaveConfig();
+            RefreshState(enabled ? "桌面分身已切换为小窗口模式" : "桌面分身已还原窗口");
+        }
+
+        public void SetCaptureStopBehavior(string behavior)
+        {
+            ThrowIfDisposed();
+            var normalized = NormalizeCaptureStopBehavior(behavior);
+            if (string.Equals(_config.CaptureStopBehavior, normalized, StringComparison.Ordinal)) return;
+            _config.CaptureStopBehavior = normalized;
+            SaveConfig();
+            _logger.LogInfo($"[桌面分身] 截图引擎停止时的处理方式已设为：{normalized}");
+        }
+
+        private static string NormalizeCaptureStopBehavior(string? behavior) =>
+            string.Equals(behavior, ChildSessionConfig.CaptureStopBehaviorAutoStop, StringComparison.Ordinal)
+                ? ChildSessionConfig.CaptureStopBehaviorAutoStop
+                : ChildSessionConfig.CaptureStopBehaviorPrompt;
+
         public bool SetDesktopResolution(int width, int height)
         {
             ThrowIfDisposed();
@@ -446,7 +472,13 @@ namespace TrustStar.Services.ChildSession
             }
         }
 
-        public async Task LogoffAndHideAsync(uint? expectedSessionId = null)
+        public Task LogoffAndHideAsync(uint? expectedSessionId = null) =>
+            LogoffCoreAsync(expectedSessionId, hideWindow: true);
+
+        public Task LogoffForWindowCloseAsync(uint? expectedSessionId = null) =>
+            LogoffCoreAsync(expectedSessionId, hideWindow: false);
+
+        private async Task LogoffCoreAsync(uint? expectedSessionId, bool hideWindow)
         {
             ThrowIfDisposed();
 
@@ -478,8 +510,10 @@ namespace TrustStar.Services.ChildSession
                 if (activeSessionId is null)
                 {
                     _ownership.CancelConnection();
-                    _desktopWindow?.Hide();
-                    RefreshState("当前没有桌面分身会话，桌面分身窗口已隐藏");
+                    if (hideWindow) _desktopWindow?.Hide();
+                    RefreshState(hideWindow
+                        ? "当前没有桌面分身会话，桌面分身窗口已隐藏"
+                        : "当前没有桌面分身会话，桌面分身窗口已关闭");
                     return;
                 }
 
@@ -487,10 +521,12 @@ namespace TrustStar.Services.ChildSession
                 _ownership.Update(activeSessionId);
                 if (!_ownership.Owns(activeSessionId))
                 {
-                    // 不是 TrustStar 创建的分身只能断开连接并隐藏窗口，不能注销其他程序正在使用的子会话。
-                    _desktopWindow?.Hide();
+                    // 不是 TrustStar 创建的分身只能断开连接，不能注销其他程序正在使用的子会话。
+                    if (hideWindow) _desktopWindow?.Hide();
                     RefreshState(
-                        $"检测到桌面分身会话 {activeSessionId.Value} 不是由 TrustStar 创建，已仅断开 RDP 连接并隐藏窗口，不会注销该会话");
+                        $"检测到桌面分身会话 {activeSessionId.Value} 不是由 TrustStar 创建，已仅断开 RDP 连接并"
+                        + (hideWindow ? "隐藏窗口" : "关闭窗口")
+                        + "，不会注销该会话");
                     return;
                 }
 
@@ -516,24 +552,25 @@ namespace TrustStar.Services.ChildSession
                     }
                     finally
                     {
-                        // 无论注销 API 返回成功还是可恢复错误，都必须释放归属并隐藏窗口，
+                        // 无论注销 API 返回成功还是可恢复错误，都必须释放归属并收尾窗口，
                         // 否则卡片会一直停在“正在停止/运行中”，下次启动也会被旧归属记录误判。
                         _ownership.Release(activeSessionId);
-                        _desktopWindow?.Hide();
+                        if (hideWindow) _desktopWindow?.Hide();
                     }
 
+                    var windowResult = hideWindow ? "桌面分身窗口已隐藏" : "桌面分身窗口已关闭";
                     if (terminationFailure is not null)
                     {
                         RefreshState(
-                            $"桌面分身窗口已隐藏，注销会话时遇到临时错误：{terminationFailure.GetBaseException().Message}");
+                            $"{windowResult}，注销会话时遇到临时错误：{terminationFailure.GetBaseException().Message}");
                     }
                     else
                     {
                         // WTSGetChildSessionId 在会话刚注销时可能还返回旧 ID，不能再用它判断归属是否清掉，
                         // 否则归属文件残留会让启动页卡片一直停留在“运行中”。
                         RefreshState(terminatedSessionId is null
-                            ? "当前没有桌面分身会话，桌面分身窗口已隐藏"
-                            : $"桌面分身会话 {terminatedSessionId.Value} 已注销，桌面分身窗口已隐藏");
+                            ? $"当前没有桌面分身会话，{windowResult}"
+                            : $"桌面分身会话 {terminatedSessionId.Value} 已注销，{windowResult}");
                     }
                 }
                 finally
@@ -609,6 +646,7 @@ namespace TrustStar.Services.ChildSession
 
             if (_desktopWindow is not null)
             {
+                _desktopWindow.Closed -= OnDesktopWindowClosed;
                 _desktopWindow.IsVisibleChanged -= OnDesktopWindowVisibilityChanged;
                 _desktopWindow.RdpHost.ConnectionFailed -= OnRdpConnectionFailed;
                 _desktopWindow.RdpHost.LoginCompleted -= OnRdpLoginCompleted;
@@ -697,6 +735,7 @@ namespace TrustStar.Services.ChildSession
             if (_desktopWindow is not null) return _desktopWindow;
 
             _desktopWindow = _serviceProvider.GetRequiredService<ChildSessionWindow>();
+            _desktopWindow.Closed += OnDesktopWindowClosed;
             _desktopWindow.IsVisibleChanged += OnDesktopWindowVisibilityChanged;
             _desktopWindow.RdpHost.ConnectionFailed += OnRdpConnectionFailed;
             _desktopWindow.RdpHost.LoginCompleted += OnRdpLoginCompleted;
@@ -818,6 +857,21 @@ namespace TrustStar.Services.ChildSession
         }
 
         private void OnDesktopWindowVisibilityChanged(object sender, DependencyPropertyChangedEventArgs e) => RefreshState();
+
+        private void OnDesktopWindowClosed(object? sender, EventArgs e)
+        {
+            if (sender is not ChildSessionWindow window) return;
+
+            window.Closed -= OnDesktopWindowClosed;
+            window.IsVisibleChanged -= OnDesktopWindowVisibilityChanged;
+            window.RdpHost.ConnectionFailed -= OnRdpConnectionFailed;
+            window.RdpHost.LoginCompleted -= OnRdpLoginCompleted;
+
+            // 关闭按钮会真正销毁窗口；清空引用，确保下次从托盘“桌面分身”打开时重新创建窗口和视图模型。
+            if (!ReferenceEquals(_desktopWindow, window)) return;
+            _desktopWindow = null;
+            RefreshState();
+        }
 
         private void OnRdpConnectionFailed(object? sender, ChildSessionConnectionFailedEventArgs e)
         {

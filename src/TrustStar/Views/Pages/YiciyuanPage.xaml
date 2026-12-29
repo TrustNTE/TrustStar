@@ -50,7 +50,9 @@
                         </Grid.ColumnDefinitions>
                         <TextBlock Grid.Column="0" Style="{StaticResource SectionTitle}" Margin="0" VerticalAlignment="Center"
                                    Text="异次元惩戒 · 自动循环设置" />
-                        <ui:HyperlinkButton Grid.Column="1" Content="使用文档" VerticalAlignment="Center"
+                        <ui:HyperlinkButton Grid.Column="1" Content="文档" VerticalAlignment="Center"
+                                            Icon="{ui:SymbolIcon BookQuestionMark24}"
+                                            ToolTip="点击查看异次元惩戒使用文档"
                                             Command="{Binding OpenDocCommand}" />
                     </Grid>
 

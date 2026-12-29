@@ -9,7 +9,7 @@ using TrustStar.Shared.Updating;
 
 namespace TrustStar.ViewModels
 {
-    /// <summary>更新提示窗口 VM：GitHub / Mirror酱 / 网盘 / QQ群多通道更新 + 跳过/不再提示。</summary>
+    /// <summary>更新提示窗口 VM：CNB 国内镜像 / GitHub Releases / Mirror酱 / 网盘 / QQ群多通道更新 + 跳过/不再提示。</summary>
     public partial class UpdateWindowViewModel : ObservableObject
     {
         private readonly IUpdateService _updateService;
@@ -62,23 +62,21 @@ namespace TrustStar.ViewModels
                 : $"更新内容：\n{finalReleaseNote}";
         }
 
-        // ===== GitHub 更新 =====
+        // ===== 国内 CNB 镜像更新（主渠道，优先清单增量）=====
         [RelayCommand]
-        private async Task UpdateFromGithubAsync()
+        private void UpdateFromCnb()
         {
-            bool confirmed = _dialogService.Confirm("警告", "国外服务器下载可能较慢，确定继续吗？");
-            if (!confirmed) return;
             if (string.IsNullOrWhiteSpace(_downloadUrl))
             {
                 _dialogService.ShowInfo("提示", "未从服务器获取到下载地址，请稍后重试。");
                 return;
             }
             string args;
-            try { args = BuildUpdaterArgs("github"); }
+            try { args = BuildUpdaterArgs("cnb"); }
             catch (Exception ex) { _dialogService.ShowError("错误", ex.Message); return; }
             if (_updateService.TryLaunchUpdater(args, out string? error))
             {
-                _logService.LogInfo($"[UPDATE] 已选择 GitHub 更新到 v{_remoteVersion}");
+                _logService.LogDebug($"[UPDATE] 已选择 CNB 国内镜像更新到 v{_remoteVersion}");
                 CloseApplicationRequested?.Invoke(this, EventArgs.Empty);
             }
             else
@@ -86,6 +84,10 @@ namespace TrustStar.ViewModels
                 _dialogService.ShowError("错误", error ?? "启动更新程序失败！");
             }
         }
+
+        // GitHub Releases 只作为浏览器外链入口：完整包由 GitHub 构建，不走应用内更新器
+        [RelayCommand]
+        private void OpenGithubReleases() => OpenUrl("https://github.com/TrustNTE/TrustStar/releases/latest");
 
         // ===== Mirror酱 更新：声明 → CDK 输入 → 校验 → 启动更新器 =====
         [RelayCommand]
@@ -133,7 +135,7 @@ namespace TrustStar.ViewModels
             }
             if (!string.Equals(data.UpdateType, "full", StringComparison.OrdinalIgnoreCase))
             {
-                _dialogService.ShowInfo("提示", "Mirror酱 当前提供的是增量包，本版本暂不支持，请使用 GitHub 更新。");
+                _dialogService.ShowInfo("提示", "Mirror酱 当前提供的是增量包，本版本暂不支持，请使用国内 CNB 更新。");
                 return;
             }
 
@@ -171,21 +173,7 @@ namespace TrustStar.ViewModels
         private void OpenBaidu() => OpenUrl("https://pan.baidu.com/s/1qGPoVe8ODdm3_Chkh7Iasw?pwd=ibrz");
 
         [RelayCommand]
-        private void JoinQQGroup()
-        {
-            try
-            {
-                string htmlPath = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "Assets", "Docs", "Web", "Nte_QQGroup.html");
-                if (File.Exists(htmlPath))
-                    Process.Start(new ProcessStartInfo(htmlPath) { UseShellExecute = true });
-                else
-                    OpenUrl("https://qm.qq.com/q/LOFjdqvQI2");
-            }
-            catch (Exception ex)
-            {
-                _dialogService.ShowInfo("提示", $"无法打开群组页面: {ex.Message}");
-            }
-        }
+        private void JoinQQGroup() => OpenUrl("https://qm.qq.com/q/hCqYILN8fS");
 
         [RelayCommand]
         private void SkipVersion()
@@ -219,19 +207,21 @@ namespace TrustStar.ViewModels
 
         private string BuildUpdaterArgs(string source)
         {
-            // 优先走文件级增量：清单地址 + 清单哈希放进签名令牌，更新器只下载变化的文件；
-            // notice.json 未配置清单时自动回退整包 zip 下载
-            if (!string.IsNullOrWhiteSpace(_manifestUrl) && UpdateToken.IsValidSha256(_manifestSha256))
-            {
-                string manifestToken = UpdateToken.Create(_remoteVersion, _manifestUrl!, _manifestSha256!, TimeSpan.FromMinutes(30));
-                return $"-I --source {source} --manifest=\"{manifestToken}\"";
-            }
-
             if (string.IsNullOrWhiteSpace(_downloadUrl) || !UpdateToken.IsValidSha256(_sha256))
                 throw new InvalidOperationException("更新地址或 SHA256 校验值缺失，已取消更新。");
 
-            string manifest = UpdateToken.Create(_remoteVersion, _downloadUrl, _sha256!, TimeSpan.FromMinutes(30));
-            return $"-I --source {source} --manifest=\"{manifest}\"";
+            // 完整包令牌始终传给更新器作为最终兜底：清单拉取失败或增量任一步出错时回退下载整包
+            string fullToken = UpdateToken.Create(_remoteVersion, _downloadUrl, _sha256!, TimeSpan.FromMinutes(30));
+
+            // 有清单时优先走文件级增量：manifest 指向 updates 分支固定 commit 的 files.json，
+            // 更新器校验清单哈希后逐文件比对本地，只下载变化文件；没有清单（如 GitHub 兜底通知）则直接走完整包
+            if (!string.IsNullOrWhiteSpace(_manifestUrl) && UpdateToken.IsValidSha256(_manifestSha256))
+            {
+                string manifestToken = UpdateToken.Create(_remoteVersion, _manifestUrl!, _manifestSha256!, TimeSpan.FromMinutes(30));
+                return $"-I --source {source} --manifest=\"{manifestToken}\" --fallback=\"{fullToken}\"";
+            }
+
+            return $"-I --source {source} --manifest=\"{fullToken}\"";
         }
     }
 }

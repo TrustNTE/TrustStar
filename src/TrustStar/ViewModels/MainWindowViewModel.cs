@@ -15,6 +15,7 @@ namespace TrustStar.ViewModels
         private bool _isTrayUpdateChecking;
 
         [ObservableProperty] private string _versionText;
+        [ObservableProperty] private string _versionBadgeText;
 
         public MainWindowViewModel(
             IUpdateService update,
@@ -29,7 +30,15 @@ namespace TrustStar.ViewModels
             _dialog = dialog;
             _windows = windows;
             _versionText = $"v{update.CurrentMainVersion}";
+            _versionBadgeText = FormatVersionBadge(update.HasNewVersion);
+            _update.UpdateStatusChanged += OnUpdateStatusChanged;
         }
+
+        private static string FormatVersionBadge(bool hasNewVersion)
+            => hasNewVersion ? "发现新版本" : "最新版本";
+
+        private void OnUpdateStatusChanged(object? sender, EventArgs e)
+            => VersionBadgeText = FormatVersionBadge(_update.HasNewVersion);
 
         /// <summary>主窗口加载后调用：延迟 3 秒自动检查更新。</summary>
         public async Task RunStartupTasksAsync()

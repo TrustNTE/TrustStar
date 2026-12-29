@@ -1,5 +1,4 @@
 using System.Collections.ObjectModel;
-using System.IO;
 using CommunityToolkit.Mvvm.ComponentModel;
 using TrustStar.Models.DungeonMonitor;
 using TrustStar.Services.Implementations;
@@ -19,40 +18,26 @@ namespace TrustStar.ViewModels.DungeonMonitor
         public DungeonProfile Profile { get; }
         public string DungeonName { get; }
         public string BossName { get; }
-        public string SeasonId { get; }
-        public bool IsCurrentSeason { get; }
 
         public ObservableCollection<BroadcastItemViewModel> Items { get; } = new();
 
         public bool HasItems => Items.Count > 0;
-        public string EmptyHint => HasItems ? string.Empty : "该副本暂无可勾选的播报内容（没有开启播报的技能或告警 Buff）。";
+        public string EmptyHint => HasItems ? string.Empty : "该副本暂无可播报内容。";
+        public string BossSubtitle => string.IsNullOrWhiteSpace(BossName) ? "敌人：—" : $"敌人：{BossName}";
 
         [ObservableProperty] private bool _isRecognized;
         [ObservableProperty] private bool _isExpanded;
         [ObservableProperty] private string _checkedSummaryText = string.Empty;
 
-        public string HeaderSubtitle
-        {
-            get
-            {
-                string boss = string.IsNullOrWhiteSpace(BossName) ? "敌人：—" : $"敌人：{BossName}";
-                return $"{boss} · {CheckedSummaryText}";
-            }
-        }
-
-        public SmartBroadcastDungeonViewModel(
+                public SmartBroadcastDungeonViewModel(
             DungeonProfile profile,
             string dungeonName,
-            string seasonId,
-            bool isCurrentSeason,
             IDungeonBroadcastSettingsService settings,
             ILogService log,
             Action<SmartBroadcastDungeonViewModel, BroadcastItemViewModel, bool>? onItemToggled = null)
         {
             Profile = profile;
             DungeonName = dungeonName;
-            SeasonId = seasonId;
-            IsCurrentSeason = isCurrentSeason;
             BossName = profile.BossName;
             _settings = settings;
             _onItemToggled = onItemToggled;
@@ -70,8 +55,8 @@ namespace TrustStar.ViewModels.DungeonMonitor
                 if (!skill.Announce && string.IsNullOrWhiteSpace(skill.VoiceClip)) continue;
                 string key = $"skill:{skill.SkillId}";
                 string title = string.IsNullOrWhiteSpace(skill.Name) ? $"技能 {skill.SkillId}" : skill.Name;
-                string detail = string.IsNullOrWhiteSpace(skill.Advice) ? $"技能 ID {skill.SkillId} · 播报技能名" : skill.Advice;
-                string clip = !string.IsNullOrWhiteSpace(skill.VoiceClip) ? skill.VoiceClip : profile.GenericWarnClip;
+                string detail = string.IsNullOrWhiteSpace(skill.Advice) ? "仅播报技能名" : skill.Advice;
+                string clip = skill.VoiceClip;
                 Items.Add(new BroadcastItemViewModel(
                     key,
                     "技能",
@@ -94,7 +79,7 @@ namespace TrustStar.ViewModels.DungeonMonitor
                     key,
                     "告警",
                     title,
-                    $"队友中了该 Buff 时播报（Buff ID {buff.BuffId}）",
+                    "队友中招时播报",
                     buff.Severity,
                     DescribeVoice(profile.Id, clip, log),
                     _settings.IsEnabled(profile.Id, key),
@@ -107,7 +92,7 @@ namespace TrustStar.ViewModels.DungeonMonitor
             try
             {
                 string? path = DungeonProfileStore.FindVoiceClip(profileId, clipKey);
-                return path != null ? $"豆包音色 · {Path.GetFileName(path)}" : "系统 TTS 兜底";
+                return path != null ? "豆包音色" : "系统 TTS";
             }
             catch (Exception ex)
             {
@@ -130,8 +115,7 @@ namespace TrustStar.ViewModels.DungeonMonitor
             {
                 if (item.IsChecked) checkedCount++;
             }
-            CheckedSummaryText = $"已勾选 {checkedCount}/{Items.Count} 项";
-            OnPropertyChanged(nameof(HeaderSubtitle));
+            CheckedSummaryText = $"已勾选 {checkedCount}/{Items.Count}";
         }
 
         /// <summary>刷新全部条目的勾选显示（外部状态变化时用；不会触发保存）。</summary>

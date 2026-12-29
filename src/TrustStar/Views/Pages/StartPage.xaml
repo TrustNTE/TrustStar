@@ -31,6 +31,9 @@
                 <!-- 5. 日志设置 -->
                 <comp:LogCardControl DataContext="{Binding}" />
 
+                <!-- 6. 键鼠驱动测试 -->
+                <comp:DriverTestCardControl DataContext="{Binding DriverTest}" />
+
             </StackPanel>
         </ScrollViewer>
 

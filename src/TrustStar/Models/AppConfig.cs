@@ -303,10 +303,15 @@ namespace TrustStar.Models
 
         /// <summary>
         /// 按键/点击需要执行但游戏窗口不在前台时的处理方式（所有自动化统一读取，见 IForegroundInputGuard）：
-        /// 暂停等待（等回到前台再执行）或临时置顶（临时置顶执行后立即释放并归还焦点）。默认临时置顶；
+        /// 暂停等待（等回到前台再执行）或临时置顶（临时置顶执行后立即释放置顶，不归还焦点）。默认临时置顶；
         /// 旧版本配置值（「暂停并等待」「自动切回游戏并继续」）加载时一律升级为默认「临时置顶」。
         /// </summary>
         public string RealtimeNotForegroundAction { get; set; } = RealtimeNotForegroundActivate;
+
+        /// <summary>
+        /// 物理点击按下到抬起的保持毫秒数（默认 20ms）：部分游戏对过短按下间隔响应不稳定，可在配置中调大。
+        /// </summary>
+        public int ClickHoldMs { get; set; } = 20;
 
         // ───────────── 游星岛 · 异次元惩戒 ─────────────
 

@@ -2,6 +2,7 @@
   "version": "0.0.12",
   "release_note": "版本 v0.0.12 更新",
   "download_url_template": "https://github.com/TrustNTE/TrustStar/releases/download/v{version}/TrustStar_v{version}.zip",
+  "cnb_download_url_template": "https://cnb.cool/TrustNTE/TrustStar/-/releases/download/v{version}/TrustStar_v{version}.zip",
   "sha256": {
     "0.0.10": "6b583ce920b37166a9f4ac351039fa0e3cea27a283edeb1581615760b76c4efa",
     "0.0.11": "5376c78ace32c1bfa0bc5571504d85222d2a7dc064ee3361200342d4ef708f48",
