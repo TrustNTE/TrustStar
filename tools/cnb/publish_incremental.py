@@ -33,8 +33,8 @@ CNB_WEB = "https://cnb.cool"
 # 跳过的文件/目录不进入清单，避免玩家侧替换时被静默忽略
 SKIP_FILE_NAMES = {
     "config.json",
-    "TrustStar.update.exe",
-    "TrustStar.update.pdb",
+    "truststar.update.exe",
+    "truststar.update.pdb",
 }
 SKIP_DIR_NAMES = {"logs", "log", "userdata", "data"}
 
@@ -443,7 +443,7 @@ def main():
     if not args.cnb_token:
         raise SystemExit("缺少 --cnb-token")
 
-    tmp_dir = args.work_dir or tempfile.mkdtemp(prefix="trustnte_publish_")
+    tmp_dir = args.work_dir or tempfile.mkdtemp(prefix="truststar_publish_")
     os.makedirs(tmp_dir, exist_ok=True)
     extract_dir = os.path.join(tmp_dir, "extract")
     upd_dir = os.path.join(tmp_dir, "updates_repo")
