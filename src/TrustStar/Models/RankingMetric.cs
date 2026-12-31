@@ -5,6 +5,7 @@ namespace TrustStar.Models
     {
         Dps,
         DamageTaken,
-        Healing
+        Healing,
+        Deaths
     }
 }

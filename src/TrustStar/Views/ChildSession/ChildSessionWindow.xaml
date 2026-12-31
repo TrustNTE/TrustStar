@@ -266,11 +266,15 @@
                                Background="Transparent"
                                BorderBrush="Transparent"
                                CornerRadius="0"
+                               HorizontalContentAlignment="Center"
+                               VerticalContentAlignment="Center"
                                Command="{Binding HideCommand}"
                                ToolTip="缩放至托盘（保持桌面分身运行）">
-                        <ui:Button.Icon>
-                            <ui:SymbolIcon Symbol="TriangleDown24" />
-                        </ui:Button.Icon>
+                        <Path Width="11" Height="9"
+                              Data="M 1,1 L 10,1 L 5.5,8 Z"
+                              Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType={x:Type ui:Button}}}"
+                              StrokeThickness="1.5" StrokeLineJoin="Round"
+                              HorizontalAlignment="Center" VerticalAlignment="Center"/>
                     </ui:Button>
                 </StackPanel>
             </ui:TitleBar.TrailingContent>

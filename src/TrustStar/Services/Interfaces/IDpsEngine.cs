@@ -1,4 +1,5 @@
 using TrustStar.Models;
+using TrustStar.Models.PlayerState;
 
 namespace TrustStar.Services.Interfaces
 {
@@ -9,6 +10,18 @@ namespace TrustStar.Services.Interfaces
 
         /// <summary>场景服 0x15 SyncContainerData 原始字节（已解压），供模组数据解析使用。在抓包线程触发。</summary>
         event Action<byte[]>? SyncContainerDataReceived;
+
+        /// <summary>场景服 0x16 SyncContainerDirtyData 原始字节（已解压），任务追踪后台解析全量任务列表。在抓包线程触发。</summary>
+        event Action<byte[]>? SyncContainerDirtyDataReceived;
+
+        /// <summary>场景服 0x4b 新任务加入。在抓包线程触发。</summary>
+        event Action<Models.AdventureIndex.QuestAcceptedEvent>? QuestAccepted;
+
+        /// <summary>场景服 0x4c 任务步骤切换。在抓包线程触发。</summary>
+        event Action<Models.AdventureIndex.QuestStepChangedEvent>? QuestStepChanged;
+
+        /// <summary>场景服 0x4e 任务完成。在抓包线程触发。</summary>
+        event Action<Models.AdventureIndex.QuestCompletedEvent>? QuestCompleted;
 
         /// <summary>场景服 0x05 传送通知（异次元惩戒进场 295 / 出场 298，带落点坐标）。在抓包线程触发。</summary>
         event Action<TeleportNoticeEvent>? TeleportNoticeReceived;
@@ -37,6 +50,18 @@ namespace TrustStar.Services.Interfaces
         /// <summary>自身场景属性（场景名/场景 ID/实例 UUID/分线）更新。在抓包线程触发。</summary>
         event Action<SelfSceneInfo>? SelfSceneUpdated;
 
+        /// <summary>自身人物属性快照（0x03 SyncSceneInfo 的 self.attrs 全量 + 0x2e 自身 delta 增量；暴击 / 暴击伤害等）。在抓包线程触发。</summary>
+        event Action<SelfAttributesSnapshot>? SelfAttributesUpdated;
+
+        /// <summary>当前缓存的自身人物属性快照：个人面板打开时立刻回填，不用等下一条 0x03；还没收到过时为空快照。</summary>
+        SelfAttributesSnapshot CurrentSelfAttributes { get; }
+
+        /// <summary>角色配置快照（0x15 SyncContainerData：意志 / 技能栏 / 天赋 / 心相仪 / 映痕）。在抓包线程触发。</summary>
+        event Action<CharacterLoadoutSnapshot>? CharacterLoadoutUpdated;
+
+        /// <summary>当前缓存的角色配置快照；战斗监控台打开时立刻回填，还没收到 0x15 时为空快照。</summary>
+        CharacterLoadoutSnapshot CurrentCharacterLoadout { get; }
+
         /// <summary>其他玩家实体（type=10，uuid≠自己）的观测：0x06 近邻快照 / 0x2d 增量（带 attr 52 时含坐标）。在抓包线程触发。</summary>
         event Action<OtherPlayerObservedEvent>? OtherPlayerObserved;
 
@@ -55,9 +80,17 @@ namespace TrustStar.Services.Interfaces
         /// <summary>队员确认/取消结果。在抓包线程触发。</summary>
         event Action<TeamVoteResultEvent>? TeamVoteResultReceived;
 
+        /// <summary>
+        /// 场景服副本流程通知（0x17 SyncDungeon 全量 / 0x18 SyncDungeonDirtyData 增量 / 0x03 场景重置）。
+        /// 在抓包线程触发，订阅方只做校验与投递，不得阻塞或执行输入。
+        /// </summary>
+        event Action<DungeonFlowEvent>? DungeonFlowUpdated;
+
         bool IsCapturing { get; }
         string? CurrentPlayerUid { get; }
         int DummyTimerSeconds { get; set; }
+        /// <summary>打桩模式开关：关闭时不自动启动打桩倒计时、不冻结统计；必须由用户手动开启。</summary>
+        bool DummyTimerEnabled { get; set; }
 
         /// <summary>枚举可抓包网卡（Npcap）。</summary>
         IReadOnlyList<CaptureDeviceInfo> GetDevices();

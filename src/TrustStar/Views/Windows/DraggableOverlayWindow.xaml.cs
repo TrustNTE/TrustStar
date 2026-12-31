@@ -39,6 +39,7 @@ namespace TrustStar.Views.Windows
         private double? _customXDip;
         private double? _customYDip;
         private double _defaultTopDip;
+        private double? _defaultLeftDip;
 
         // ApplyBounds 最近一次实际应用的位置（DIP，相对客户区左上角），拖动起点用
         private double _lastAppliedXDip;
@@ -69,7 +70,7 @@ namespace TrustStar.Views.Windows
 
             _dragTimer = new DispatcherTimer(DispatcherPriority.Input)
             {
-                Interval = TimeSpan.FromMilliseconds(30)
+                Interval = TimeSpan.FromMilliseconds(50)
             };
             _dragTimer.Tick += OnDragTimerTick;
         }
@@ -81,8 +82,21 @@ namespace TrustStar.Views.Windows
             set { _defaultTopDip = value; RefreshPlacement(); }
         }
 
+        /// <summary>默认位置左偏移（DIP）；null = 贴游戏客户区右边（旧行为）。</summary>
+        public double? DefaultLeftDip
+        {
+            get => _defaultLeftDip;
+            set { _defaultLeftDip = value; RefreshPlacement(); }
+        }
+
         /// <summary>当前是否正在拖动。</summary>
         public bool IsDragging => _dragging;
+
+        /// <summary>
+        /// true：仅当游戏窗口处于前台时显示；游戏切到后台/最小化/隐藏立即隐藏，切回前台自动恢复显示（仍保持 _wantsVisible 状态）。
+        /// false：游戏窗口只要可见就显示（旧行为）。
+        /// </summary>
+        public bool ShowOnlyWhenGameForeground { get; set; }
 
         /// <summary>是否处于自定义位置（用户拖过）。</summary>
         public bool HasCustomOffset => _customXDip.HasValue && _customYDip.HasValue;
@@ -120,7 +134,7 @@ namespace TrustStar.Views.Windows
             _hasLastBounds = false;
             RunOnUi(() =>
             {
-                if (!_binding.IsBound || !_binding.IsGameVisible)
+                if (!CanDisplayNow())
                 {
                     if (IsVisible) Hide();
                     StopDragTimer();
@@ -130,6 +144,14 @@ namespace TrustStar.Views.Windows
                 ApplyBounds(force: true);
                 StartDragTimer();
             });
+        }
+
+        /// <summary>当前是否允许显示遮罩：已绑定、游戏窗口可见；开启 ShowOnlyWhenGameForeground 时还要求游戏在前台。</summary>
+        private bool CanDisplayNow()
+        {
+            if (_disposed || !_binding.IsBound || !_binding.IsGameVisible) return false;
+            if (!ShowOnlyWhenGameForeground) return true;
+            return _binding.IsGameForeground;
         }
 
         /// <summary>请求隐藏遮罩。</summary>
@@ -154,28 +176,34 @@ namespace TrustStar.Views.Windows
                 new IntPtr(exStyle | WS_EX_TRANSPARENT | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE | WS_EX_TOPMOST));
         }
 
-        private void OnBindingBoundsChanged() => RunOnUi(() => ApplyBounds(force: true));
-
-        private void OnBindingChanged() => RunOnUi(() =>
+        private void OnBindingBoundsChanged() => RunOnUi(() =>
         {
-            if (!_wantsVisible) return;
-            if (!_binding.IsBound)
+            if (!_wantsVisible || _disposed) return;
+            if (!CanDisplayNow())
             {
+                EndDragIfAny();
                 if (IsVisible) Hide();
                 StopDragTimer();
                 return;
             }
-            if (_binding.IsGameVisible)
+            if (!IsVisible) Show();
+            ApplyBounds(force: true);
+            StartDragTimer();
+        });
+
+        private void OnBindingChanged() => RunOnUi(() =>
+        {
+            if (!_wantsVisible) return;
+            if (!_binding.IsBound || !CanDisplayNow())
             {
-                if (!IsVisible) Show();
-                ApplyBounds(force: true);
-                StartDragTimer();
-            }
-            else
-            {
+                EndDragIfAny();
                 if (IsVisible) Hide();
                 StopDragTimer();
+                return;
             }
+            if (!IsVisible) Show();
+            ApplyBounds(force: true);
+            StartDragTimer();
         });
 
         // ───────────────────────────── 位置与尺寸 ─────────────────────────────
@@ -195,7 +223,8 @@ namespace TrustStar.Views.Windows
                 }
 
                 WindowClientBounds b = _binding.ClientBounds;
-                if (!b.IsVisible || b.Width <= 0 || b.Height <= 0)
+                if (!b.IsVisible || b.Width <= 0 || b.Height <= 0
+                    || (ShowOnlyWhenGameForeground && (!b.IsForeground || !_binding.IsGameForeground)))
                 {
                     if (IsVisible) Hide();
                     return;
@@ -221,8 +250,10 @@ namespace TrustStar.Views.Windows
                 widthDip = Math.Max(1, widthDip);
                 heightDip = Math.Max(1, heightDip);
 
-                // 默认贴右边（X = 客户区宽 - 卡片宽），自定义位置允许负值/超出客户区（可拖到窗口外）
-                double xDip = _customXDip ?? Math.Round(clientWidthDip - widthDip);
+                // 默认位置：指定 DefaultLeftDip 时贴左上基准，否则贴右边；自定义位置允许负值/超出客户区（可拖到窗口外）
+                double xDip = _customXDip ?? (_defaultLeftDip.HasValue
+                    ? _defaultLeftDip.Value
+                    : Math.Round(clientWidthDip - widthDip));
                 double yDip = _customYDip ?? _defaultTopDip;
 
                 int widthPx = Math.Max(1, (int)Math.Round(widthDip * scale));

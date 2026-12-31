@@ -177,6 +177,22 @@ namespace TrustStar.Models.Yiciyuan
         // ───────────── 按 F 三条件的抓包判据（两份完整流程抓包实测） ─────────────
 
         /// <summary>
+        /// 活动附近玩家统计半径（米）：以 NPC 咪夏为中心 30m 内，或处于场地内（距木桩 ≤ FieldOccupyRadiusMeters）的其他玩家都计入。
+        /// </summary>
+        public const double ActivityNearbyRadiusMeters = 30.0;
+
+        // ───────────── 单轮奖励（按截图固定值估算，抓包确认前仅用于报告统计）─────────────
+
+        /// <summary>单轮完成奖励：远星巡游共鸣印记 ×5。</summary>
+        public const long RewardResonanceMarkPerRun = 5;
+
+        /// <summary>单轮完成奖励：游星纪念章 ×6000。</summary>
+        public const long RewardCommemorativeMedalPerRun = 6000;
+
+        /// <summary>单轮完成奖励：远星巡游赛季经验 ×200000。</summary>
+        public const long RewardSeasonExpPerRun = 200000;
+
+        /// <summary>
         /// 判定「场地里有人」的水平距离（米）：其他玩家实体（0x06 快照 / 0x2d 增量 attr 52）最近坐标距木桩 ≤ 该值算占用。
         /// 实测：场地内打木桩的玩家距木桩 0.9–6.8m，出场被传送到出场落点后距木桩 15.4m；NPC 咪夏距木桩 12.5m。
         /// </summary>
@@ -196,8 +212,11 @@ namespace TrustStar.Models.Yiciyuan
 
         // ───────────── 距离阈值（TODO：待用户确认数值）─────────────
 
-        /// <summary>判定「在 NPC 附近」的水平距离阈值（米）。</summary>
+        /// <summary>判定「在 NPC 附近 / 可交互」的水平距离阈值（米）。</summary>
         public const double NpcArriveRadiusMeters = 2.5;
+
+        /// <summary>WASD 主动走向 NPC 时的收步半径（米）：比交互判定 2.5m 更紧，避免停在交互边缘。</summary>
+        public const double NpcWalkStopRadiusMeters = 1.8;
 
         /// <summary>判定「已到木桩旁」的水平距离阈值（米）。</summary>
         public const double DummyArriveRadiusMeters = 2.0;

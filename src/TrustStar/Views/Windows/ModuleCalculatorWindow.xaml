@@ -78,13 +78,26 @@
             <Setter Property="Margin" Value="0,0,4,4" />
         </Style>
 
-        <Style x:Key="AttrChip" TargetType="Border">
+        <Style x:Key="ResultHintText" TargetType="TextBlock" BasedOn="{StaticResource HintText}">
+            <Setter Property="FontSize" Value="12" />
+        </Style>
+
+        <Style x:Key="ResultPartChip" TargetType="Border">
             <Setter Property="Background" Value="#0FFFFFFF" />
             <Setter Property="BorderBrush" Value="#14FFFFFF" />
             <Setter Property="BorderThickness" Value="1" />
-            <Setter Property="CornerRadius" Value="7" />
-            <Setter Property="Padding" Value="5,3" />
-            <Setter Property="Margin" Value="0,0,4,4" />
+            <Setter Property="CornerRadius" Value="8" />
+            <Setter Property="Padding" Value="6,4" />
+            <Setter Property="Margin" Value="0,0,5,5" />
+        </Style>
+
+        <Style x:Key="ResultAttrChip" TargetType="Border">
+            <Setter Property="Background" Value="#0FFFFFFF" />
+            <Setter Property="BorderBrush" Value="#14FFFFFF" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="8" />
+            <Setter Property="Padding" Value="6,4" />
+            <Setter Property="Margin" Value="0,0,5,5" />
             <Style.Triggers>
                 <DataTrigger Binding="{Binding IsRecommended}" Value="True">
                     <Setter Property="Background" Value="#16FFC857" />
@@ -92,6 +105,450 @@
                 </DataTrigger>
             </Style.Triggers>
         </Style>
+
+        <Style x:Key="LayoutSwitchRadio" TargetType="RadioButton">
+            <Setter Property="Foreground" Value="{StaticResource TextMuted}" />
+            <Setter Property="FontSize" Value="11" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Focusable" Value="False" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="RadioButton">
+                        <Border x:Name="OptionBorder" Background="Transparent" CornerRadius="6" Padding="8,3">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"
+                                              TextElement.Foreground="{TemplateBinding Foreground}" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="OptionBorder" Property="Background" Value="#18FFFFFF" />
+                            </Trigger>
+                            <Trigger Property="IsChecked" Value="True">
+                                <Setter TargetName="OptionBorder" Property="Background" Value="#3360CDFF" />
+                                <Setter Property="Foreground" Value="{StaticResource AccentCyan}" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <DataTemplate x:Key="AttributeRowTemplate">
+            <Border CornerRadius="8" Padding="5,4" Margin="0,1.5">
+                <Border.Style>
+                    <Style TargetType="Border">
+                        <Setter Property="Background" Value="Transparent" />
+                        <Setter Property="BorderThickness" Value="1" />
+                        <Setter Property="BorderBrush" Value="Transparent" />
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding IsRecommended}" Value="True">
+                                <Setter Property="Background" Value="#1260CDFF" />
+                                <Setter Property="BorderBrush" Value="#2E60CDFF" />
+                            </DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </Border.Style>
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="34" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="42" />
+                        <ColumnDefinition Width="42" />
+                        <ColumnDefinition Width="56" />
+                    </Grid.ColumnDefinitions>
+
+                    <Border Grid.Column="0" Width="30" Height="30" CornerRadius="8"
+                            Background="#14FFFFFF" HorizontalAlignment="Left">
+                        <Image Source="{Binding IconUri}" Width="25" Height="25"
+                               RenderOptions.BitmapScalingMode="HighQuality"
+                               SnapsToDevicePixels="True" />
+                    </Border>
+
+                    <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="8,0,2,0">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="{Binding Name}" FontSize="12.5"
+                                       FontWeight="SemiBold"
+                                       TextTrimming="CharacterEllipsis" />
+                            <Border Background="#20FFC857" CornerRadius="6" Padding="4,1"
+                                    Margin="5,0,0,0" VerticalAlignment="Center"
+                                    Visibility="{Binding IsRecommended, Converter={StaticResource BoolToVisibility}}">
+                                <TextBlock Text="推荐" FontSize="9"
+                                           Foreground="{StaticResource AccentGold}" />
+                            </Border>
+                        </StackPanel>
+                        <TextBlock Text="{Binding CategoryName}" FontSize="10"
+                                   Foreground="{StaticResource TextMuted}"
+                                   Margin="0,1,0,0" />
+                    </StackPanel>
+
+                    <CheckBox Grid.Column="2"
+                              IsChecked="{Binding IsTarget}"
+                              HorizontalAlignment="Center"
+                              VerticalAlignment="Center"
+                              ToolTip="设为目标词条，参与加权评分并优先纳入" />
+                    <CheckBox Grid.Column="3"
+                              IsChecked="{Binding IsExcluded}"
+                              HorizontalAlignment="Center"
+                              VerticalAlignment="Center"
+                              ToolTip="排除该词条，不计算其权重" />
+                    <TextBox Grid.Column="4"
+                             Text="{Binding MinValueText, UpdateSourceTrigger=PropertyChanged}"
+                             Height="26" MinHeight="0" Padding="3,1"
+                             Margin="4,0,0,0" FontSize="11.5"
+                             TextAlignment="Center"
+                             VerticalAlignment="Center"
+                             ToolTip="组合内该词条总和的最低值，留空表示不限制" />
+                </Grid>
+            </Border>
+        </DataTemplate>
+
+        <Style x:Key="RankBadge" TargetType="Border">
+            <Setter Property="Background" Value="#1F60CDFF" />
+            <Setter Property="BorderBrush" Value="#4060CDFF" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="VerticalAlignment" Value="Top" />
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding Rank}" Value="1">
+                    <Setter Property="Background" Value="{StaticResource RankGoldBg}" />
+                    <Setter Property="BorderBrush" Value="{StaticResource RankGoldBorder}" />
+                </DataTrigger>
+                <DataTrigger Binding="{Binding Rank}" Value="2">
+                    <Setter Property="Background" Value="{StaticResource RankSilverBg}" />
+                    <Setter Property="BorderBrush" Value="{StaticResource RankSilverBorder}" />
+                </DataTrigger>
+                <DataTrigger Binding="{Binding Rank}" Value="3">
+                    <Setter Property="Background" Value="{StaticResource RankBronzeBg}" />
+                    <Setter Property="BorderBrush" Value="{StaticResource RankBronzeBorder}" />
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
+
+        <DataTemplate x:Key="SolutionVerticalTemplate">
+            <Border Margin="0,0,0,12"
+                    Padding="14,12"
+                    CornerRadius="11"
+                    Background="#FF212632"
+                    BorderBrush="#FF343C4E"
+                    BorderThickness="1">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="58" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="12" />
+                        <ColumnDefinition Width="104" />
+                    </Grid.ColumnDefinitions>
+
+                    <!-- 排名徽章 -->
+                    <Border Grid.Column="0" Width="48" Height="48"
+                            CornerRadius="12"
+                            Style="{StaticResource RankBadge}">
+                        <StackPanel VerticalAlignment="Center">
+                            <TextBlock Text="TOP" FontSize="9.5" HorizontalAlignment="Center"
+                                       Foreground="{StaticResource TextSecondary}" />
+                            <TextBlock Text="{Binding Rank}" FontSize="20" FontWeight="Bold"
+                                       HorizontalAlignment="Center" />
+                        </StackPanel>
+                    </Border>
+
+                    <!-- 方案内容 -->
+                    <StackPanel Grid.Column="1">
+                        <TextBlock Text="模组搭配" FontSize="14" FontWeight="SemiBold"
+                                   Foreground="#E6EEFF" Margin="0,0,0,6" />
+
+                        <ItemsControl ItemsSource="{Binding Modules}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <Border Margin="0,0,0,7" Padding="10,7"
+                                            CornerRadius="9"
+                                            Background="#0DFFFFFF"
+                                            BorderBrush="#14FFFFFF"
+                                            BorderThickness="1">
+                                        <StackPanel>
+                                            <Grid>
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="Auto" />
+                                                    <ColumnDefinition Width="*" />
+                                                    <ColumnDefinition Width="Auto" />
+                                                </Grid.ColumnDefinitions>
+                                                <Border Width="22" Height="22" CornerRadius="6"
+                                                        Background="#1F60CDFF" VerticalAlignment="Center">
+                                                    <TextBlock Text="{Binding Index}" FontSize="11.5"
+                                                               FontWeight="SemiBold"
+                                                               HorizontalAlignment="Center"
+                                                               VerticalAlignment="Center"
+                                                               Foreground="{StaticResource AccentCyan}" />
+                                                </Border>
+                                                <StackPanel Grid.Column="1" Orientation="Horizontal"
+                                                            Margin="9,0,0,0" VerticalAlignment="Center">
+                                                    <TextBlock Text="{Binding Name}" FontSize="14"
+                                                               FontWeight="SemiBold"
+                                                               TextTrimming="CharacterEllipsis"
+                                                               ToolTip="{Binding Name}" />
+                                                    <Border Background="#14FFFFFF" CornerRadius="6"
+                                                            Padding="6,2" Margin="8,0,0,0"
+                                                            VerticalAlignment="Center">
+                                                        <TextBlock Text="{Binding QualityText}" FontSize="11"
+                                                                   Foreground="{StaticResource TextSecondary}" />
+                                                    </Border>
+                                                </StackPanel>
+                                                <TextBlock Grid.Column="2" Text="{Binding TotalValue, StringFormat=总属性 {0}}"
+                                                           FontSize="12"
+                                                           Foreground="{StaticResource TextMuted}"
+                                                           VerticalAlignment="Center" />
+                                            </Grid>
+
+                                            <ItemsControl ItemsSource="{Binding Parts}" Margin="31,6,0,0">
+                                                <ItemsControl.ItemsPanel>
+                                                    <ItemsPanelTemplate>
+                                                        <WrapPanel />
+                                                    </ItemsPanelTemplate>
+                                                </ItemsControl.ItemsPanel>
+                                                <ItemsControl.ItemTemplate>
+                                                    <DataTemplate>
+                                                        <Border Style="{StaticResource ResultPartChip}">
+                                                            <StackPanel Orientation="Horizontal">
+                                                                <Image Source="{Binding IconUri}" Width="20" Height="20"
+                                                                       RenderOptions.BitmapScalingMode="HighQuality"
+                                                                       SnapsToDevicePixels="True" />
+                                                                <TextBlock Text="{Binding Name}" FontSize="12"
+                                                                           Foreground="#D7E2F7" Margin="5,0,0,0"
+                                                                           VerticalAlignment="Center" />
+                                                                <TextBlock Text="{Binding ValueText}" FontSize="12"
+                                                                           FontWeight="SemiBold"
+                                                                           Foreground="{StaticResource AccentCyan}"
+                                                                           Margin="5,0,0,0"
+                                                                           VerticalAlignment="Center" />
+                                                            </StackPanel>
+                                                        </Border>
+                                                    </DataTemplate>
+                                                </ItemsControl.ItemTemplate>
+                                            </ItemsControl>
+                                        </StackPanel>
+                                    </Border>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+
+                        <TextBlock Text="词条加成" FontSize="12"
+                                   Foreground="{StaticResource TextMuted}"
+                                   Margin="0,4,0,6" />
+
+                        <ItemsControl ItemsSource="{Binding Attributes}">
+                            <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate>
+                                    <WrapPanel />
+                                </ItemsPanelTemplate>
+                            </ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <Border Style="{StaticResource ResultAttrChip}">
+                                        <StackPanel Orientation="Horizontal">
+                                            <Image Source="{Binding IconUri}" Width="19" Height="19"
+                                                   RenderOptions.BitmapScalingMode="HighQuality"
+                                                   SnapsToDevicePixels="True" />
+                                            <TextBlock Text="{Binding Name}" FontSize="12"
+                                                       Foreground="#D7E2F7" Margin="5,0,0,0"
+                                                       VerticalAlignment="Center" />
+                                            <TextBlock Text="{Binding ValueText}" FontSize="12"
+                                                       FontWeight="SemiBold"
+                                                       Foreground="{StaticResource AccentGold}"
+                                                       Margin="5,0,0,0"
+                                                       VerticalAlignment="Center" />
+                                        </StackPanel>
+                                    </Border>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </StackPanel>
+
+                    <!-- 评分 -->
+                    <Border Grid.Column="3" CornerRadius="10" Background="#0FFFFFFF"
+                            BorderBrush="#14FFFFFF" BorderThickness="1"
+                            Padding="8,10" VerticalAlignment="Stretch">
+                        <StackPanel VerticalAlignment="Center">
+                            <TextBlock Text="{Binding Score}" FontSize="28" FontWeight="Bold"
+                                       Foreground="{StaticResource AccentCyan}"
+                                       HorizontalAlignment="Center" />
+                            <TextBlock Text="综合评分" FontSize="11.5"
+                                       Foreground="{StaticResource TextMuted}"
+                                       HorizontalAlignment="Center" />
+                            <Border Height="1" Background="#1FFFFFFF" Margin="2,9" />
+                            <TextBlock Text="{Binding TotalAttrValue}" FontSize="17"
+                                       FontWeight="SemiBold"
+                                       HorizontalAlignment="Center" />
+                            <TextBlock Text="属性总和" FontSize="11.5"
+                                       Foreground="{StaticResource TextMuted}"
+                                       HorizontalAlignment="Center" />
+                        </StackPanel>
+                    </Border>
+                </Grid>
+            </Border>
+        </DataTemplate>
+
+        <DataTemplate x:Key="SolutionHorizontalTemplate">
+            <Border Margin="0,0,10,12"
+                    Padding="12"
+                    CornerRadius="12"
+                    Background="#FF212632"
+                    BorderBrush="#FF343C4E"
+                    BorderThickness="1">
+                <StackPanel>
+                    <Border CornerRadius="10" Padding="10,9" BorderThickness="1" BorderBrush="#1FFFFFFF">
+                        <Border.Background>
+                            <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
+                                <GradientStop Color="#2660CDFF" Offset="0" />
+                                <GradientStop Color="#159B8CFF" Offset="1" />
+                            </LinearGradientBrush>
+                        </Border.Background>
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+
+                            <Border Width="46" Height="48" CornerRadius="11"
+                                    Style="{StaticResource RankBadge}">
+                                <StackPanel VerticalAlignment="Center">
+                                    <TextBlock Text="TOP" FontSize="9" HorizontalAlignment="Center"
+                                               Foreground="{StaticResource TextSecondary}" />
+                                    <TextBlock Text="{Binding Rank}" FontSize="21" FontWeight="Bold"
+                                               HorizontalAlignment="Center" />
+                                </StackPanel>
+                            </Border>
+
+                            <StackPanel Grid.Column="1" Margin="10,0,0,0" VerticalAlignment="Center">
+                                <TextBlock Text="综合评分" FontSize="11.5"
+                                           Foreground="{StaticResource TextSecondary}" />
+                                <TextBlock Text="{Binding Score}" FontSize="31" FontWeight="Bold"
+                                           Foreground="{StaticResource AccentCyan}"
+                                           Margin="0,1,0,0" />
+                            </StackPanel>
+
+                            <Border Grid.Column="2" BorderBrush="#1FFFFFFF" BorderThickness="1,0,0,0"
+                                    Padding="10,0,0,0" MinWidth="58" VerticalAlignment="Center">
+                                <StackPanel>
+                                    <TextBlock Text="属性总和" FontSize="11.5"
+                                               Foreground="{StaticResource TextSecondary}"
+                                               HorizontalAlignment="Center" />
+                                    <TextBlock Text="{Binding TotalAttrValue}" FontSize="22"
+                                               FontWeight="SemiBold"
+                                               HorizontalAlignment="Center" Margin="0,3,0,0" />
+                                </StackPanel>
+                            </Border>
+                        </Grid>
+                    </Border>
+
+                    <TextBlock Text="模组搭配" FontSize="13.5" FontWeight="SemiBold"
+                               Foreground="#E6EEFF" Margin="1,9,0,6" />
+
+                    <ItemsControl ItemsSource="{Binding Modules}">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <Border Margin="0,0,0,7" Padding="8,8,9,8"
+                                        CornerRadius="9"
+                                        Background="#0DFFFFFF"
+                                        BorderBrush="#14FFFFFF"
+                                        BorderThickness="1">
+                                    <StackPanel>
+                                        <Grid>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="Auto" />
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="Auto" />
+                                            </Grid.ColumnDefinitions>
+                                            <Border Width="22" Height="22" CornerRadius="6"
+                                                    Background="#1F60CDFF" VerticalAlignment="Center">
+                                                <TextBlock Text="{Binding Index}" FontSize="11.5"
+                                                           FontWeight="SemiBold"
+                                                           HorizontalAlignment="Center"
+                                                           VerticalAlignment="Center"
+                                                           Foreground="{StaticResource AccentCyan}" />
+                                            </Border>
+                                            <StackPanel Grid.Column="1" Orientation="Horizontal"
+                                                        Margin="8,0,0,0" VerticalAlignment="Center">
+                                                <TextBlock Text="{Binding Name}" FontSize="14"
+                                                           FontWeight="SemiBold"
+                                                           TextTrimming="CharacterEllipsis"
+                                                           ToolTip="{Binding Name}" />
+                                                <Border Background="#14FFFFFF" CornerRadius="6"
+                                                        Padding="6,2" Margin="6,0,0,0"
+                                                        VerticalAlignment="Center">
+                                                    <TextBlock Text="{Binding QualityText}" FontSize="11"
+                                                               Foreground="{StaticResource TextSecondary}" />
+                                                </Border>
+                                            </StackPanel>
+                                            <TextBlock Grid.Column="2" Text="{Binding TotalValue, StringFormat=总属性 {0}}"
+                                                       FontSize="12"
+                                                       Foreground="{StaticResource TextMuted}"
+                                                       VerticalAlignment="Center" />
+                                        </Grid>
+
+                                        <ItemsControl ItemsSource="{Binding Parts}" Margin="30,6,0,0">
+                                            <ItemsControl.ItemsPanel>
+                                                <ItemsPanelTemplate>
+                                                    <WrapPanel />
+                                                </ItemsPanelTemplate>
+                                            </ItemsControl.ItemsPanel>
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate>
+                                                    <Border Style="{StaticResource ResultPartChip}">
+                                                        <StackPanel Orientation="Horizontal">
+                                                            <Image Source="{Binding IconUri}" Width="18" Height="18"
+                                                                   RenderOptions.BitmapScalingMode="HighQuality"
+                                                                   SnapsToDevicePixels="True" />
+                                                            <TextBlock Text="{Binding Name}" FontSize="12.5"
+                                                                       Foreground="#D7E2F7" Margin="4,0,0,0"
+                                                                       VerticalAlignment="Center" />
+                                                            <TextBlock Text="{Binding ValueText}" FontSize="13"
+                                                                       FontWeight="SemiBold"
+                                                                       Foreground="{StaticResource AccentCyan}"
+                                                                       Margin="4,0,0,0"
+                                                                       VerticalAlignment="Center" />
+                                                        </StackPanel>
+                                                    </Border>
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+                                    </StackPanel>
+                                </Border>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+
+                    <TextBlock Text="词条加成" FontSize="12.5"
+                               Foreground="{StaticResource TextMuted}"
+                               Margin="1,1,0,6" />
+
+                    <ItemsControl ItemsSource="{Binding Attributes}">
+                        <ItemsControl.ItemsPanel>
+                            <ItemsPanelTemplate>
+                                <WrapPanel />
+                            </ItemsPanelTemplate>
+                        </ItemsControl.ItemsPanel>
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <Border Style="{StaticResource ResultAttrChip}">
+                                    <StackPanel Orientation="Horizontal">
+                                        <Image Source="{Binding IconUri}" Width="18" Height="18"
+                                               RenderOptions.BitmapScalingMode="HighQuality"
+                                               SnapsToDevicePixels="True" />
+                                        <TextBlock Text="{Binding Name}" FontSize="12.5"
+                                                   Foreground="#D7E2F7" Margin="4,0,0,0"
+                                                   VerticalAlignment="Center" />
+                                        <TextBlock Text="{Binding ValueText}" FontSize="13"
+                                                   FontWeight="SemiBold"
+                                                   Foreground="{StaticResource AccentGold}"
+                                                   Margin="4,0,0,0"
+                                                   VerticalAlignment="Center" />
+                                    </StackPanel>
+                                </Border>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </StackPanel>
+            </Border>
+        </DataTemplate>
     </ui:FluentWindow.Resources>
 
     <Grid>
@@ -381,6 +838,25 @@
                                Foreground="{StaticResource TextMuted}" VerticalAlignment="Center"
                                TextTrimming="CharacterEllipsis" Margin="12,0,8,0" />
                     <StackPanel Grid.Column="4" Orientation="Horizontal" VerticalAlignment="Center">
+                        <TextBlock Text="整体布局" FontSize="10.5"
+                                   Foreground="{StaticResource TextMuted}"
+                                   VerticalAlignment="Center" Margin="0,0,6,0" />
+                        <Border Background="#14FFFFFF" CornerRadius="8" Padding="2" Margin="0,0,12,0">
+                            <StackPanel Orientation="Horizontal">
+                                <RadioButton Style="{StaticResource LayoutSwitchRadio}"
+                                             GroupName="ModuleOverallLayout"
+                                             Content="左右"
+                                             IsChecked="{Binding IsLeftRightLayout, Mode=OneWay}"
+                                             Command="{Binding UseLeftRightLayoutCommand}"
+                                             ToolTip="整体左右布局：左侧计算条件，右侧搭配结果" />
+                                <RadioButton Style="{StaticResource LayoutSwitchRadio}"
+                                             GroupName="ModuleOverallLayout"
+                                             Content="上下"
+                                             IsChecked="{Binding IsTopBottomLayout, Mode=OneWay}"
+                                             Command="{Binding UseTopBottomLayoutCommand}"
+                                             ToolTip="整体上下布局：计算条件在上，搭配结果在下" />
+                            </StackPanel>
+                        </Border>
                         <ui:SymbolIcon Symbol="Checkmark24" FontSize="13"
                                        Foreground="{StaticResource AccentGreen}" />
                         <TextBlock Text="自动抓包 · 进出协会或切换场景自动刷新" FontSize="10.5"
@@ -389,16 +865,11 @@
                 </Grid>
             </Border>
 
-            <!-- 主体：左侧条件，右侧结果与库存 -->
-            <Grid Grid.Row="2">
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="480" MinWidth="430" />
-                    <ColumnDefinition Width="14" />
-                    <ColumnDefinition Width="*" />
-                </Grid.ColumnDefinitions>
-
-                <!-- 左侧：计算条件（属性列表内部滚动，开始计算按钮始终可见） -->
-                <Border Grid.Column="0" Style="{StaticResource SectionCard}">
+            <!-- 主体：支持左右 / 上下两种整体布局 -->
+            <Grid Grid.Row="2" x:Name="LayoutHostGrid">
+                <Grid.Resources>
+                    <DataTemplate x:Key="ConditionsPanelTemplate">
+                        <Border Style="{StaticResource SectionCard}">
                     <Grid>
                         <Grid.RowDefinitions>
                             <RowDefinition Height="Auto" />
@@ -545,78 +1016,9 @@
                             <ScrollViewer Grid.Row="3"
                                           VerticalScrollBarVisibility="Auto"
                                           HorizontalScrollBarVisibility="Disabled">
-                                <ItemsControl ItemsSource="{Binding AttributeOptions}" Margin="0,0,2,0">
-                                    <ItemsControl.ItemTemplate>
-                                        <DataTemplate>
-                                            <Border CornerRadius="8" Padding="5,4" Margin="0,1.5">
-                                                <Border.Style>
-                                                    <Style TargetType="Border">
-                                                        <Setter Property="Background" Value="Transparent" />
-                                                        <Setter Property="BorderThickness" Value="1" />
-                                                        <Setter Property="BorderBrush" Value="Transparent" />
-                                                        <Style.Triggers>
-                                                            <DataTrigger Binding="{Binding IsRecommended}" Value="True">
-                                                                <Setter Property="Background" Value="#1260CDFF" />
-                                                                <Setter Property="BorderBrush" Value="#2E60CDFF" />
-                                                            </DataTrigger>
-                                                        </Style.Triggers>
-                                                    </Style>
-                                                </Border.Style>
-                                                <Grid>
-                                                    <Grid.ColumnDefinitions>
-                                                        <ColumnDefinition Width="34" />
-                                                        <ColumnDefinition Width="*" />
-                                                        <ColumnDefinition Width="42" />
-                                                        <ColumnDefinition Width="42" />
-                                                        <ColumnDefinition Width="56" />
-                                                    </Grid.ColumnDefinitions>
-
-                                                    <Border Grid.Column="0" Width="30" Height="30" CornerRadius="8"
-                                                            Background="#14FFFFFF" HorizontalAlignment="Left">
-                                                        <Image Source="{Binding IconUri}" Width="25" Height="25"
-                                                               RenderOptions.BitmapScalingMode="HighQuality"
-                                                               SnapsToDevicePixels="True" />
-                                                    </Border>
-
-                                                    <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="8,0,2,0">
-                                                        <StackPanel Orientation="Horizontal">
-                                                            <TextBlock Text="{Binding Name}" FontSize="12.5"
-                                                                       FontWeight="SemiBold"
-                                                                       TextTrimming="CharacterEllipsis" />
-                                                            <Border Background="#20FFC857" CornerRadius="6" Padding="4,1"
-                                                                    Margin="5,0,0,0" VerticalAlignment="Center"
-                                                                    Visibility="{Binding IsRecommended, Converter={StaticResource BoolToVisibility}}">
-                                                                <TextBlock Text="推荐" FontSize="9"
-                                                                           Foreground="{StaticResource AccentGold}" />
-                                                            </Border>
-                                                        </StackPanel>
-                                                        <TextBlock Text="{Binding CategoryName}" FontSize="10"
-                                                                   Foreground="{StaticResource TextMuted}"
-                                                                   Margin="0,1,0,0" />
-                                                    </StackPanel>
-
-                                                    <CheckBox Grid.Column="2"
-                                                              IsChecked="{Binding IsTarget}"
-                                                              HorizontalAlignment="Center"
-                                                              VerticalAlignment="Center"
-                                                              ToolTip="设为目标词条，参与加权评分并优先纳入" />
-                                                    <CheckBox Grid.Column="3"
-                                                              IsChecked="{Binding IsExcluded}"
-                                                              HorizontalAlignment="Center"
-                                                              VerticalAlignment="Center"
-                                                              ToolTip="排除该词条，不计算其权重" />
-                                                    <TextBox Grid.Column="4"
-                                                             Text="{Binding MinValueText, UpdateSourceTrigger=PropertyChanged}"
-                                                             Height="26" MinHeight="0" Padding="3,1"
-                                                             Margin="4,0,0,0" FontSize="11.5"
-                                                             TextAlignment="Center"
-                                                             VerticalAlignment="Center"
-                                                             ToolTip="组合内该词条总和的最低值，留空表示不限制" />
-                                                </Grid>
-                                            </Border>
-                                        </DataTemplate>
-                                    </ItemsControl.ItemTemplate>
-                                </ItemsControl>
+                                <ItemsControl ItemsSource="{Binding AttributeOptions}"
+                                                 ItemTemplate="{StaticResource AttributeRowTemplate}"
+                                                 Margin="0,0,2,0" />
                             </ScrollViewer>
                         </Grid>
 
@@ -629,492 +1031,343 @@
                                    Command="{Binding CalculateCommand}"
                                    IsEnabled="{Binding CanCalculate}">
                             <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">
-                                <ui:ProgressRing IsIndeterminate="True" Width="16" Height="16" Margin="0,0,8,0"
+                                <ui:SymbolIcon Symbol="Hourglass24" FontSize="16" Margin="0,0,6,0"
                                                  Visibility="{Binding IsBusy, Converter={StaticResource BoolToVisibility}}" />
                                 <ui:SymbolIcon Symbol="Play24" FontSize="16" Margin="0,0,6,0" />
                                 <TextBlock Text="开始计算" FontWeight="SemiBold" FontSize="14" />
                             </StackPanel>
                         </ui:Button>
                     </Grid>
-                </Border>
+                        </Border>
+                    </DataTemplate>
 
-                <!-- 右侧 -->
-                <Grid Grid.Column="2">
-                    <Grid.RowDefinitions>
-                        <RowDefinition Height="Auto" />
-                        <RowDefinition Height="10" />
-                        <RowDefinition Height="*" />
-                        <RowDefinition Height="10" />
-                        <RowDefinition Height="Auto" />
-                    </Grid.RowDefinitions>
-
-                    <!-- 概览指标 -->
-                    <Grid Grid.Row="0">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="12" />
-                            <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="12" />
-                            <ColumnDefinition Width="*" />
-                        </Grid.ColumnDefinitions>
-
-                        <Border Grid.Column="0" CornerRadius="11" Padding="14,10" BorderThickness="1" BorderBrush="#3960CDFF">
-                            <Border.Background>
-                                <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
-                                    <GradientStop Color="#2A60CDFF" Offset="0" />
-                                    <GradientStop Color="#0F60CDFF" Offset="1" />
-                                </LinearGradientBrush>
-                            </Border.Background>
-                            <Grid>
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="*" />
-                                    <ColumnDefinition Width="Auto" />
-                                </Grid.ColumnDefinitions>
-                                <StackPanel>
-                                    <TextBlock Text="可计算模组" FontSize="10.5" Foreground="{StaticResource TextSecondary}" />
-                                    <StackPanel Orientation="Horizontal" Margin="0,2,0,0">
-                                        <TextBlock Text="{Binding InventoryCount}" FontSize="23" FontWeight="Bold"
-                                                   Foreground="#F5FAFF" />
-                                        <TextBlock Text="个" FontSize="11" Foreground="{StaticResource TextSecondary}"
-                                                   VerticalAlignment="Bottom" Margin="4,0,0,3" />
+                    <DataTemplate x:Key="WideConditionsPanelTemplate">
+                        <Border Style="{StaticResource SectionCard}">
+                            <StackPanel>
+                                <Grid Margin="0,0,0,10">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel Orientation="Horizontal">
+                                        <Border Width="30" Height="30" CornerRadius="8" Background="#1E9B8CFF">
+                                            <ui:SymbolIcon Symbol="Calculator24" FontSize="17"
+                                                           Foreground="{StaticResource AccentViolet}" />
+                                        </Border>
+                                        <TextBlock Text="计算条件" FontSize="15" FontWeight="SemiBold"
+                                                   VerticalAlignment="Center" Margin="9,0,0,0" />
                                     </StackPanel>
-                                </StackPanel>
-                                <Border Grid.Column="1" Width="34" Height="34" CornerRadius="9"
-                                        Background="#1F60CDFF" VerticalAlignment="Center">
-                                    <ui:SymbolIcon Symbol="DocumentText24" FontSize="17"
-                                                   Foreground="{StaticResource AccentCyan}" />
-                                </Border>
-                            </Grid>
-                        </Border>
+                                    <TextBlock Grid.Column="1" Text="参数实时生效" FontSize="10.5"
+                                               Foreground="{StaticResource TextMuted}" VerticalAlignment="Center" />
+                                </Grid>
 
-                        <Border Grid.Column="2" CornerRadius="11" Padding="14,10" BorderThickness="1" BorderBrush="#399B8CFF">
-                            <Border.Background>
-                                <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
-                                    <GradientStop Color="#2A9B8CFF" Offset="0" />
-                                    <GradientStop Color="#0F9B8CFF" Offset="1" />
-                                </LinearGradientBrush>
-                            </Border.Background>
-                            <Grid>
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="*" />
-                                    <ColumnDefinition Width="Auto" />
-                                </Grid.ColumnDefinitions>
-                                <StackPanel>
-                                    <TextBlock Text="已生成搭配" FontSize="10.5" Foreground="{StaticResource TextSecondary}" />
-                                    <StackPanel Orientation="Horizontal" Margin="0,2,0,0">
-                                        <TextBlock Text="{Binding SolutionCount}" FontSize="23" FontWeight="Bold"
-                                                   Foreground="#F5FAFF" />
-                                        <TextBlock Text="组" FontSize="11" Foreground="{StaticResource TextSecondary}"
-                                                   VerticalAlignment="Bottom" Margin="4,0,0,3" />
+                                <Grid Margin="0,0,0,8">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="12" />
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="12" />
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="12" />
+                                        <ColumnDefinition Width="*" />
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel Grid.Column="0">
+                                        <TextBlock Text="模组类型" Style="{StaticResource FieldLabel}" />
+                                        <ComboBox ItemsSource="{Binding CategoryOptions}"
+                                                  SelectedItem="{Binding SelectedCategory}"
+                                                  DisplayMemberPath="DisplayName" />
                                     </StackPanel>
-                                </StackPanel>
-                                <Border Grid.Column="1" Width="34" Height="34" CornerRadius="9"
-                                        Background="#1F9B8CFF" VerticalAlignment="Center">
-                                    <ui:SymbolIcon Symbol="Star24" FontSize="17"
-                                                   Foreground="{StaticResource AccentViolet}" />
-                                </Border>
-                            </Grid>
-                        </Border>
+                                    <StackPanel Grid.Column="2">
+                                        <TextBlock Text="组合数量" Style="{StaticResource FieldLabel}" />
+                                        <ComboBox ItemsSource="{Binding CombinationSizeOptions}"
+                                                  SelectedValuePath="Value"
+                                                  DisplayMemberPath="DisplayName"
+                                                  SelectedValue="{Binding SelectedCombinationSize}" />
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="4">
+                                        <TextBlock Text="返回搭配数量（1~100）" Style="{StaticResource FieldLabel}" />
+                                        <TextBox Text="{Binding TopNText, UpdateSourceTrigger=PropertyChanged}"
+                                                 ToolTip="返回评分最高的前 N 组搭配（1~100）" />
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="6">
+                                        <TextBlock Text="目标词条至少命中（1~5）" Style="{StaticResource FieldLabel}" />
+                                        <TextBox Text="{Binding MatchCountText, UpdateSourceTrigger=PropertyChanged}"
+                                                 ToolTip="仅在选择目标词条时生效（1~5）" />
+                                    </StackPanel>
+                                </Grid>
 
-                        <Border Grid.Column="4" CornerRadius="11" Padding="14,10" BorderThickness="1" BorderBrush="#39FFC857">
-                            <Border.Background>
-                                <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
-                                    <GradientStop Color="#2AFFC857" Offset="0" />
-                                    <GradientStop Color="#0FFFC857" Offset="1" />
-                                </LinearGradientBrush>
-                            </Border.Background>
-                            <Grid>
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="*" />
-                                    <ColumnDefinition Width="Auto" />
-                                </Grid.ColumnDefinitions>
-                                <StackPanel>
-                                    <TextBlock Text="计算加速" FontSize="10.5" Foreground="{StaticResource TextSecondary}" />
-                                    <TextBlock Text="{Binding AccelerationText}" FontSize="20" FontWeight="Bold"
-                                               Foreground="#F5FAFF" Margin="0,4,0,0" />
-                                </StackPanel>
-                                <Border Grid.Column="1" Width="34" Height="34" CornerRadius="9"
-                                        Background="#1FFFC857" VerticalAlignment="Center">
-                                    <ui:SymbolIcon Symbol="Rocket24" FontSize="17"
-                                                   Foreground="{StaticResource AccentGold}" />
-                                </Border>
-                            </Grid>
-                        </Border>
-                    </Grid>
+                                <CheckBox IsChecked="{Binding IsEnumerationMode}"
+                                          Content="仅枚举模式（4 模组时穷举组合，速度较慢；5/6 模组自动走常规优化）"
+                                          ToolTip="开启后 4 模组时遍历所有组合，不进行剪枝；5/6 模组会自动切换为常规优化"
+                                          FontSize="12"
+                                          Margin="0,0,0,8" />
 
-                    <!-- 搭配结果 -->
-                    <Border Grid.Row="2" Style="{StaticResource SectionCard}" Padding="0">
-                        <Grid>
-                            <Grid.RowDefinitions>
-                                <RowDefinition Height="Auto" />
-                                <RowDefinition Height="*" />
-                            </Grid.RowDefinitions>
+                                <Border Height="1" Background="#20FFFFFF" Margin="0,0,0,9" />
 
-                            <Border Grid.Row="0" Padding="16,12,16,10"
-                                    BorderBrush="#14FFFFFF" BorderThickness="0,0,0,1">
-                                <StackPanel>
-                                    <Grid>
+                                <Grid Margin="0,0,0,3">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                        <ui:SymbolIcon Symbol="Star24" FontSize="14"
+                                                       Foreground="{StaticResource AccentGold}" />
+                                        <TextBlock Text="词条条件" FontSize="13.5" FontWeight="SemiBold"
+                                                   Margin="6,0,8,0" VerticalAlignment="Center" />
+                                        <Border Background="#14FFFFFF" CornerRadius="8" Padding="7,2"
+                                                VerticalAlignment="Center">
+                                            <TextBlock Text="{Binding EffectCountText}" FontSize="10"
+                                                       Foreground="{StaticResource TextSecondary}" />
+                                        </Border>
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="1" Orientation="Horizontal">
+                                        <ui:Button Command="{Binding ApplyRecommendedCommand}"
+                                                   Content="套用推荐"
+                                                   Padding="9,4"
+                                                   FontSize="11.5"
+                                                   IsEnabled="{Binding HasRecommendation}"
+                                                   ToolTip="{Binding RecommendationActionToolTip}">
+                                            <ui:Button.Icon>
+                                                <ui:SymbolIcon Symbol="Star24" FontSize="13" />
+                                            </ui:Button.Icon>
+                                        </ui:Button>
+                                        <ui:Button Command="{Binding ClearConditionsCommand}"
+                                                   Content="清空"
+                                                   Padding="9,4"
+                                                   Margin="6,0,0,0"
+                                                   FontSize="11.5"
+                                                   Appearance="Secondary"
+                                                   ToolTip="清空所有词条条件">
+                                            <ui:Button.Icon>
+                                                <ui:SymbolIcon Symbol="ArrowSync24" FontSize="13" />
+                                            </ui:Button.Icon>
+                                        </ui:Button>
+                                    </StackPanel>
+                                </Grid>
+
+                                <TextBlock Style="{StaticResource HintText}" Margin="0,0,0,5"
+                                           Text="目标：参与加权评分并优先纳入；排除：不计该词条权重；最低：组合中该属性总和的硬性下限。" />
+
+                                <UniformGrid Columns="3" Margin="0,0,0,3">
+                                    <Grid Margin="0,0,8,0">
                                         <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="34" />
                                             <ColumnDefinition Width="*" />
-                                            <ColumnDefinition Width="Auto" />
+                                            <ColumnDefinition Width="42" />
+                                            <ColumnDefinition Width="42" />
+                                            <ColumnDefinition Width="56" />
                                         </Grid.ColumnDefinitions>
-                                        <StackPanel Orientation="Horizontal">
-                                            <Border Width="28" Height="28" CornerRadius="8" Background="#1A60CDFF">
-                                                <ui:SymbolIcon Symbol="Trophy24" FontSize="15"
-                                                               Foreground="{StaticResource AccentCyan}" />
-                                            </Border>
-                                            <TextBlock Text="搭配结果" FontSize="15" FontWeight="SemiBold"
-                                                       VerticalAlignment="Center" Margin="8,0,0,0" />
-                                            <Border Background="#14FFFFFF" CornerRadius="9" Padding="8,2"
-                                                    Margin="9,0,0,0" VerticalAlignment="Center">
-                                                <TextBlock Text="{Binding SolutionCount, StringFormat=共 {0} 组方案}"
-                                                           FontSize="10.5" Foreground="{StaticResource TextSecondary}" />
-                                            </Border>
-                                        </StackPanel>
-                                        <ui:ProgressRing Grid.Column="1" IsIndeterminate="True" Width="18" Height="18"
-                                                         Visibility="{Binding IsBusy, Converter={StaticResource BoolToVisibility}}" />
+                                        <TextBlock Grid.Column="1" Text="词条" Style="{StaticResource FieldLabel}" Margin="8,0,0,0" />
+                                        <TextBlock Grid.Column="2" Text="目标" Style="{StaticResource FieldLabel}" HorizontalAlignment="Center" Margin="0" />
+                                        <TextBlock Grid.Column="3" Text="排除" Style="{StaticResource FieldLabel}" HorizontalAlignment="Center" Margin="0" />
+                                        <TextBlock Grid.Column="4" Text="最低" Style="{StaticResource FieldLabel}" HorizontalAlignment="Center" Margin="0" />
                                     </Grid>
-                                    <TextBlock Text="{Binding ResultMessage}" FontSize="12.5" Margin="0,7,0,0"
-                                               TextWrapping="Wrap" Foreground="{StaticResource TextSecondary}" />
-                                    <TextBlock Text="{Binding ResultMetaText}" Style="{StaticResource HintText}"
-                                               Margin="0,3,0,0" />
-                                </StackPanel>
-                            </Border>
+                                    <Grid Margin="0,0,8,0">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="34" />
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="42" />
+                                            <ColumnDefinition Width="42" />
+                                            <ColumnDefinition Width="56" />
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock Grid.Column="1" Text="词条" Style="{StaticResource FieldLabel}" Margin="8,0,0,0" />
+                                        <TextBlock Grid.Column="2" Text="目标" Style="{StaticResource FieldLabel}" HorizontalAlignment="Center" Margin="0" />
+                                        <TextBlock Grid.Column="3" Text="排除" Style="{StaticResource FieldLabel}" HorizontalAlignment="Center" Margin="0" />
+                                        <TextBlock Grid.Column="4" Text="最低" Style="{StaticResource FieldLabel}" HorizontalAlignment="Center" Margin="0" />
+                                    </Grid>
+                                    <Grid Margin="0,0,8,0">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="34" />
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="42" />
+                                            <ColumnDefinition Width="42" />
+                                            <ColumnDefinition Width="56" />
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock Grid.Column="1" Text="词条" Style="{StaticResource FieldLabel}" Margin="8,0,0,0" />
+                                        <TextBlock Grid.Column="2" Text="目标" Style="{StaticResource FieldLabel}" HorizontalAlignment="Center" Margin="0" />
+                                        <TextBlock Grid.Column="3" Text="排除" Style="{StaticResource FieldLabel}" HorizontalAlignment="Center" Margin="0" />
+                                        <TextBlock Grid.Column="4" Text="最低" Style="{StaticResource FieldLabel}" HorizontalAlignment="Center" Margin="0" />
+                                    </Grid>
+                                </UniformGrid>
 
-                            <Grid Grid.Row="1" Margin="12,10,12,4">
-                                <ScrollViewer VerticalScrollBarVisibility="Auto"
+                                <ScrollViewer MaxHeight="190"
+                                              VerticalScrollBarVisibility="Auto"
                                               HorizontalScrollBarVisibility="Disabled">
-                                    <ItemsControl ItemsSource="{Binding Solutions}">
-                                        <ItemsControl.ItemTemplate>
-                                            <DataTemplate>
-                                                <Border Margin="0,0,0,10"
-                                                        Padding="12,10"
-                                                        CornerRadius="10"
-                                                        Background="#FF212632"
-                                                        BorderBrush="#FF343C4E"
-                                                        BorderThickness="1">
-                                                    <Grid>
-                                                        <Grid.ColumnDefinitions>
-                                                            <ColumnDefinition Width="52" />
-                                                            <ColumnDefinition Width="*" />
-                                                            <ColumnDefinition Width="10" />
-                                                            <ColumnDefinition Width="88" />
-                                                        </Grid.ColumnDefinitions>
-
-                                                        <!-- 排名徽章 -->
-                                                        <Border Grid.Column="0" Width="44" Height="44"
-                                                                CornerRadius="11"
-                                                                BorderThickness="1"
-                                                                VerticalAlignment="Top">
-                                                            <Border.Style>
-                                                                <Style TargetType="Border">
-                                                                    <Setter Property="Background" Value="#1F60CDFF" />
-                                                                    <Setter Property="BorderBrush" Value="#4060CDFF" />
-                                                                    <Style.Triggers>
-                                                                        <DataTrigger Binding="{Binding Rank}" Value="1">
-                                                                            <Setter Property="Background" Value="{StaticResource RankGoldBg}" />
-                                                                            <Setter Property="BorderBrush" Value="{StaticResource RankGoldBorder}" />
-                                                                        </DataTrigger>
-                                                                        <DataTrigger Binding="{Binding Rank}" Value="2">
-                                                                            <Setter Property="Background" Value="{StaticResource RankSilverBg}" />
-                                                                            <Setter Property="BorderBrush" Value="{StaticResource RankSilverBorder}" />
-                                                                        </DataTrigger>
-                                                                        <DataTrigger Binding="{Binding Rank}" Value="3">
-                                                                            <Setter Property="Background" Value="{StaticResource RankBronzeBg}" />
-                                                                            <Setter Property="BorderBrush" Value="{StaticResource RankBronzeBorder}" />
-                                                                        </DataTrigger>
-                                                                    </Style.Triggers>
-                                                                </Style>
-                                                            </Border.Style>
-                                                            <StackPanel VerticalAlignment="Center">
-                                                                <TextBlock Text="TOP" FontSize="8" HorizontalAlignment="Center"
-                                                                           Foreground="{StaticResource TextSecondary}" />
-                                                                <TextBlock Text="{Binding Rank}" FontSize="18" FontWeight="Bold"
-                                                                           HorizontalAlignment="Center" />
-                                                            </StackPanel>
-                                                        </Border>
-
-                                                        <!-- 方案内容 -->
-                                                        <StackPanel Grid.Column="1">
-                                                            <TextBlock Text="模组搭配" FontSize="12" FontWeight="SemiBold"
-                                                                       Foreground="#E6EEFF" Margin="0,0,0,5" />
-
-                                                            <ItemsControl ItemsSource="{Binding Modules}">
-                                                                <ItemsControl.ItemTemplate>
-                                                                    <DataTemplate>
-                                                                        <Border Margin="0,0,0,5" Padding="8,5"
-                                                                                CornerRadius="8"
-                                                                                Background="#0DFFFFFF"
-                                                                                BorderBrush="#14FFFFFF"
-                                                                                BorderThickness="1">
-                                                                            <StackPanel>
-                                                                                <Grid>
-                                                                                    <Grid.ColumnDefinitions>
-                                                                                        <ColumnDefinition Width="Auto" />
-                                                                                        <ColumnDefinition Width="*" />
-                                                                                        <ColumnDefinition Width="Auto" />
-                                                                                    </Grid.ColumnDefinitions>
-                                                                                    <Border Width="18" Height="18" CornerRadius="5"
-                                                                                            Background="#1F60CDFF" VerticalAlignment="Center">
-                                                                                        <TextBlock Text="{Binding Index}" FontSize="10"
-                                                                                                   FontWeight="SemiBold"
-                                                                                                   HorizontalAlignment="Center"
-                                                                                                   VerticalAlignment="Center"
-                                                                                                   Foreground="{StaticResource AccentCyan}" />
-                                                                                    </Border>
-                                                                                    <StackPanel Grid.Column="1" Orientation="Horizontal"
-                                                                                                Margin="7,0,0,0" VerticalAlignment="Center">
-                                                                                        <TextBlock Text="{Binding Name}" FontSize="12.5"
-                                                                                                   FontWeight="SemiBold"
-                                                                                                   TextTrimming="CharacterEllipsis"
-                                                                                                   ToolTip="{Binding Name}" />
-                                                                                        <Border Background="#14FFFFFF" CornerRadius="6"
-                                                                                                Padding="5,1" Margin="7,0,0,0"
-                                                                                                VerticalAlignment="Center">
-                                                                                            <TextBlock Text="{Binding QualityText}" FontSize="9.5"
-                                                                                                       Foreground="{StaticResource TextSecondary}" />
-                                                                                        </Border>
-                                                                                    </StackPanel>
-                                                                                    <TextBlock Grid.Column="2" Text="{Binding TotalValue, StringFormat=总属性 {0}}"
-                                                                                               FontSize="10.5"
-                                                                                               Foreground="{StaticResource TextMuted}"
-                                                                                               VerticalAlignment="Center" />
-                                                                                </Grid>
-
-                                                                                <ItemsControl ItemsSource="{Binding Parts}" Margin="25,4,0,0">
-                                                                                    <ItemsControl.ItemsPanel>
-                                                                                        <ItemsPanelTemplate>
-                                                                                            <WrapPanel />
-                                                                                        </ItemsPanelTemplate>
-                                                                                    </ItemsControl.ItemsPanel>
-                                                                                    <ItemsControl.ItemTemplate>
-                                                                                        <DataTemplate>
-                                                                                            <Border Style="{StaticResource PartChip}">
-                                                                                                <StackPanel Orientation="Horizontal">
-                                                                                                    <Image Source="{Binding IconUri}" Width="18" Height="18"
-                                                                                                           RenderOptions.BitmapScalingMode="HighQuality"
-                                                                                                           SnapsToDevicePixels="True" />
-                                                                                                    <TextBlock Text="{Binding Name}" FontSize="10.5"
-                                                                                                               Foreground="#D7E2F7" Margin="4,0,0,0"
-                                                                                                               VerticalAlignment="Center" />
-                                                                                                    <TextBlock Text="{Binding ValueText}" FontSize="10.5"
-                                                                                                               FontWeight="SemiBold"
-                                                                                                               Foreground="{StaticResource AccentCyan}"
-                                                                                                               Margin="4,0,0,0"
-                                                                                                               VerticalAlignment="Center" />
-                                                                                                </StackPanel>
-                                                                                            </Border>
-                                                                                        </DataTemplate>
-                                                                                    </ItemsControl.ItemTemplate>
-                                                                                </ItemsControl>
-                                                                            </StackPanel>
-                                                                        </Border>
-                                                                    </DataTemplate>
-                                                                </ItemsControl.ItemTemplate>
-                                                            </ItemsControl>
-
-                                                            <TextBlock Text="词条加成" FontSize="10.5"
-                                                                       Foreground="{StaticResource TextMuted}"
-                                                                       Margin="0,3,0,4" />
-
-                                                            <ItemsControl ItemsSource="{Binding Attributes}">
-                                                                <ItemsControl.ItemsPanel>
-                                                                    <ItemsPanelTemplate>
-                                                                        <WrapPanel />
-                                                                    </ItemsPanelTemplate>
-                                                                </ItemsControl.ItemsPanel>
-                                                                <ItemsControl.ItemTemplate>
-                                                                    <DataTemplate>
-                                                                        <Border Style="{StaticResource AttrChip}">
-                                                                            <StackPanel Orientation="Horizontal">
-                                                                                <Image Source="{Binding IconUri}" Width="17" Height="17"
-                                                                                       RenderOptions.BitmapScalingMode="HighQuality"
-                                                                                       SnapsToDevicePixels="True" />
-                                                                                <TextBlock Text="{Binding Name}" FontSize="10.5"
-                                                                                           Foreground="#D7E2F7" Margin="4,0,0,0"
-                                                                                           VerticalAlignment="Center" />
-                                                                                <TextBlock Text="{Binding ValueText}" FontSize="10.5"
-                                                                                           FontWeight="SemiBold"
-                                                                                           Foreground="{StaticResource AccentGold}"
-                                                                                           Margin="4,0,0,0"
-                                                                                           VerticalAlignment="Center" />
-                                                                            </StackPanel>
-                                                                        </Border>
-                                                                    </DataTemplate>
-                                                                </ItemsControl.ItemTemplate>
-                                                            </ItemsControl>
-                                                        </StackPanel>
-
-                                                        <!-- 评分 -->
-                                                        <Border Grid.Column="3" CornerRadius="9" Background="#0FFFFFFF"
-                                                                BorderBrush="#14FFFFFF" BorderThickness="1"
-                                                                Padding="6,9" VerticalAlignment="Stretch">
-                                                            <StackPanel VerticalAlignment="Center">
-                                                                <TextBlock Text="{Binding Score}" FontSize="25" FontWeight="Bold"
-                                                                           Foreground="{StaticResource AccentCyan}"
-                                                                           HorizontalAlignment="Center" />
-                                                                <TextBlock Text="综合评分" FontSize="9.5"
-                                                                           Foreground="{StaticResource TextMuted}"
-                                                                           HorizontalAlignment="Center" />
-                                                                <Border Height="1" Background="#1FFFFFFF" Margin="2,8" />
-                                                                <TextBlock Text="{Binding TotalAttrValue}" FontSize="15"
-                                                                           FontWeight="SemiBold"
-                                                                           HorizontalAlignment="Center" />
-                                                                <TextBlock Text="属性总和" FontSize="9.5"
-                                                                           Foreground="{StaticResource TextMuted}"
-                                                                           HorizontalAlignment="Center" />
-                                                            </StackPanel>
-                                                        </Border>
-                                                    </Grid>
-                                                </Border>
-                                            </DataTemplate>
-                                        </ItemsControl.ItemTemplate>
+                                    <ItemsControl ItemsSource="{Binding AttributeOptions}"
+                                                  ItemTemplate="{StaticResource AttributeRowTemplate}"
+                                                  Margin="0,0,2,0">
+                                        <ItemsControl.ItemsPanel>
+                                            <ItemsPanelTemplate>
+                                                <UniformGrid Columns="3" />
+                                            </ItemsPanelTemplate>
+                                        </ItemsControl.ItemsPanel>
+                                        <ItemsControl.ItemContainerStyle>
+                                            <Style TargetType="ContentPresenter">
+                                                <Setter Property="Margin" Value="0,0,8,0" />
+                                            </Style>
+                                        </ItemsControl.ItemContainerStyle>
                                     </ItemsControl>
                                 </ScrollViewer>
 
-                                <!-- 空状态 -->
-                                <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center"
-                                            IsHitTestVisible="False" Margin="0,16,0,0">
-                                    <StackPanel.Style>
-                                        <Style TargetType="StackPanel">
-                                            <Setter Property="Visibility" Value="Visible" />
-                                            <Style.Triggers>
-                                                <DataTrigger Binding="{Binding HasSolutions}" Value="True">
-                                                    <Setter Property="Visibility" Value="Collapsed" />
-                                                </DataTrigger>
-                                                <DataTrigger Binding="{Binding IsBusy}" Value="True">
-                                                    <Setter Property="Visibility" Value="Collapsed" />
-                                                </DataTrigger>
-                                            </Style.Triggers>
-                                        </Style>
-                                    </StackPanel.Style>
-                                    <Border Width="58" Height="58" CornerRadius="18"
-                                            Background="#12FFFFFF" BorderBrush="#1CFFFFFF" BorderThickness="1"
-                                            HorizontalAlignment="Center">
-                                        <ui:SymbolIcon Symbol="Calculator24" FontSize="28"
-                                                       Foreground="{StaticResource TextMuted}" />
-                                    </Border>
-                                    <TextBlock Text="还没有搭配结果" FontSize="15" FontWeight="SemiBold"
-                                               Margin="0,12,0,0" HorizontalAlignment="Center"
-                                               Foreground="{StaticResource TextSecondary}" />
-                                    <TextBlock Text="在左侧设置条件后点击“开始计算”"
-                                               FontSize="12" Margin="0,5,0,0" HorizontalAlignment="Center"
-                                               Foreground="{StaticResource TextMuted}" />
-                                    <Border Background="#1460CDFF" BorderBrush="#2860CDFF" BorderThickness="1"
-                                            CornerRadius="9" Padding="11,5" Margin="0,12,0,0"
-                                            HorizontalAlignment="Center">
-                                        <TextBlock Text="{Binding RecommendationSummary}" FontSize="10.5"
-                                                   Foreground="#9BD8FF"
-                                                   TextWrapping="Wrap"
-                                                   TextAlignment="Center"
-                                                   MaxWidth="460" />
-                                    </Border>
-                                </StackPanel>
-                            </Grid>
-                        </Grid>
-                    </Border>
+                                <ui:Button Margin="0,10,0,0"
+                                           Height="40"
+                                           HorizontalAlignment="Stretch"
+                                           HorizontalContentAlignment="Center"
+                                           Appearance="Primary"
+                                           Command="{Binding CalculateCommand}"
+                                           IsEnabled="{Binding CanCalculate}">
+                                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">
+                                        <ui:SymbolIcon Symbol="Hourglass24" FontSize="16" Margin="0,0,6,0"
+                                                 Visibility="{Binding IsBusy, Converter={StaticResource BoolToVisibility}}" />
+                                        <ui:SymbolIcon Symbol="Play24" FontSize="16" Margin="0,0,6,0" />
+                                        <TextBlock Text="开始计算" FontWeight="SemiBold" FontSize="14" />
+                                    </StackPanel>
+                                </ui:Button>
+                            </StackPanel>
+                        </Border>
+                    </DataTemplate>
 
-                    <!-- 当前模组库存 -->
-                    <ui:CardExpander Grid.Row="4"
-                                     ContentPadding="0"
-                                     Icon="{ui:SymbolIcon DocumentText24}"
-                                     IsExpanded="False">
-                        <ui:CardExpander.Header>
-                            <Grid>
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="*" />
-                                    <ColumnDefinition Width="Auto" />
-                                </Grid.ColumnDefinitions>
-                                <StackPanel Orientation="Horizontal">
-                                    <TextBlock Text="当前模组库存" FontSize="13.5" FontWeight="SemiBold"
-                                               VerticalAlignment="Center" />
-                                    <TextBlock Text="展开查看全部模组与词条" FontSize="10.5"
-                                               Foreground="{StaticResource TextMuted}"
-                                               Margin="9,0,0,0" VerticalAlignment="Center" />
-                                </StackPanel>
-                                <Border Grid.Column="1" Style="{StaticResource CountPill}" Margin="0,0,10,0">
-                                    <TextBlock Text="{Binding InventoryCountText}" FontSize="10.5"
-                                               Foreground="{StaticResource AccentCyan}" />
-                                </Border>
-                            </Grid>
-                        </ui:CardExpander.Header>
+                    <DataTemplate x:Key="EmptyTemplate" />
 
+                    <DataTemplate x:Key="ResultVerticalListTemplate">
+                        <ScrollViewer VerticalScrollBarVisibility="Auto"
+                                      HorizontalScrollBarVisibility="Disabled">
+                            <ScrollViewer.Style>
+                                <Style TargetType="ScrollViewer">
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding IsTopBottomLayout}" Value="True">
+                                            <Setter Property="MaxHeight" Value="620" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </ScrollViewer.Style>
+                            <ItemsControl ItemsSource="{Binding Solutions}"
+                                          ItemTemplate="{StaticResource SolutionVerticalTemplate}" />
+                        </ScrollViewer>
+                    </DataTemplate>
+
+                    <DataTemplate x:Key="ResultHorizontalListTemplate">
+                        <ScrollViewer VerticalScrollBarVisibility="Auto"
+                                      HorizontalScrollBarVisibility="Disabled">
+                            <ScrollViewer.Style>
+                                <Style TargetType="ScrollViewer">
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding IsTopBottomLayout}" Value="True">
+                                            <Setter Property="MaxHeight" Value="620" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </ScrollViewer.Style>
+                            <ItemsControl ItemsSource="{Binding Solutions}"
+                                          ItemTemplate="{StaticResource SolutionHorizontalTemplate}">
+                                <ItemsControl.ItemsPanel>
+                                    <ItemsPanelTemplate>
+                                        <UniformGrid Columns="2" />
+                                    </ItemsPanelTemplate>
+                                </ItemsControl.ItemsPanel>
+                            </ItemsControl>
+                        </ScrollViewer>
+                    </DataTemplate>
+
+                    <DataTemplate x:Key="InventoryExpandedTemplate">
                         <Grid>
-                            <ScrollViewer MaxHeight="230"
-                                          VerticalScrollBarVisibility="Auto"
-                                          HorizontalScrollBarVisibility="Disabled"
-                                          Margin="10,6,10,10">
-                                <ItemsControl ItemsSource="{Binding InventoryRows}">
-                                    <ItemsControl.ItemTemplate>
-                                        <DataTemplate>
-                                            <Border Margin="0,0,0,5" Padding="9,6"
-                                                    CornerRadius="8"
-                                                    Background="#0DFFFFFF"
-                                                    BorderBrush="#14FFFFFF"
-                                                    BorderThickness="1">
-                                                <Grid>
-                                                    <Grid.ColumnDefinitions>
-                                                        <ColumnDefinition Width="24" />
-                                                        <ColumnDefinition Width="*" />
-                                                        <ColumnDefinition Width="Auto" />
-                                                    </Grid.ColumnDefinitions>
+                            <ListBox ItemsSource="{Binding InventoryRows}"
+                                     Margin="10,6,10,10"
+                                     MaxHeight="230"
+                                     Background="Transparent"
+                                     BorderThickness="0"
+                                     Padding="0"
+                                     Focusable="False"
+                                     ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                                     ScrollViewer.VerticalScrollBarVisibility="Auto"
+                                     ScrollViewer.CanContentScroll="True"
+                                     VirtualizingPanel.IsVirtualizing="True"
+                                     VirtualizingPanel.VirtualizationMode="Recycling"
+                                     VirtualizingPanel.ScrollUnit="Pixel">
+                                <ListBox.ItemContainerStyle>
+                                    <Style TargetType="ListBoxItem">
+                                        <Setter Property="Focusable" Value="False" />
+                                        <Setter Property="Padding" Value="0" />
+                                        <Setter Property="Margin" Value="0" />
+                                        <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                                        <Setter Property="Template">
+                                            <Setter.Value>
+                                                <ControlTemplate TargetType="ListBoxItem">
+                                                    <ContentPresenter HorizontalAlignment="Stretch" />
+                                                </ControlTemplate>
+                                            </Setter.Value>
+                                        </Setter>
+                                    </Style>
+                                </ListBox.ItemContainerStyle>
+                                <ListBox.ItemTemplate>
+                                    <DataTemplate>
+                                        <Border Margin="0,0,0,5" Padding="9,6"
+                                                CornerRadius="8"
+                                                Background="#0DFFFFFF"
+                                                BorderBrush="#14FFFFFF"
+                                                BorderThickness="1">
+                                            <Grid>
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="24" />
+                                                    <ColumnDefinition Width="*" />
+                                                    <ColumnDefinition Width="Auto" />
+                                                </Grid.ColumnDefinitions>
 
-                                                    <TextBlock Grid.Column="0" Text="{Binding Index}" FontSize="11"
+                                                <TextBlock Grid.Column="0" Text="{Binding Index}" FontSize="11"
+                                                           Foreground="{StaticResource TextMuted}"
+                                                           VerticalAlignment="Center" />
+
+                                                <StackPanel Grid.Column="1">
+                                                    <StackPanel Orientation="Horizontal">
+                                                        <TextBlock Text="{Binding Name}" FontSize="12" FontWeight="SemiBold"
+                                                                   VerticalAlignment="Center" />
+                                                        <Border Background="#14FFFFFF" CornerRadius="6" Padding="5,1"
+                                                                Margin="7,0,0,0" VerticalAlignment="Center">
+                                                            <TextBlock Text="{Binding QualityText}" FontSize="9.5"
+                                                                       Foreground="{StaticResource TextSecondary}" />
+                                                        </Border>
+                                                    </StackPanel>
+                                                    <ItemsControl ItemsSource="{Binding Parts}" Margin="0,3,0,0">
+                                                        <ItemsControl.ItemsPanel>
+                                                            <ItemsPanelTemplate>
+                                                                <WrapPanel />
+                                                            </ItemsPanelTemplate>
+                                                        </ItemsControl.ItemsPanel>
+                                                        <ItemsControl.ItemTemplate>
+                                                            <DataTemplate>
+                                                                <Border Style="{StaticResource PartChip}">
+                                                                    <StackPanel Orientation="Horizontal">
+                                                                        <Image Source="{Binding IconUri}" Width="17" Height="17"
+                                                                               RenderOptions.BitmapScalingMode="HighQuality"
+                                                                               SnapsToDevicePixels="True" />
+                                                                        <TextBlock Text="{Binding Name}" FontSize="10"
+                                                                                   Foreground="#D7E2F7" Margin="4,0,0,0"
+                                                                                   VerticalAlignment="Center" />
+                                                                        <TextBlock Text="{Binding ValueText}" FontSize="10"
+                                                                                   FontWeight="SemiBold"
+                                                                                   Foreground="{StaticResource AccentCyan}"
+                                                                                   Margin="4,0,0,0"
+                                                                                   VerticalAlignment="Center" />
+                                                                    </StackPanel>
+                                                                </Border>
+                                                            </DataTemplate>
+                                                        </ItemsControl.ItemTemplate>
+                                                    </ItemsControl>
+                                                </StackPanel>
+
+                                                <StackPanel Grid.Column="2" VerticalAlignment="Center" Margin="10,0,2,0">
+                                                    <TextBlock Text="{Binding TotalValue}" FontSize="16" FontWeight="Bold"
+                                                               Foreground="{StaticResource AccentGold}"
+                                                               HorizontalAlignment="Right" />
+                                                    <TextBlock Text="总属性" FontSize="9"
                                                                Foreground="{StaticResource TextMuted}"
-                                                               VerticalAlignment="Center" />
-
-                                                    <StackPanel Grid.Column="1">
-                                                        <StackPanel Orientation="Horizontal">
-                                                            <TextBlock Text="{Binding Name}" FontSize="12" FontWeight="SemiBold"
-                                                                       VerticalAlignment="Center" />
-                                                            <Border Background="#14FFFFFF" CornerRadius="6" Padding="5,1"
-                                                                    Margin="7,0,0,0" VerticalAlignment="Center">
-                                                                <TextBlock Text="{Binding QualityText}" FontSize="9.5"
-                                                                           Foreground="{StaticResource TextSecondary}" />
-                                                            </Border>
-                                                        </StackPanel>
-                                                        <ItemsControl ItemsSource="{Binding Parts}" Margin="0,3,0,0">
-                                                            <ItemsControl.ItemsPanel>
-                                                                <ItemsPanelTemplate>
-                                                                    <WrapPanel />
-                                                                </ItemsPanelTemplate>
-                                                            </ItemsControl.ItemsPanel>
-                                                            <ItemsControl.ItemTemplate>
-                                                                <DataTemplate>
-                                                                    <Border Style="{StaticResource PartChip}">
-                                                                        <StackPanel Orientation="Horizontal">
-                                                                            <Image Source="{Binding IconUri}" Width="17" Height="17"
-                                                                                   RenderOptions.BitmapScalingMode="HighQuality"
-                                                                                   SnapsToDevicePixels="True" />
-                                                                            <TextBlock Text="{Binding Name}" FontSize="10"
-                                                                                       Foreground="#D7E2F7" Margin="4,0,0,0"
-                                                                                       VerticalAlignment="Center" />
-                                                                            <TextBlock Text="{Binding ValueText}" FontSize="10"
-                                                                                       FontWeight="SemiBold"
-                                                                                       Foreground="{StaticResource AccentCyan}"
-                                                                                       Margin="4,0,0,0"
-                                                                                       VerticalAlignment="Center" />
-                                                                        </StackPanel>
-                                                                    </Border>
-                                                                </DataTemplate>
-                                                            </ItemsControl.ItemTemplate>
-                                                        </ItemsControl>
-                                                    </StackPanel>
-
-                                                    <StackPanel Grid.Column="2" VerticalAlignment="Center" Margin="10,0,2,0">
-                                                        <TextBlock Text="{Binding TotalValue}" FontSize="16" FontWeight="Bold"
-                                                                   Foreground="{StaticResource AccentGold}"
-                                                                   HorizontalAlignment="Right" />
-                                                        <TextBlock Text="总属性" FontSize="9"
-                                                                   Foreground="{StaticResource TextMuted}"
-                                                                   HorizontalAlignment="Right" />
-                                                    </StackPanel>
-                                                </Grid>
-                                            </Border>
-                                        </DataTemplate>
-                                    </ItemsControl.ItemTemplate>
-                                </ItemsControl>
-                            </ScrollViewer>
+                                                               HorizontalAlignment="Right" />
+                                                </StackPanel>
+                                            </Grid>
+                                        </Border>
+                                    </DataTemplate>
+                                </ListBox.ItemTemplate>
+                            </ListBox>
 
                             <TextBlock Text="暂无模组数据：启动抓包后进出协会、切换场景或重新登录即可自动读取"
                                        HorizontalAlignment="Center"
@@ -1135,8 +1388,314 @@
                                 </TextBlock.Style>
                             </TextBlock>
                         </Grid>
+                    </DataTemplate>
+
+                    <DataTemplate x:Key="ResultsPanelTemplate">
+                        <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="10" />
+                        <RowDefinition Height="*" />
+                        <RowDefinition Height="10" />
+                        <RowDefinition Height="Auto" />
+                    </Grid.RowDefinitions>
+
+                    <!-- 概览指标 -->
+                    <Grid Grid.Row="0">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="12" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="12" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+
+                        <Border Grid.Column="0" CornerRadius="12" Padding="16,12" BorderThickness="1" BorderBrush="#3960CDFF">
+                            <Border.Background>
+                                <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
+                                    <GradientStop Color="#2A60CDFF" Offset="0" />
+                                    <GradientStop Color="#0F60CDFF" Offset="1" />
+                                </LinearGradientBrush>
+                            </Border.Background>
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <StackPanel>
+                                    <TextBlock Text="可计算模组" FontSize="12.5" Foreground="{StaticResource TextSecondary}" />
+                                    <StackPanel Orientation="Horizontal" Margin="0,3,0,0">
+                                        <TextBlock Text="{Binding InventoryCount}" FontSize="26" FontWeight="Bold"
+                                                   Foreground="#F5FAFF" />
+                                        <TextBlock Text="个" FontSize="12.5" Foreground="{StaticResource TextSecondary}"
+                                                   VerticalAlignment="Bottom" Margin="4,0,0,4" />
+                                    </StackPanel>
+                                </StackPanel>
+                                <Border Grid.Column="1" Width="38" Height="38" CornerRadius="10"
+                                        Background="#1F60CDFF" VerticalAlignment="Center">
+                                    <ui:SymbolIcon Symbol="DocumentText24" FontSize="19"
+                                                   Foreground="{StaticResource AccentCyan}" />
+                                </Border>
+                            </Grid>
+                        </Border>
+
+                        <Border Grid.Column="2" CornerRadius="12" Padding="16,12" BorderThickness="1" BorderBrush="#399B8CFF">
+                            <Border.Background>
+                                <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
+                                    <GradientStop Color="#2A9B8CFF" Offset="0" />
+                                    <GradientStop Color="#0F9B8CFF" Offset="1" />
+                                </LinearGradientBrush>
+                            </Border.Background>
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <StackPanel>
+                                    <TextBlock Text="已生成搭配" FontSize="12.5" Foreground="{StaticResource TextSecondary}" />
+                                    <StackPanel Orientation="Horizontal" Margin="0,3,0,0">
+                                        <TextBlock Text="{Binding SolutionCount}" FontSize="26" FontWeight="Bold"
+                                                   Foreground="#F5FAFF" />
+                                        <TextBlock Text="组" FontSize="12.5" Foreground="{StaticResource TextSecondary}"
+                                                   VerticalAlignment="Bottom" Margin="4,0,0,4" />
+                                    </StackPanel>
+                                </StackPanel>
+                                <Border Grid.Column="1" Width="38" Height="38" CornerRadius="10"
+                                        Background="#1F9B8CFF" VerticalAlignment="Center">
+                                    <ui:SymbolIcon Symbol="Star24" FontSize="19"
+                                                   Foreground="{StaticResource AccentViolet}" />
+                                </Border>
+                            </Grid>
+                        </Border>
+
+                        <Border Grid.Column="4" CornerRadius="12" Padding="16,12" BorderThickness="1" BorderBrush="#39FFC857">
+                            <Border.Background>
+                                <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
+                                    <GradientStop Color="#2AFFC857" Offset="0" />
+                                    <GradientStop Color="#0FFFC857" Offset="1" />
+                                </LinearGradientBrush>
+                            </Border.Background>
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <StackPanel>
+                                    <TextBlock Text="计算加速" FontSize="12.5" Foreground="{StaticResource TextSecondary}" />
+                                    <TextBlock Text="{Binding AccelerationText}" FontSize="24" FontWeight="Bold"
+                                               Foreground="#F5FAFF" Margin="0,4,0,0" />
+                                </StackPanel>
+                                <Border Grid.Column="1" Width="38" Height="38" CornerRadius="10"
+                                        Background="#1FFFC857" VerticalAlignment="Center">
+                                    <ui:SymbolIcon Symbol="Rocket24" FontSize="19"
+                                                   Foreground="{StaticResource AccentGold}" />
+                                </Border>
+                            </Grid>
+                        </Border>
+                    </Grid>
+
+                    <!-- 搭配结果 -->
+                    <Border Grid.Row="2" Style="{StaticResource SectionCard}" Padding="0">
+                        <Grid>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="*" />
+                            </Grid.RowDefinitions>
+
+                            <Border Grid.Row="0" Padding="16,14,16,12"
+                                    BorderBrush="#14FFFFFF" BorderThickness="0,0,0,1">
+                                <StackPanel>
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+                                        <StackPanel Orientation="Horizontal">
+                                            <Border Width="30" Height="30" CornerRadius="8" Background="#1A60CDFF">
+                                                <ui:SymbolIcon Symbol="Trophy24" FontSize="16"
+                                                               Foreground="{StaticResource AccentCyan}" />
+                                            </Border>
+                                            <TextBlock Text="搭配结果" FontSize="17" FontWeight="SemiBold"
+                                                       VerticalAlignment="Center" Margin="9,0,0,0" />
+                                            <Border Background="#14FFFFFF" CornerRadius="10" Padding="9,3"
+                                                    Margin="10,0,0,0" VerticalAlignment="Center">
+                                                <TextBlock Text="{Binding SolutionCount, StringFormat=共 {0} 组方案}"
+                                                           FontSize="12" Foreground="{StaticResource TextSecondary}" />
+                                            </Border>
+                                        </StackPanel>
+                                        <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                                            <TextBlock Text="方案布局" FontSize="10.5"
+                                                       Foreground="{StaticResource TextMuted}"
+                                                       VerticalAlignment="Center" Margin="0,0,6,0" />
+                                            <Border Background="#14FFFFFF" CornerRadius="8" Padding="2"
+                                                    Margin="0,0,8,0">
+                                                <StackPanel Orientation="Horizontal">
+                                                    <RadioButton Style="{StaticResource LayoutSwitchRadio}"
+                                                                 GroupName="ModuleResultLayout"
+                                                                 Content="竖排"
+                                                                 IsChecked="{Binding IsResultVerticalLayout, Mode=OneWay}"
+                                                                 Command="{Binding UseVerticalResultLayoutCommand}"
+                                                                 ToolTip="方案竖排显示（每行 1 个）" />
+                                                    <RadioButton Style="{StaticResource LayoutSwitchRadio}"
+                                                                 GroupName="ModuleResultLayout"
+                                                                 Content="横排"
+                                                                 IsChecked="{Binding IsResultHorizontalLayout, Mode=OneWay}"
+                                                                 Command="{Binding UseHorizontalResultLayoutCommand}"
+                                                                 ToolTip="方案横排显示（每行 2 个）" />
+                                                </StackPanel>
+                                            </Border>
+                                            <ui:SymbolIcon Symbol="Hourglass24" FontSize="18"
+                                                             Visibility="{Binding IsBusy, Converter={StaticResource BoolToVisibility}}" />
+                                        </StackPanel>
+                                    </Grid>
+                                    <TextBlock Text="{Binding ResultMessage}" FontSize="14" Margin="0,8,0,0"
+                                               TextWrapping="Wrap" Foreground="{StaticResource TextSecondary}" />
+                                    <TextBlock Text="{Binding ResultMetaText}" Style="{StaticResource ResultHintText}"
+                                               Margin="0,4,0,0" />
+                                </StackPanel>
+                            </Border>
+
+                            <Grid Grid.Row="1" Margin="12,12,12,6">
+                                <ContentControl Content="{Binding}"
+                                                HorizontalContentAlignment="Stretch"
+                                                VerticalContentAlignment="Stretch">
+                                    <ContentControl.Style>
+                                        <Style TargetType="ContentControl">
+                                            <Setter Property="ContentTemplate" Value="{StaticResource ResultVerticalListTemplate}" />
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding IsResultHorizontalLayout}" Value="True">
+                                                    <Setter Property="ContentTemplate" Value="{StaticResource ResultHorizontalListTemplate}" />
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </ContentControl.Style>
+                                </ContentControl>
+
+                                <!-- 空状态 -->
+                                <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center"
+                                            IsHitTestVisible="False" Margin="0,16,0,0">
+                                    <StackPanel.Style>
+                                        <Style TargetType="StackPanel">
+                                            <Setter Property="Visibility" Value="Visible" />
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding HasSolutions}" Value="True">
+                                                    <Setter Property="Visibility" Value="Collapsed" />
+                                                </DataTrigger>
+                                                <DataTrigger Binding="{Binding IsBusy}" Value="True">
+                                                    <Setter Property="Visibility" Value="Collapsed" />
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </StackPanel.Style>
+                                    <Border Width="60" Height="60" CornerRadius="18"
+                                            Background="#12FFFFFF" BorderBrush="#1CFFFFFF" BorderThickness="1"
+                                            HorizontalAlignment="Center">
+                                        <ui:SymbolIcon Symbol="Calculator24" FontSize="30"
+                                                       Foreground="{StaticResource TextMuted}" />
+                                    </Border>
+                                    <TextBlock Text="还没有搭配结果" FontSize="17" FontWeight="SemiBold"
+                                               Margin="0,12,0,0" HorizontalAlignment="Center"
+                                               Foreground="{StaticResource TextSecondary}" />
+                                    <TextBlock Text="在左侧设置条件后点击“开始计算”"
+                                               FontSize="13.5" Margin="0,6,0,0" HorizontalAlignment="Center"
+                                               Foreground="{StaticResource TextMuted}" />
+                                    <Border Background="#1460CDFF" BorderBrush="#2860CDFF" BorderThickness="1"
+                                            CornerRadius="10" Padding="12,6" Margin="0,13,0,0"
+                                            HorizontalAlignment="Center">
+                                        <TextBlock Text="{Binding RecommendationSummary}" FontSize="12"
+                                                   Foreground="#9BD8FF"
+                                                   TextWrapping="Wrap"
+                                                   TextAlignment="Center"
+                                                   MaxWidth="460" />
+                                    </Border>
+                                </StackPanel>
+                            </Grid>
+                        </Grid>
+                    </Border>
+
+                    <!-- 当前模组库存 -->
+                    <ui:CardExpander Grid.Row="4"
+                                     ContentPadding="0"
+                                     Icon="{ui:SymbolIcon DocumentText24}"
+                                     IsExpanded="{Binding IsInventoryExpanded, Mode=TwoWay}">
+                        <ui:CardExpander.Header>
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <StackPanel Orientation="Horizontal">
+                                    <TextBlock Text="当前模组库存" FontSize="13.5" FontWeight="SemiBold"
+                                               VerticalAlignment="Center" />
+                                    <TextBlock Text="展开查看全部模组与词条" FontSize="10.5"
+                                               Foreground="{StaticResource TextMuted}"
+                                               Margin="9,0,0,0" VerticalAlignment="Center" />
+                                </StackPanel>
+                                <Border Grid.Column="1" Style="{StaticResource CountPill}" Margin="0,0,10,0">
+                                    <TextBlock Text="{Binding InventoryCountText}" FontSize="10.5"
+                                               Foreground="{StaticResource AccentCyan}" />
+                                </Border>
+                            </Grid>
+                        </ui:CardExpander.Header>
+
+                        <ContentControl Content="{Binding}"
+                                        HorizontalContentAlignment="Stretch">
+                            <ContentControl.Style>
+                                <Style TargetType="ContentControl">
+                                    <Setter Property="ContentTemplate" Value="{StaticResource EmptyTemplate}" />
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding IsInventoryExpanded}" Value="True">
+                                            <Setter Property="ContentTemplate" Value="{StaticResource InventoryExpandedTemplate}" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </ContentControl.Style>
+                        </ContentControl>
                     </ui:CardExpander>
                 </Grid>
+                    </DataTemplate>
+
+                    <DataTemplate x:Key="LeftRightLayoutTemplate">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="480" MinWidth="430" />
+                                <ColumnDefinition Width="14" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <ContentControl Grid.Column="0"
+                                            Content="{Binding}"
+                                            ContentTemplate="{StaticResource ConditionsPanelTemplate}"
+                                            HorizontalContentAlignment="Stretch"
+                                            VerticalContentAlignment="Stretch" />
+                            <ContentControl Grid.Column="2"
+                                            Content="{Binding}"
+                                            ContentTemplate="{StaticResource ResultsPanelTemplate}"
+                                            HorizontalContentAlignment="Stretch"
+                                            VerticalContentAlignment="Stretch" />
+                        </Grid>
+                    </DataTemplate>
+
+                    <DataTemplate x:Key="TopBottomLayoutTemplate">
+                        <ScrollViewer VerticalScrollBarVisibility="Auto"
+                                      HorizontalScrollBarVisibility="Disabled">
+                            <StackPanel>
+                                <ContentControl Content="{Binding}"
+                                                ContentTemplate="{StaticResource WideConditionsPanelTemplate}"
+                                                HorizontalContentAlignment="Stretch" />
+                                <ContentControl Content="{Binding}"
+                                                ContentTemplate="{StaticResource ResultsPanelTemplate}"
+                                                HorizontalContentAlignment="Stretch"
+                                                Margin="0,14,0,0" />
+                            </StackPanel>
+                        </ScrollViewer>
+                    </DataTemplate>
+                </Grid.Resources>
+
+                <ContentControl Content="{Binding}"
+                                ContentTemplate="{StaticResource LeftRightLayoutTemplate}"
+                                Visibility="{Binding IsLeftRightLayout, Converter={StaticResource BoolToVisibility}}"
+                                HorizontalContentAlignment="Stretch"
+                                VerticalContentAlignment="Stretch" />
             </Grid>
         </Grid>
     </Grid>

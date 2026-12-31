@@ -1,0 +1,1610 @@
+<ui:FluentWindow x:Class="TrustStar.Views.Windows.PersonalPanelWindow"
+                 x:Name="RootWindow"
+                 xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                 xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                 xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
+                 Title="战斗监控台"
+                 Icon="/Assets/titlelogo.ico"
+                 Width="1320"
+                 Height="960"
+                 MinWidth="1120"
+                 MinHeight="800"
+                 ResizeMode="CanResize"
+                 WindowStartupLocation="CenterScreen"
+                 WindowBackdropType="Mica"
+                 ExtendsContentIntoTitleBar="True"
+                 Background="{ui:ThemeResource ApplicationBackgroundBrush}"
+                 FontFamily="{StaticResource AppFontRegular}"
+                 Foreground="{ui:ThemeResource TextFillColorPrimaryBrush}">
+
+    <ui:FluentWindow.Resources>
+        <SolidColorBrush x:Key="AccentCyan" Color="#FF60CDFF" />
+        <SolidColorBrush x:Key="AccentViolet" Color="#FF9B8CFF" />
+        <SolidColorBrush x:Key="AccentGold" Color="#FFFFC857" />
+        <SolidColorBrush x:Key="AccentGreen" Color="#FF4ADE80" />
+        <SolidColorBrush x:Key="TextSecondary" Color="#FFB8C4DE" />
+        <SolidColorBrush x:Key="TextMuted" Color="#FF7E8BA6" />
+        <SolidColorBrush x:Key="SubtleBorder" Color="#18FFFFFF" />
+
+        <LinearGradientBrush x:Key="HeroGradient" StartPoint="0,0" EndPoint="1,1">
+            <GradientStop Color="#FF16233E" Offset="0" />
+            <GradientStop Color="#FF281D47" Offset="0.55" />
+            <GradientStop Color="#FF163746" Offset="1" />
+        </LinearGradientBrush>
+
+        <Style x:Key="SectionCard" TargetType="Border">
+            <Setter Property="Background" Value="{StaticResource AppCardBrush}" />
+            <Setter Property="BorderBrush" Value="{StaticResource AppCardBorderBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="12" />
+            <Setter Property="Padding" Value="16" />
+        </Style>
+
+        <Style x:Key="HintText" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="11" />
+            <Setter Property="TextWrapping" Value="Wrap" />
+            <Setter Property="Foreground" Value="{StaticResource TextMuted}" />
+        </Style>
+
+        <Style x:Key="CountPill" TargetType="Border">
+            <Setter Property="Background" Value="#1A60CDFF" />
+            <Setter Property="BorderBrush" Value="#4060CDFF" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="10" />
+            <Setter Property="Padding" Value="9,3" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+        </Style>
+
+        <Style x:Key="SchoolToggleButton" TargetType="ToggleButton">
+            <Setter Property="Foreground" Value="{StaticResource TextSecondary}" />
+            <Setter Property="FontSize" Value="11.5" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Focusable" Value="False" />
+            <Setter Property="Margin" Value="0,6,6,0" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ToggleButton">
+                        <Border x:Name="ChipBorder"
+                                Background="#0FFFFFFF"
+                                BorderBrush="#20FFFFFF"
+                                BorderThickness="1"
+                                CornerRadius="8"
+                                Padding="9,5">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="ChipBorder" Property="Background" Value="#18FFFFFF" />
+                            </Trigger>
+                            <Trigger Property="IsChecked" Value="True">
+                                <Setter TargetName="ChipBorder" Property="Background" Value="#3360CDFF" />
+                                <Setter TargetName="ChipBorder" Property="BorderBrush" Value="#8860CDFF" />
+                                <Setter Property="Foreground" Value="{StaticResource AccentCyan}" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="MiniActionButton" TargetType="Button">
+            <Setter Property="Foreground" Value="{StaticResource TextSecondary}" />
+            <Setter Property="FontSize" Value="11" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Focusable" Value="False" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="ActionBorder"
+                                Background="#0FFFFFFF"
+                                BorderBrush="#20FFFFFF"
+                                BorderThickness="1"
+                                CornerRadius="7"
+                                Padding="9,3">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="ActionBorder" Property="Background" Value="#18FFFFFF" />
+                                <Setter Property="Foreground" Value="{StaticResource AccentCyan}" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="BuffCardStyle" TargetType="Border">
+            <Setter Property="Background" Value="#0DFFFFFF" />
+            <Setter Property="BorderBrush" Value="#14FFFFFF" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="9" />
+            <Setter Property="Padding" Value="9,7" />
+            <Setter Property="Margin" Value="0,0,8,7" />
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding IsSelected}" Value="True">
+                    <Setter Property="Background" Value="#1260CDFF" />
+                    <Setter Property="BorderBrush" Value="#4060CDFF" />
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
+
+        <!-- 赛季刻痕卡片：点击切换下方详情；IsSelected=已勾选监控，IsViewing=正在查看 -->
+        <Style x:Key="FactorCardButton" TargetType="Button">
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Focusable" Value="False" />
+            <Setter Property="Foreground" Value="#FFFFFFFF" />
+            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+            <Setter Property="Margin" Value="0,0,8,7" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="CardBorder" Background="#0DFFFFFF" BorderBrush="#14FFFFFF"
+                                BorderThickness="1" CornerRadius="9" Padding="9,7">
+                            <ContentPresenter HorizontalAlignment="Stretch" VerticalAlignment="Center" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="CardBorder" Property="Background" Value="#14FFFFFF" />
+                            </Trigger>
+                            <DataTrigger Binding="{Binding IsSelected}" Value="True">
+                                <Setter TargetName="CardBorder" Property="Background" Value="#1260CDFF" />
+                                <Setter TargetName="CardBorder" Property="BorderBrush" Value="#4060CDFF" />
+                            </DataTrigger>
+                            <DataTrigger Binding="{Binding IsViewing}" Value="True">
+                                <Setter TargetName="CardBorder" Property="Background" Value="#1AFFC857" />
+                                <Setter TargetName="CardBorder" Property="BorderBrush" Value="#99FFC857" />
+                            </DataTrigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="AttributeGroupCardStyle" TargetType="Border">
+            <Setter Property="Background" Value="#0AFFFFFF" />
+            <Setter Property="BorderBrush" Value="#14FFFFFF" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="9" />
+            <Setter Property="Padding" Value="10,8" />
+            <Setter Property="Margin" Value="0,0,8,0" />
+        </Style>
+
+        <!-- 顶栏小锁（置顶）开关：图标在 LockOpen / LockClosed 间切换 -->
+        <Style x:Key="CaptionLockToggle" TargetType="ToggleButton">
+            <Setter Property="Width" Value="40" />
+            <Setter Property="Height" Value="32" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Focusable" Value="False" />
+            <Setter Property="Foreground" Value="{StaticResource TextSecondary}" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ToggleButton">
+                        <Border x:Name="LockSurface" Background="Transparent" CornerRadius="6" Margin="3,3,3,3">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="LockSurface" Property="Background" Value="#16FFFFFF" />
+                            </Trigger>
+                            <Trigger Property="IsChecked" Value="True">
+                                <Setter TargetName="LockSurface" Property="Background" Value="#3360CDFF" />
+                                <Setter Property="Foreground" Value="{StaticResource AccentCyan}" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+    </ui:FluentWindow.Resources>
+
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+
+        <!-- 顶栏：logo + 标题（可拖动）＋ 小锁（置顶）＋ 放大 / 关闭 -->
+        <ui:TitleBar Grid.Row="0" Height="36" Title="战斗监控台"
+                     ShowMinimize="False" ShowMaximize="True" ShowClose="True">
+            <ui:TitleBar.Icon>
+                <ui:ImageIcon Source="/Assets/titlelogo.ico" />
+            </ui:TitleBar.Icon>
+            <ui:TitleBar.TrailingContent>
+                <ToggleButton Style="{StaticResource CaptionLockToggle}"
+                              IsChecked="{Binding Topmost, ElementName=RootWindow, Mode=TwoWay}"
+                              ToolTip="小锁：置顶窗口（保持在其他窗口上方）"
+                              AutomationProperties.Name="小锁置顶">
+                    <ui:SymbolIcon FontSize="16">
+                        <ui:SymbolIcon.Style>
+                            <Style TargetType="ui:SymbolIcon">
+                                <Setter Property="Symbol" Value="LockOpen24" />
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding IsChecked, RelativeSource={RelativeSource AncestorType=ToggleButton}}" Value="True">
+                                        <Setter Property="Symbol" Value="LockClosed24" />
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </ui:SymbolIcon.Style>
+                    </ui:SymbolIcon>
+                </ToggleButton>
+            </ui:TitleBar.TrailingContent>
+        </ui:TitleBar>
+
+        <Grid Grid.Row="1" Margin="18,8,18,16">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+
+        <!-- 顶部 Hero -->
+        <Border Grid.Row="0" Background="{StaticResource HeroGradient}"
+                BorderBrush="#30FFFFFF" BorderThickness="1" CornerRadius="16"
+                Padding="20,16" Margin="0,0,0,10">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+
+                <StackPanel Grid.Column="0" VerticalAlignment="Center">
+                    <Border HorizontalAlignment="Left" Background="#1F60CDFF" BorderBrush="#4060CDFF"
+                            BorderThickness="1" CornerRadius="10" Padding="9,3">
+                        <TextBlock Text="TRUSTSTAR · 战斗监控台" FontSize="10.5" FontWeight="SemiBold"
+                                   Foreground="{StaticResource AccentCyan}" />
+                    </Border>
+                    <TextBlock Text="战斗监控台" FontSize="30" FontWeight="Bold" Margin="0,8,0,0" />
+                    <TextBlock Text="人物属性 · 职业流派 · 技能监控 · 赛季因子监控 · 副本监控"
+                               FontSize="13" Foreground="{StaticResource TextSecondary}" Margin="0,5,0,0" />
+                    <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
+                        <Border Background="#14FFFFFF" CornerRadius="8" Padding="8,3" Margin="0,0,6,0">
+                            <TextBlock Text="8 个职业" FontSize="11" Foreground="{StaticResource TextSecondary}" />
+                        </Border>
+                        <Border Background="#14FFFFFF" CornerRadius="8" Padding="8,3" Margin="0,0,6,0">
+                            <TextBlock Text="16 个流派" FontSize="11" Foreground="{StaticResource TextSecondary}" />
+                        </Border>
+                        <Border Background="#1F60CDFF" BorderBrush="#4060CDFF" BorderThickness="1"
+                                CornerRadius="8" Padding="8,2" Margin="0,0,6,0">
+                            <TextBlock Text="41 项人物属性 · 抓包 0x03" FontSize="11" Foreground="{StaticResource AccentCyan}" />
+                        </Border>
+                        <Border Background="#20FFC857" CornerRadius="8" Padding="8,3">
+                            <TextBlock Text="{Binding SeasonTalentOverviewText}" FontSize="11" Foreground="{StaticResource AccentGold}" />
+                        </Border>
+                    </StackPanel>
+                </StackPanel>
+
+                <Border Grid.Column="1" Background="#14FFFFFF" BorderBrush="#24FFFFFF"
+                        BorderThickness="1" CornerRadius="12" Padding="14,11" MinWidth="270"
+                        VerticalAlignment="Center" Margin="18,0,0,0">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="52" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <Border Grid.Column="0" Width="48" Height="48" CornerRadius="12"
+                                Background="#1F60CDFF" BorderBrush="#4060CDFF" BorderThickness="1">
+                            <Image Source="{Binding SelectedSchoolIconPath}" Width="42" Height="42"
+                                   RenderOptions.BitmapScalingMode="HighQuality" SnapsToDevicePixels="True" />
+                        </Border>
+                        <StackPanel Grid.Column="1" Margin="11,0,0,0" VerticalAlignment="Center">
+                            <TextBlock Text="{Binding IdentitySourceText}" FontSize="10.5" Foreground="{StaticResource TextMuted}" />
+                            <TextBlock Text="{Binding SelectedIdentityText}" FontSize="17" FontWeight="SemiBold"
+                                       TextTrimming="CharacterEllipsis" Margin="0,3,0,0" />
+                            <TextBlock Text="{Binding SelectedSchoolTalentSummary}"
+                                       FontSize="11" Foreground="{StaticResource TextSecondary}" Margin="0,2,0,0" />
+                        </StackPanel>
+                    </Grid>
+                </Border>
+            </Grid>
+        </Border>
+
+        <!-- 顶部：游戏内遮罩模式勾选条（勾选后按下方人物属性 / 增幅意志 / 队友意志状态在游戏窗口上叠加点击穿透遮罩） -->
+        <Border Grid.Row="1" Style="{StaticResource SectionCard}" Padding="14,8" Margin="0,0,0,10">
+            <StackPanel>
+                <WrapPanel Orientation="Horizontal" VerticalAlignment="Center">
+                    <CheckBox IsChecked="{Binding BattleOverlay.IsOverlayEnabled, Mode=TwoWay}"
+                              Content="游戏内遮罩模式" FontSize="12.5" FontWeight="SemiBold"
+                              Foreground="{StaticResource AccentCyan}" VerticalAlignment="Center" Margin="0,0,16,0"
+                              ToolTip="总开关：在游戏窗口上方显示所选遮罩模块" />
+                    <CheckBox IsChecked="{Binding BattleOverlay.IsAttributeOverlayEnabled, Mode=TwoWay}"
+                              IsEnabled="{Binding BattleOverlay.IsOverlayEnabled}"
+                              Content="人物属性遮罩" FontSize="11.5" VerticalAlignment="Center" Margin="0,0,12,0"
+                              ToolTip="显示信息面板已勾选的人物属性" />
+                    <CheckBox IsChecked="{Binding BattleOverlay.IsWillOverlayEnabled, Mode=TwoWay}"
+                              IsEnabled="{Binding BattleOverlay.IsOverlayEnabled}"
+                              Content="增幅意志遮罩" FontSize="11.5" VerticalAlignment="Center" Margin="0,0,12,0"
+                              ToolTip="实时抓包生效的意志 Buff：倒计时进度条 + 内置CD + 危险提示" />
+                    <CheckBox IsChecked="{Binding BattleOverlay.IsTeamOverlayEnabled, Mode=TwoWay}"
+                              IsEnabled="{Binding BattleOverlay.IsOverlayEnabled}"
+                              Content="队友意志监控" FontSize="11.5" VerticalAlignment="Center" Margin="0,0,12,0"
+                              ToolTip="显示每名队友吃到的队友增益意志；哥布林巫医等危险释放者红框标记" />
+                    <CheckBox IsChecked="{Binding BattleOverlay.IsSkillCooldownOverlayEnabled, Mode=TwoWay}"
+                              IsEnabled="{Binding BattleOverlay.IsOverlayEnabled}"
+                              Content="技能CD" FontSize="11.5" VerticalAlignment="Center" Margin="0,0,12,0"
+                              ToolTip="独立监控技能冷却标记 Buff：倒计时来自实时抓包，时长来自抓包实测 AddTo→Remove" />
+                    <CheckBox IsChecked="{Binding BattleOverlay.IsTalentCooldownOverlayEnabled, Mode=TwoWay}"
+                              IsEnabled="{Binding BattleOverlay.IsOverlayEnabled}"
+                              Content="天赋CD" FontSize="11.5" VerticalAlignment="Center" Margin="0,0,12,0"
+                              ToolTip="独立监控天赋冷却标记 Buff：倒计时来自实时抓包，时长来自抓包实测 AddTo→Remove" />
+                    <CheckBox IsChecked="{Binding BattleOverlay.IsSeasonCooldownOverlayEnabled, Mode=TwoWay}"
+                              IsEnabled="{Binding BattleOverlay.IsOverlayEnabled}"
+                              Content="赛季天赋CD" FontSize="11.5" VerticalAlignment="Center" Margin="0,0,12,0"
+                              ToolTip="独立监控赛季刻痕冷却标记 Buff：倒计时来自实时抓包，时长来自抓包实测 AddTo→Remove" />
+                    <CheckBox IsChecked="{Binding BattleOverlay.IsSeasonMarkOverlayEnabled, Mode=TwoWay}"
+                              IsEnabled="{Binding BattleOverlay.IsOverlayEnabled}"
+                              Content="赛季刻痕" FontSize="11.5" VerticalAlignment="Center" Margin="0,0,12,0"
+                              ToolTip="独立监控 S5 赛季刻痕：8 个刻痕的层数/上限、掉层提示、是否触发与冷却倒计时（勾选下方赛季因子监控的刻痕决定显示哪些）" />
+                    <CheckBox IsChecked="{Binding BattleOverlay.IsVoiceEnabled, Mode=TwoWay}"
+                              IsEnabled="{Binding BattleOverlay.IsOverlayEnabled}"
+                              Content="语音播报阶数" FontSize="11.5" VerticalAlignment="Center" Margin="0,0,16,0"
+                              ToolTip="意志触发时按抓包阶数播报 0~5 阶；阶数未知只播意志名，不猜" />
+
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,14,0">
+                        <TextBlock Text="人物属性透明度" FontSize="11" Foreground="{StaticResource TextSecondary}"
+                                   VerticalAlignment="Center" Margin="0,0,6,0" />
+                        <Slider Width="110" Minimum="20" Maximum="100" SmallChange="5" LargeChange="10"
+                                Value="{Binding BattleOverlay.AttributeOpacityPercent, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                IsEnabled="{Binding BattleOverlay.IsOverlayEnabled}"
+                                VerticalAlignment="Center" />
+                        <TextBlock Text="{Binding BattleOverlay.AttributeOpacityDisplayText}" FontSize="11"
+                                   Foreground="{StaticResource AccentCyan}" Width="38" Margin="6,0,0,0"
+                                   VerticalAlignment="Center" />
+                    </StackPanel>
+
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,14,0">
+                        <TextBlock Text="遮罩背景透明度" FontSize="11" Foreground="{StaticResource TextSecondary}"
+                                   VerticalAlignment="Center" Margin="0,0,6,0" />
+                        <Slider Width="110" Minimum="0" Maximum="100" SmallChange="5" LargeChange="10"
+                                Value="{Binding BattleOverlay.BackgroundOpacityPercent, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                IsEnabled="{Binding BattleOverlay.IsOverlayEnabled}"
+                                VerticalAlignment="Center" />
+                        <TextBlock Text="{Binding BattleOverlay.BackgroundOpacityDisplayText}" FontSize="11"
+                                   Foreground="{StaticResource AccentCyan}" Width="38" Margin="6,0,0,0"
+                                   VerticalAlignment="Center" />
+                    </StackPanel>
+
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,14,0">
+                        <TextBlock Text="遮罩文字大小" FontSize="11" Foreground="{StaticResource TextSecondary}"
+                                   VerticalAlignment="Center" Margin="0,0,6,0" />
+                        <Slider Width="110" Minimum="80" Maximum="150" SmallChange="5" LargeChange="10"
+                                Value="{Binding BattleOverlay.OverlayTextSizePercent, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                IsEnabled="{Binding BattleOverlay.IsOverlayEnabled}"
+                                VerticalAlignment="Center" />
+                        <TextBlock Text="{Binding BattleOverlay.OverlayTextSizeDisplayText}" FontSize="11"
+                                   Foreground="{StaticResource AccentCyan}" Width="38" Margin="6,0,0,0"
+                                   VerticalAlignment="Center" />
+                    </StackPanel>
+
+                    <Border Style="{StaticResource CountPill}" Margin="0,0,4,0">
+                        <TextBlock Text="1920×1080 基准" FontSize="10" Foreground="{StaticResource AccentCyan}" />
+                    </Border>
+                    <Border Background="#1AFFC857" CornerRadius="8" Padding="8,2" Margin="4,0,0,0">
+                        <TextBlock Text="ALT + 鼠标左键拖动遮罩" FontSize="10" Foreground="{StaticResource AccentGold}" />
+                    </Border>
+                </WrapPanel>
+                <TextBlock Text="遮罩状态与冷却倒计时全部来自实时抓包（BuffEffectSync / 队伍名单 / 0x15 自身角色配置）；冷却时长只采用抓包实测 AddTo→Remove，未观测到完整周期时只显示已持续时长；队友阶数抓包未下发时隐藏阶位徽章，绝不写死或猜测。"
+                           FontSize="10.5" Foreground="{StaticResource TextMuted}" Margin="0,5,0,0" />
+            </StackPanel>
+        </Border>
+
+        <!-- 状态条 -->
+        <Border Grid.Row="2" Style="{StaticResource SectionCard}" Padding="14,8" Margin="0,0,0,10">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
+                    <Ellipse Width="8" Height="8" Fill="{StaticResource AccentCyan}" Margin="2,0,8,0" />
+                    <TextBlock Text="当前流派" FontSize="11.5" Foreground="{StaticResource TextMuted}"
+                               VerticalAlignment="Center" />
+                    <TextBlock Text="{Binding SelectedIdentityText}" FontSize="12.5" FontWeight="SemiBold"
+                               Margin="8,0,0,0" VerticalAlignment="Center" />
+                    <TextBlock Text="·" FontSize="11"
+                               Foreground="{StaticResource TextMuted}" Margin="10,0,4,0" VerticalAlignment="Center" />
+                    <TextBlock Text="{Binding LoadoutStatusText}" FontSize="11"
+                               Foreground="{StaticResource TextMuted}" VerticalAlignment="Center" />
+                </StackPanel>
+                <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                    <Border Style="{StaticResource CountPill}">
+                        <TextBlock Text="{Binding SeasonFactorSelectionSummary}" FontSize="10.5"
+                                   Foreground="{StaticResource AccentGold}" />
+                    </Border>
+                </StackPanel>
+            </Grid>
+        </Border>
+
+        <ScrollViewer Grid.Row="3" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+            <StackPanel>
+
+                <!-- 1. 信息面板：人物属性（抓包）+ 职业流派 -->
+                <ui:CardExpander ContentPadding="0" IsExpanded="False" Margin="0,0,0,10"
+                                 Icon="{ui:SymbolIcon Person24}">
+                    <ui:CardExpander.Header>
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <StackPanel>
+                                <TextBlock Text="信息面板" FontSize="14" FontWeight="SemiBold" />
+                                <TextBlock Text="人物属性 · 8 个职业 / 16 个流派 · 每个流派独立信息" FontSize="11"
+                                           Foreground="{StaticResource TextMuted}" Margin="0,2,0,0" />
+                            </StackPanel>
+                            <Border Grid.Column="1" Style="{StaticResource CountPill}" Margin="0,0,8,0">
+                                <TextBlock Text="16 个流派" FontSize="10.5" Foreground="{StaticResource AccentCyan}" />
+                            </Border>
+                        </Grid>
+                    </ui:CardExpander.Header>
+
+                    <StackPanel Margin="14,4,14,14">
+                        <!-- 人物属性（抓包 0x03 SyncSceneInfo 的自身属性） -->
+                        <Border Style="{StaticResource SectionCard}" Padding="12" Margin="0,0,0,12">
+                            <StackPanel>
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel Grid.Column="0">
+                                        <TextBlock Text="人物属性" FontSize="13.5" FontWeight="SemiBold" />
+                                        <TextBlock Text="自身属性抓包（0x03 SyncSceneInfo）：暴击 · 暴击伤害 · 生命 · 攻击等"
+                                                   FontSize="11" Foreground="{StaticResource TextMuted}" Margin="0,2,0,0" />
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                                        <Border Style="{StaticResource CountPill}">
+                                            <TextBlock Text="{Binding AttributeStatusText}" FontSize="10.5"
+                                                       Foreground="{StaticResource AccentCyan}" />
+                                        </Border>
+                                        <Border Style="{StaticResource CountPill}" Margin="6,0,0,0">
+                                            <TextBlock Text="{Binding AttributeSelectionSummary}" FontSize="10.5"
+                                                       Foreground="{StaticResource AccentGold}" />
+                                        </Border>
+                                    </StackPanel>
+                                </Grid>
+                                <Border Height="1" Background="#18FFFFFF" Margin="0,8,0,8" />
+                                <Grid Margin="0,0,0,7">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Grid.Column="0" Text="勾选需要显示的人物属性"
+                                               FontSize="11" Foreground="{StaticResource TextMuted}" VerticalAlignment="Center" />
+                                    <StackPanel Grid.Column="1" Orientation="Horizontal">
+                                        <Button Content="全选" Style="{StaticResource MiniActionButton}"
+                                                Command="{Binding SelectAllAttributesCommand}" Margin="0,0,6,0" />
+                                        <Button Content="反选" Style="{StaticResource MiniActionButton}"
+                                                Command="{Binding InvertAttributesCommand}" Margin="0,0,6,0" />
+                                        <Button Content="清空" Style="{StaticResource MiniActionButton}"
+                                                Command="{Binding ClearAttributesCommand}" />
+                                    </StackPanel>
+                                </Grid>
+                                <ItemsControl ItemsSource="{Binding AttributeGroups}">
+                                    <ItemsControl.ItemsPanel>
+                                        <ItemsPanelTemplate>
+                                            <UniformGrid Columns="4" />
+                                        </ItemsPanelTemplate>
+                                    </ItemsControl.ItemsPanel>
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <Border Style="{StaticResource AttributeGroupCardStyle}">
+                                                <StackPanel>
+                                                    <TextBlock Text="{Binding Title}" FontSize="11.5" FontWeight="SemiBold"
+                                                               Foreground="{StaticResource AccentCyan}" Margin="0,0,0,4" />
+                                                    <ItemsControl ItemsSource="{Binding Items}">
+                                                        <ItemsControl.ItemTemplate>
+                                                            <DataTemplate>
+                                                                <Grid Margin="0,1,0,1">
+                                                                    <Grid.ColumnDefinitions>
+                                                                        <ColumnDefinition Width="Auto" />
+                                                                        <ColumnDefinition Width="*" />
+                                                                        <ColumnDefinition Width="Auto" />
+                                                                    </Grid.ColumnDefinitions>
+                                                                    <CheckBox Grid.Column="0" IsChecked="{Binding IsSelected, Mode=TwoWay}"
+                                                                              VerticalAlignment="Center" Margin="0,0,6,0"
+                                                                              Focusable="False" ToolTip="勾选：显示该属性" />
+                                                                    <TextBlock Grid.Column="1" Text="{Binding Name}" FontSize="11"
+                                                                               Foreground="{StaticResource TextSecondary}"
+                                                                               VerticalAlignment="Center" />
+                                                                    <TextBlock Grid.Column="2" Text="{Binding Value}" FontSize="11.5"
+                                                                               FontWeight="SemiBold" VerticalAlignment="Center" />
+                                                                </Grid>
+                                                            </DataTemplate>
+                                                        </ItemsControl.ItemTemplate>
+                                                    </ItemsControl>
+                                                </StackPanel>
+                                            </Border>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </StackPanel>
+                        </Border>
+
+                        <!-- 职业与流派 -->
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="1.35*" />
+                                <ColumnDefinition Width="14" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+
+                            <StackPanel Grid.Column="0">
+                                <TextBlock Text="选择职业与流派" FontSize="12" Foreground="{StaticResource TextSecondary}"
+                                           Margin="0,0,0,4" />
+                                <ItemsControl ItemsSource="{Binding Professions}">
+                                    <ItemsControl.ItemsPanel>
+                                        <ItemsPanelTemplate>
+                                            <UniformGrid Columns="2" />
+                                        </ItemsPanelTemplate>
+                                    </ItemsControl.ItemsPanel>
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <Border CornerRadius="10" Padding="10,8" Margin="0,0,8,8"
+                                                    BorderThickness="1">
+                                                <Border.Style>
+                                                    <Style TargetType="Border">
+                                                        <Setter Property="Background" Value="#0AFFFFFF" />
+                                                        <Setter Property="BorderBrush" Value="#14FFFFFF" />
+                                                        <Style.Triggers>
+                                                            <DataTrigger Binding="{Binding IsSelected}" Value="True">
+                                                                <Setter Property="Background" Value="#1160CDFF" />
+                                                                <Setter Property="BorderBrush" Value="#3A60CDFF" />
+                                                            </DataTrigger>
+                                                        </Style.Triggers>
+                                                    </Style>
+                                                </Border.Style>
+                                                <StackPanel>
+                                                    <TextBlock Text="{Binding ProfessionName}" FontSize="13" FontWeight="SemiBold" />
+                                                    <ItemsControl ItemsSource="{Binding Schools}" Margin="0,2,0,0">
+                                                        <ItemsControl.ItemsPanel>
+                                                            <ItemsPanelTemplate>
+                                                                <WrapPanel />
+                                                            </ItemsPanelTemplate>
+                                                        </ItemsControl.ItemsPanel>
+                                                        <ItemsControl.ItemTemplate>
+                                                            <DataTemplate>
+                                                                <ToggleButton Style="{StaticResource SchoolToggleButton}"
+                                                                              IsChecked="{Binding IsSelected, Mode=OneWay}"
+                                                                              Command="{Binding DataContext.SelectSchoolOptionCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                                              CommandParameter="{Binding}"
+                                                                              Content="{Binding SchoolName}" />
+                                                            </DataTemplate>
+                                                        </ItemsControl.ItemTemplate>
+                                                    </ItemsControl>
+                                                </StackPanel>
+                                            </Border>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </StackPanel>
+
+                            <Border Grid.Column="2" Style="{StaticResource SectionCard}" Padding="12">
+                                <StackPanel>
+                                    <StackPanel Orientation="Horizontal">
+                                        <TextBlock Text="{Binding SelectedIdentityText}" FontSize="14.5" FontWeight="SemiBold"
+                                                   VerticalAlignment="Center" />
+                                        <Border Style="{StaticResource CountPill}" Margin="8,0,0,0" Padding="8,2">
+                                            <TextBlock Text="{Binding SelectedSchoolTalentCountText}" FontSize="10.5"
+                                                       Foreground="{StaticResource AccentCyan}" />
+                                        </Border>
+                                    </StackPanel>
+                                    <TextBlock Text="流派天赋与机制（已解包资料）" FontSize="11"
+                                               Foreground="{StaticResource TextMuted}" Margin="0,4,0,0" />
+                                    <Border Height="1" Background="#18FFFFFF" Margin="0,8,0,7" />
+                                    <ScrollViewer MaxHeight="236" VerticalScrollBarVisibility="Auto"
+                                                  HorizontalScrollBarVisibility="Disabled">
+                                        <ItemsControl ItemsSource="{Binding SelectedSchoolTalents}">
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate>
+                                                    <Border Margin="0,0,0,5" Padding="8,6" CornerRadius="8"
+                                                            Background="#0DFFFFFF" BorderBrush="#14FFFFFF" BorderThickness="1">
+                                                        <Grid>
+                                                            <Grid.ColumnDefinitions>
+                                                                <ColumnDefinition Width="28" />
+                                                                <ColumnDefinition Width="*" />
+                                                                <ColumnDefinition Width="Auto" />
+                                                            </Grid.ColumnDefinitions>
+                                                            <Image Grid.Column="0" Source="{Binding IconPath}" Width="22" Height="22"
+                                                                   VerticalAlignment="Top" Margin="0,1,0,0"
+                                                                   RenderOptions.BitmapScalingMode="HighQuality" />
+                                                            <StackPanel Grid.Column="1" Margin="5,0,4,0">
+                                                                <TextBlock Text="{Binding Name}" FontSize="12" FontWeight="SemiBold" />
+                                                                <TextBlock Text="{Binding Description}" FontSize="10.5"
+                                                                           Foreground="{StaticResource TextMuted}"
+                                                                           TextWrapping="Wrap" Margin="0,1,0,0" />
+                                                            </StackPanel>
+                                                            <Border Grid.Column="2" Background="#14FFFFFF" CornerRadius="6"
+                                                                    Padding="5,1" VerticalAlignment="Top">
+                                                                <TextBlock Text="{Binding Effect}" FontSize="9.5"
+                                                                           Foreground="{StaticResource TextSecondary}" />
+                                                            </Border>
+                                                        </Grid>
+                                                    </Border>
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+                                    </ScrollViewer>
+                                </StackPanel>
+                            </Border>
+                        </Grid>
+                    </StackPanel>
+                </ui:CardExpander>
+
+                <!-- 2.5 队友意志监控：勾选要显示/语音播报的队友增益与危险意志（名单来自 will_buffs.csv 规则，不写死） -->
+                <ui:CardExpander ContentPadding="0" IsExpanded="False" Margin="0,0,0,10"
+                                 Icon="{ui:SymbolIcon Person24}">
+                    <ui:CardExpander.Header>
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <StackPanel>
+                                <TextBlock Text="队友意志监控" FontSize="14" FontWeight="SemiBold" />
+                                <TextBlock Text="勾选需要显示并语音播报的队友增益 / 危险意志；未勾选的不显示、不播报"
+                                           FontSize="11" Foreground="{StaticResource TextMuted}" Margin="0,2,0,0" />
+                            </StackPanel>
+                            <Border Grid.Column="1" Style="{StaticResource CountPill}" Margin="0,0,8,0">
+                                <TextBlock Text="{Binding TeamWillSelectionSummary}" FontSize="10.5"
+                                           Foreground="{StaticResource AccentCyan}" />
+                            </Border>
+                        </Grid>
+                    </ui:CardExpander.Header>
+
+                    <StackPanel Margin="14,4,14,10">
+                        <Grid Margin="0,0,0,7">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Grid.Column="0" Text="勾选后：队友意志监控遮罩显示对应意志，触发时也按勾选语音播报"
+                                       FontSize="11" Foreground="{StaticResource TextMuted}" VerticalAlignment="Center" />
+                            <StackPanel Grid.Column="1" Orientation="Horizontal">
+                                <Button Content="全选" Style="{StaticResource MiniActionButton}"
+                                        Command="{Binding SelectAllTeamWillsCommand}" Margin="0,0,6,0" />
+                                <Button Content="反选" Style="{StaticResource MiniActionButton}"
+                                        Command="{Binding InvertTeamWillsCommand}" Margin="0,0,6,0" />
+                                <Button Content="清空" Style="{StaticResource MiniActionButton}"
+                                        Command="{Binding ClearTeamWillsCommand}" />
+                            </StackPanel>
+                        </Grid>
+                        <ScrollViewer MaxHeight="208" VerticalScrollBarVisibility="Auto"
+                                      HorizontalScrollBarVisibility="Disabled">
+                            <ItemsControl ItemsSource="{Binding TeamWillOptions}">
+                                <ItemsControl.ItemsPanel>
+                                    <ItemsPanelTemplate>
+                                        <UniformGrid Columns="2" />
+                                    </ItemsPanelTemplate>
+                                </ItemsControl.ItemsPanel>
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Border Style="{StaticResource BuffCardStyle}">
+                                            <Grid>
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="Auto" />
+                                                    <ColumnDefinition Width="*" />
+                                                </Grid.ColumnDefinitions>
+                                                <CheckBox Grid.Column="0" IsChecked="{Binding IsSelected, Mode=TwoWay}"
+                                                          VerticalAlignment="Top" Margin="0,1,8,0"
+                                                          Focusable="False" ToolTip="勾选：队友意志监控显示该意志并语音播报" />
+                                                <StackPanel Grid.Column="1">
+                                                    <Grid>
+                                                        <Grid.ColumnDefinitions>
+                                                            <ColumnDefinition Width="*" />
+                                                            <ColumnDefinition Width="Auto" />
+                                                        </Grid.ColumnDefinitions>
+                                                        <TextBlock Text="{Binding Name}" FontSize="12.5" FontWeight="SemiBold"
+                                                                   TextTrimming="CharacterEllipsis" />
+                                                        <Border Grid.Column="1" CornerRadius="6" Padding="5,1"
+                                                                Margin="6,0,0,0" VerticalAlignment="Center">
+                                                            <Border.Style>
+                                                                <Style TargetType="Border">
+                                                                    <Setter Property="Background" Value="#14FFFFFF" />
+                                                                    <Style.Triggers>
+                                                                        <DataTrigger Binding="{Binding IsDanger}" Value="True">
+                                                                            <Setter Property="Background" Value="#33FF5252" />
+                                                                        </DataTrigger>
+                                                                    </Style.Triggers>
+                                                                </Style>
+                                                            </Border.Style>
+                                                            <TextBlock Text="{Binding Category}" FontSize="9.5">
+                                                                <TextBlock.Style>
+                                                                    <Style TargetType="TextBlock">
+                                                                        <Setter Property="Foreground" Value="{StaticResource TextSecondary}" />
+                                                                        <Style.Triggers>
+                                                                            <DataTrigger Binding="{Binding IsDanger}" Value="True">
+                                                                                <Setter Property="Foreground" Value="#FFFF8A8A" />
+                                                                            </DataTrigger>
+                                                                        </Style.Triggers>
+                                                                    </Style>
+                                                                </TextBlock.Style>
+                                                            </TextBlock>
+                                                        </Border>
+                                                    </Grid>
+                                                    <TextBlock Text="{Binding DetailText}" FontSize="10.5"
+                                                               Foreground="{StaticResource AccentCyan}"
+                                                               TextTrimming="CharacterEllipsis" Margin="0,2,0,0" />
+                                                </StackPanel>
+                                            </Grid>
+                                        </Border>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </ScrollViewer>
+                    </StackPanel>
+                </ui:CardExpander>
+
+                <!-- 2.6 冷却监控：技能CD / 天赋CD / 赛季天赋CD（候选项来自解包规则表 cooldown_rules.csv 可勾选；触发状态与时长只来自抓包实测） -->
+                <ui:CardExpander ContentPadding="0" IsExpanded="False" Margin="0,0,0,10"
+                                 Icon="{ui:SymbolIcon ArrowClockwise24}">
+                    <ui:CardExpander.Header>
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <StackPanel>
+                                <TextBlock Text="冷却监控（技能CD / 天赋CD / 赛季天赋CD）" FontSize="14" FontWeight="SemiBold" />
+                                <TextBlock Text="列表分类来自解包表 cooldown_rules.csv；触发状态与倒计时只来自实时抓包，时长只采用抓包 AddTo→Remove 实测"
+                                           FontSize="11" Foreground="{StaticResource TextMuted}" Margin="0,2,0,0" />
+                            </StackPanel>
+                            <Border Grid.Column="1" Style="{StaticResource CountPill}" Margin="0,0,8,0">
+                                <TextBlock Text="{Binding CooldownSelectionSummary}" FontSize="10.5"
+                                           Foreground="{StaticResource AccentCyan}" />
+                            </Border>
+                        </Grid>
+                    </ui:CardExpander.Header>
+
+                    <StackPanel Margin="14,4,14,10">
+                        <Grid Margin="0,0,0,7">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Grid.Column="0" Text="列表来自解包规则表，运行状态与倒计时只来自实时抓包；取消勾选后不在遮罩显示并记住"
+                                       FontSize="11" Foreground="{StaticResource TextMuted}" VerticalAlignment="Center" />
+                            <StackPanel Grid.Column="1" Orientation="Horizontal">
+                                <Button Content="全选" Style="{StaticResource MiniActionButton}"
+                                        Command="{Binding SelectAllCooldownsCommand}" Margin="0,0,6,0" />
+                                <Button Content="反选" Style="{StaticResource MiniActionButton}"
+                                        Command="{Binding InvertCooldownsCommand}" Margin="0,0,6,0" />
+                                <Button Content="清空" Style="{StaticResource MiniActionButton}"
+                                        Command="{Binding ClearCooldownsCommand}" />
+                            </StackPanel>
+                        </Grid>
+
+                        <Border Background="#0CFFFFFF" CornerRadius="7" Padding="10,7" Margin="0,0,0,6">
+                            <StackPanel>
+                                <Grid Margin="0,0,0,4">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel Orientation="Horizontal">
+                                        <Border Width="3" Height="12" CornerRadius="2" Background="#FF60CDFF" Margin="0,0,6,0" />
+                                        <TextBlock Text="技能CD" FontSize="12" FontWeight="SemiBold" Foreground="#FF60CDFF" />
+                                    </StackPanel>
+                                    <TextBlock Grid.Column="1" Text="{Binding SkillCooldownGroupSummary}" FontSize="10.5"
+                                               Foreground="{StaticResource TextMuted}" />
+                                </Grid>
+                                <TextBlock Text="冷却规则表未加载到技能CD项（请检查 cooldown_rules.csv）" FontSize="10.5"
+                                           Foreground="{StaticResource TextMuted}" Margin="0,1,0,2">
+                                    <TextBlock.Style>
+                                        <Style TargetType="TextBlock">
+                                            <Setter Property="Visibility" Value="Collapsed" />
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding SkillCooldownOptions.Count}" Value="0">
+                                                    <Setter Property="Visibility" Value="Visible" />
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </TextBlock.Style>
+                                </TextBlock>
+                                <ScrollViewer MaxHeight="104" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                                    <ItemsControl ItemsSource="{Binding SkillCooldownOptions}">
+                                        <ItemsControl.ItemsPanel>
+                                            <ItemsPanelTemplate><UniformGrid Columns="2" /></ItemsPanelTemplate>
+                                        </ItemsControl.ItemsPanel>
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate>
+                                                <Border Style="{StaticResource BuffCardStyle}">
+                                                    <CheckBox IsChecked="{Binding IsSelected, Mode=TwoWay}" Content="{Binding Name}"
+                                                              FontSize="11.5" ToolTip="{Binding DetailText}" />
+                                                </Border>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                </ScrollViewer>
+                            </StackPanel>
+                        </Border>
+
+                        <Border Background="#0CFFFFFF" CornerRadius="7" Padding="10,7" Margin="0,0,0,6">
+                            <StackPanel>
+                                <Grid Margin="0,0,0,4">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel Orientation="Horizontal">
+                                        <Border Width="3" Height="12" CornerRadius="2" Background="#FFFFC857" Margin="0,0,6,0" />
+                                        <TextBlock Text="天赋CD" FontSize="12" FontWeight="SemiBold" Foreground="#FFFFC857" />
+                                    </StackPanel>
+                                    <TextBlock Grid.Column="1" Text="{Binding TalentCooldownGroupSummary}" FontSize="10.5"
+                                               Foreground="{StaticResource TextMuted}" />
+                                </Grid>
+                                <TextBlock Text="冷却规则表未加载到天赋CD项（请检查 cooldown_rules.csv）" FontSize="10.5"
+                                           Foreground="{StaticResource TextMuted}" Margin="0,1,0,2">
+                                    <TextBlock.Style>
+                                        <Style TargetType="TextBlock">
+                                            <Setter Property="Visibility" Value="Collapsed" />
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding TalentCooldownOptions.Count}" Value="0">
+                                                    <Setter Property="Visibility" Value="Visible" />
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </TextBlock.Style>
+                                </TextBlock>
+                                <ScrollViewer MaxHeight="104" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                                    <ItemsControl ItemsSource="{Binding TalentCooldownOptions}">
+                                        <ItemsControl.ItemsPanel>
+                                            <ItemsPanelTemplate><UniformGrid Columns="2" /></ItemsPanelTemplate>
+                                        </ItemsControl.ItemsPanel>
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate>
+                                                <Border Style="{StaticResource BuffCardStyle}">
+                                                    <CheckBox IsChecked="{Binding IsSelected, Mode=TwoWay}" Content="{Binding Name}"
+                                                              FontSize="11.5" ToolTip="{Binding DetailText}" />
+                                                </Border>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                </ScrollViewer>
+                            </StackPanel>
+                        </Border>
+
+                        <Border Background="#0CFFFFFF" CornerRadius="7" Padding="10,7">
+                            <StackPanel>
+                                <Grid Margin="0,0,0,4">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel Orientation="Horizontal">
+                                        <Border Width="3" Height="12" CornerRadius="2" Background="#FFC792EA" Margin="0,0,6,0" />
+                                        <TextBlock Text="赛季天赋CD" FontSize="12" FontWeight="SemiBold" Foreground="#FFC792EA" />
+                                    </StackPanel>
+                                    <TextBlock Grid.Column="1" Text="{Binding SeasonCooldownGroupSummary}" FontSize="10.5"
+                                               Foreground="{StaticResource TextMuted}" />
+                                </Grid>
+                                <TextBlock Text="冷却规则表未加载到赛季天赋CD项（请检查 cooldown_rules.csv）" FontSize="10.5"
+                                           Foreground="{StaticResource TextMuted}" Margin="0,1,0,2">
+                                    <TextBlock.Style>
+                                        <Style TargetType="TextBlock">
+                                            <Setter Property="Visibility" Value="Collapsed" />
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding SeasonCooldownOptions.Count}" Value="0">
+                                                    <Setter Property="Visibility" Value="Visible" />
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </TextBlock.Style>
+                                </TextBlock>
+                                <ScrollViewer MaxHeight="104" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                                    <ItemsControl ItemsSource="{Binding SeasonCooldownOptions}">
+                                        <ItemsControl.ItemsPanel>
+                                            <ItemsPanelTemplate><UniformGrid Columns="2" /></ItemsPanelTemplate>
+                                        </ItemsControl.ItemsPanel>
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate>
+                                                <Border Style="{StaticResource BuffCardStyle}">
+                                                    <CheckBox IsChecked="{Binding IsSelected, Mode=TwoWay}" Content="{Binding Name}"
+                                                              FontSize="11.5" ToolTip="{Binding DetailText}" />
+                                                </Border>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                </ScrollViewer>
+                            </StackPanel>
+                        </Border>
+                    </StackPanel>
+                </ui:CardExpander>
+
+                <!-- 3. 技能监控：0x15 SyncContainerData 抓包（意志 / 技能栏 / 天赋 / 巡游心相仪） -->
+                <ui:CardExpander ContentPadding="0" IsExpanded="False" Margin="0,0,0,10"
+                                 Icon="{ui:SymbolIcon DocumentText24}">
+                    <ui:CardExpander.Header>
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <StackPanel>
+                                <TextBlock Text="技能监控" FontSize="14" FontWeight="SemiBold" />
+                                <TextBlock Text="0x15 SyncContainerData 抓包：意志（奥义 / 绝技） · 技能栏 · 天赋 · 巡游心相仪"
+                                           FontSize="11" Foreground="{StaticResource TextMuted}" Margin="0,2,0,0" />
+                            </StackPanel>
+                            <Border Grid.Column="1" Style="{StaticResource CountPill}" Margin="0,0,8,0">
+                                <TextBlock Text="{Binding LoadoutHeaderBadgeText}" FontSize="10.5"
+                                           Foreground="{StaticResource AccentCyan}" />
+                            </Border>
+                        </Grid>
+                    </ui:CardExpander.Header>
+
+                    <StackPanel Margin="14,4,14,14">
+                        <!-- 等待抓包占位 -->
+                        <Border Background="#0AFFFFFF" BorderBrush="#1AFFFFFF" BorderThickness="1"
+                                CornerRadius="10" Padding="18,14">
+                            <Border.Style>
+                                <Style TargetType="Border">
+                                    <Setter Property="Visibility" Value="Collapsed" />
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding HasLoadoutData}" Value="False">
+                                            <Setter Property="Visibility" Value="Visible" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </Border.Style>
+                            <StackPanel HorizontalAlignment="Center">
+                                <ui:SymbolIcon Symbol="DocumentText24" FontSize="26"
+                                               Foreground="{StaticResource TextMuted}" HorizontalAlignment="Center" />
+                                <TextBlock Text="等待角色配置包（0x15 SyncContainerData）" FontSize="13.5" FontWeight="SemiBold"
+                                           HorizontalAlignment="Center" Margin="0,7,0,0" />
+                                <TextBlock Text="启动抓包并进入游戏后，自动同步当前角色的意志、技能栏、天赋与巡游心相仪"
+                                           FontSize="11.5" Foreground="{StaticResource TextSecondary}"
+                                           HorizontalAlignment="Center" Margin="0,4,0,0" />
+                            </StackPanel>
+                        </Border>
+
+                        <!-- 已同步的角色配置 -->
+                        <StackPanel>
+                            <StackPanel.Style>
+                                <Style TargetType="StackPanel">
+                                    <Setter Property="Visibility" Value="Visible" />
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding HasLoadoutData}" Value="False">
+                                            <Setter Property="Visibility" Value="Collapsed" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </StackPanel.Style>
+
+                            <!-- 3.1 意志：奥义槽 7 / 绝技槽 8 -->
+                            <Border Style="{StaticResource SectionCard}" Padding="12">
+                                <StackPanel>
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+                                        <StackPanel Grid.Column="0">
+                                            <TextBlock Text="意志（奥义 / 绝技）" FontSize="13.5" FontWeight="SemiBold" />
+                                            <TextBlock Text="抓包槽位 7 奥义 · 槽位 8 绝技；意志名称与技能取自解包意志全量映射"
+                                                       FontSize="11" Foreground="{StaticResource TextMuted}" Margin="0,2,0,0" />
+                                        </StackPanel>
+                                        <Border Grid.Column="1" Style="{StaticResource CountPill}" VerticalAlignment="Center">
+                                            <TextBlock Text="{Binding LoadoutWillSummaryText}" FontSize="10.5"
+                                                       Foreground="{StaticResource AccentCyan}" />
+                                        </Border>
+                                    </Grid>
+                                    <Border Height="1" Background="#18FFFFFF" Margin="0,8,0,8" />
+                                    <ItemsControl ItemsSource="{Binding LoadoutWillSlots}">
+                                        <ItemsControl.ItemsPanel>
+                                            <ItemsPanelTemplate>
+                                                <UniformGrid Columns="2" />
+                                            </ItemsPanelTemplate>
+                                        </ItemsControl.ItemsPanel>
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate>
+                                                <Border Background="#0DFFFFFF" BorderBrush="#14FFFFFF" BorderThickness="1"
+                                                        CornerRadius="9" Padding="10,8" Margin="0,0,8,0">
+                                                    <Grid>
+                                                        <Grid.ColumnDefinitions>
+                                                            <ColumnDefinition Width="Auto" />
+                                                            <ColumnDefinition Width="*" />
+                                                        </Grid.ColumnDefinitions>
+                                                        <Border Grid.Column="0" Background="#1A9B8CFF" BorderBrush="#409B8CFF"
+                                                                BorderThickness="1" CornerRadius="8" Padding="8,4"
+                                                                VerticalAlignment="Top" Margin="0,1,9,0">
+                                                            <TextBlock Text="{Binding RoleText}" FontSize="10.5"
+                                                                       Foreground="{StaticResource AccentViolet}" />
+                                                        </Border>
+                                                        <StackPanel Grid.Column="1">
+                                                            <StackPanel Orientation="Horizontal">
+                                                                <TextBlock Text="{Binding Name}" FontSize="13.5" FontWeight="SemiBold"
+                                                                           VerticalAlignment="Center" />
+                                                                <Border Background="#14FFFFFF" CornerRadius="5" Padding="5,1"
+                                                                        Margin="7,0,0,0" VerticalAlignment="Center">
+                                                                    <TextBlock Text="{Binding SlotText}" FontSize="9"
+                                                                               Foreground="{StaticResource TextSecondary}" />
+                                                                </Border>
+                                                            </StackPanel>
+                                                            <TextBlock Text="{Binding SkillName}" FontSize="12"
+                                                                       Foreground="{StaticResource AccentCyan}" Margin="0,2,0,0" />
+                                                            <TextBlock Text="{Binding MetaText}" FontSize="10.5"
+                                                                       Foreground="{StaticResource TextMuted}" Margin="0,2,0,0" />
+                                                            <TextBlock Text="{Binding Description}" FontSize="10.5"
+                                                                       Foreground="{StaticResource TextSecondary}"
+                                                                       TextWrapping="Wrap" MaxHeight="46" Margin="0,4,0,0" />
+                                                        </StackPanel>
+                                                    </Grid>
+                                                </Border>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                </StackPanel>
+                            </Border>
+
+                            <!-- 3.2 技能栏：CharSerialize.Slot + ProfessionInfo 技能等级 / 改造 -->
+                            <Border Style="{StaticResource SectionCard}" Padding="12" Margin="0,10,0,0">
+                                <StackPanel>
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+                                        <StackPanel Grid.Column="0">
+                                            <TextBlock Text="技能栏" FontSize="13.5" FontWeight="SemiBold" />
+                                            <TextBlock Text="0x15 CharSerialize.Slot 槽位与 ProfessionInfo 技能等级 / 改造"
+                                                       FontSize="11" Foreground="{StaticResource TextMuted}" Margin="0,2,0,0" />
+                                        </StackPanel>
+                                        <Border Grid.Column="1" Style="{StaticResource CountPill}" VerticalAlignment="Center">
+                                            <TextBlock Text="{Binding LoadoutSkillSummaryText}" FontSize="10.5"
+                                                       Foreground="{StaticResource AccentCyan}" />
+                                        </Border>
+                                    </Grid>
+                                    <Border Height="1" Background="#18FFFFFF" Margin="0,8,0,8" />
+                                    <ScrollViewer MaxHeight="248" VerticalScrollBarVisibility="Auto"
+                                                  HorizontalScrollBarVisibility="Disabled">
+                                        <ItemsControl ItemsSource="{Binding LoadoutSkills}">
+                                            <ItemsControl.ItemsPanel>
+                                                <ItemsPanelTemplate>
+                                                    <UniformGrid Columns="2" />
+                                                </ItemsPanelTemplate>
+                                            </ItemsControl.ItemsPanel>
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate>
+                                                    <Border Background="#0AFFFFFF" BorderBrush="#14FFFFFF" BorderThickness="1"
+                                                            CornerRadius="8" Padding="9,6" Margin="0,0,8,6">
+                                                        <Grid>
+                                                            <Grid.ColumnDefinitions>
+                                                                <ColumnDefinition Width="Auto" />
+                                                                <ColumnDefinition Width="*" />
+                                                                <ColumnDefinition Width="Auto" />
+                                                            </Grid.ColumnDefinitions>
+                                                            <Border Grid.Column="0" Background="#1460CDFF" CornerRadius="5"
+                                                                    Padding="6,2" VerticalAlignment="Center">
+                                                                <TextBlock Text="{Binding SlotLabel}" FontSize="9.5"
+                                                                           Foreground="{StaticResource AccentCyan}" />
+                                                            </Border>
+                                                            <TextBlock Grid.Column="1" Text="{Binding SkillName}" FontSize="12"
+                                                                       FontWeight="SemiBold" VerticalAlignment="Center"
+                                                                       TextTrimming="CharacterEllipsis" Margin="8,0,6,0" />
+                                                            <Border Grid.Column="2" Background="#14FFC857" CornerRadius="5"
+                                                                    Padding="5,1" VerticalAlignment="Center">
+                                                                <Border.Style>
+                                                                    <Style TargetType="Border">
+                                                                        <Setter Property="Visibility" Value="Visible" />
+                                                                        <Style.Triggers>
+                                                                            <DataTrigger Binding="{Binding HasProgress}" Value="False">
+                                                                                <Setter Property="Visibility" Value="Collapsed" />
+                                                                            </DataTrigger>
+                                                                        </Style.Triggers>
+                                                                    </Style>
+                                                                </Border.Style>
+                                                                <TextBlock Text="{Binding ProgressText}" FontSize="9.5"
+                                                                           Foreground="{StaticResource AccentGold}" />
+                                                            </Border>
+                                                        </Grid>
+                                                    </Border>
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+                                    </ScrollViewer>
+                                </StackPanel>
+                            </Border>
+
+                            <!-- 3.3 天赋：ProfessionTalentInfo（已用 / 总点数 + 已点节点） -->
+                            <Border Style="{StaticResource SectionCard}" Padding="12" Margin="0,10,0,0">
+                                <StackPanel>
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+                                        <StackPanel Grid.Column="0">
+                                            <TextBlock Text="天赋" FontSize="13.5" FontWeight="SemiBold" />
+                                            <TextBlock Text="0x15 ProfessionTalentInfo 已点天赋节点；名称与数值描述取自天赋树节点全量表"
+                                                       FontSize="11" Foreground="{StaticResource TextMuted}" Margin="0,2,0,0" />
+                                        </StackPanel>
+                                        <Border Grid.Column="1" Style="{StaticResource CountPill}" VerticalAlignment="Center">
+                                            <TextBlock Text="{Binding LoadoutTalentSummaryText}" FontSize="10.5"
+                                                       Foreground="{StaticResource AccentGold}" />
+                                        </Border>
+                                    </Grid>
+                                    <Border Height="1" Background="#18FFFFFF" Margin="0,8,0,8" />
+                                    <ScrollViewer MaxHeight="176" VerticalScrollBarVisibility="Auto"
+                                                  HorizontalScrollBarVisibility="Disabled">
+                                        <ItemsControl ItemsSource="{Binding LoadoutTalents}">
+                                            <ItemsControl.ItemsPanel>
+                                                <ItemsPanelTemplate>
+                                                    <WrapPanel />
+                                                </ItemsPanelTemplate>
+                                            </ItemsControl.ItemsPanel>
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate>
+                                                    <Border Background="#0DFFFFFF" BorderBrush="#18FFFFFF" BorderThickness="1"
+                                                            CornerRadius="7" Padding="8,4" Margin="0,0,6,5"
+                                                            ToolTip="{Binding ToolTipText}">
+                                                        <StackPanel>
+                                                            <TextBlock Text="{Binding Name}" FontSize="11"
+                                                                       FontWeight="SemiBold" Foreground="{StaticResource TextSecondary}" />
+                                                            <TextBlock Text="{Binding Description}" FontSize="9.5"
+                                                                       Foreground="{StaticResource TextMuted}" Margin="0,1,0,0">
+                                                                <TextBlock.Style>
+                                                                    <Style TargetType="TextBlock">
+                                                                        <Setter Property="Visibility" Value="Visible" />
+                                                                        <Style.Triggers>
+                                                                            <DataTrigger Binding="{Binding HasDescription}" Value="False">
+                                                                                <Setter Property="Visibility" Value="Collapsed" />
+                                                                            </DataTrigger>
+                                                                        </Style.Triggers>
+                                                                    </Style>
+                                                                </TextBlock.Style>
+                                                            </TextBlock>
+                                                        </StackPanel>
+                                                    </Border>
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+                                    </ScrollViewer>
+                                </StackPanel>
+                            </Border>
+
+                            <!-- 3.4 巡游心相仪：SeasonCultivateLineData（当前赛季 → 心相仪线 → 心相投影 → 节点） -->
+                            <Border Style="{StaticResource SectionCard}" Padding="12" Margin="0,10,0,0">
+                                <StackPanel>
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+                                        <StackPanel Grid.Column="0">
+                                            <TextBlock Text="巡游心相仪" FontSize="13.5" FontWeight="SemiBold" />
+                                            <TextBlock Text="0x15 SeasonCultivateLineData 当前赛季心相仪线 → 心相投影 → 已激活节点"
+                                                       FontSize="11" Foreground="{StaticResource TextMuted}" Margin="0,2,0,0" />
+                                        </StackPanel>
+                                        <Border Grid.Column="1" Style="{StaticResource CountPill}" VerticalAlignment="Center">
+                                            <TextBlock Text="{Binding LoadoutHeartSummaryText}" FontSize="10.5"
+                                                       Foreground="{StaticResource AccentGold}" />
+                                        </Border>
+                                    </Grid>
+                                    <Border Height="1" Background="#18FFFFFF" Margin="0,8,0,8" />
+                                    <ItemsControl ItemsSource="{Binding LoadoutHeartLines}">
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate>
+                                                <Border Background="#0AFFFFFF" BorderBrush="#1AFFFFFF" BorderThickness="1"
+                                                        CornerRadius="9" Padding="10,8" Margin="0,0,0,8">
+                                                    <StackPanel>
+                                                        <Grid>
+                                                            <Grid.ColumnDefinitions>
+                                                                <ColumnDefinition Width="*" />
+                                                                <ColumnDefinition Width="Auto" />
+                                                            </Grid.ColumnDefinitions>
+                                                            <TextBlock Grid.Column="0" Text="{Binding Title}" FontSize="12.5"
+                                                                       FontWeight="SemiBold" Foreground="{StaticResource AccentGold}"
+                                                                       VerticalAlignment="Center" />
+                                                            <TextBlock Grid.Column="1" Text="{Binding SchemeText}" FontSize="10"
+                                                                       Foreground="{StaticResource TextMuted}"
+                                                                       VerticalAlignment="Center" Margin="8,0,0,0" />
+                                                        </Grid>
+                                                        <ItemsControl ItemsSource="{Binding Templates}" Margin="0,7,0,0">
+                                                            <ItemsControl.ItemTemplate>
+                                                                <DataTemplate>
+                                                                    <Border Background="#0DFFFFFF" BorderBrush="#14FFFFFF" BorderThickness="1"
+                                                                            CornerRadius="8" Padding="10,8" Margin="0,0,0,6">
+                                                                        <StackPanel>
+                                                                            <Grid>
+                                                                                <Grid.ColumnDefinitions>
+                                                                                    <ColumnDefinition Width="*" />
+                                                                                    <ColumnDefinition Width="Auto" />
+                                                                                    <ColumnDefinition Width="Auto" />
+                                                                                </Grid.ColumnDefinitions>
+                                                                                <TextBlock Grid.Column="0" Text="{Binding Name}" FontSize="12.5"
+                                                                                           FontWeight="SemiBold" VerticalAlignment="Center" />
+                                                                                <Border Grid.Column="1" Background="#1A4ADE80"
+                                                                                        BorderBrush="#404ADE80" BorderThickness="1"
+                                                                                        CornerRadius="6" Padding="6,1" Margin="8,0,0,0"
+                                                                                        VerticalAlignment="Center">
+                                                                                    <TextBlock Text="{Binding BadgeText}" FontSize="9.5"
+                                                                                               Foreground="{StaticResource AccentGreen}" />
+                                                                                </Border>
+                                                                                <TextBlock Grid.Column="2" Text="{Binding MetaText}" FontSize="10"
+                                                                                           Foreground="{StaticResource TextMuted}" VerticalAlignment="Center"
+                                                                                           Margin="8,0,0,0" />
+                                                                            </Grid>
+                                                                            <ItemsControl ItemsSource="{Binding Nodes}" Margin="0,6,0,0">
+                                                                                <ItemsControl.ItemsPanel>
+                                                                                    <ItemsPanelTemplate>
+                                                                                        <UniformGrid Columns="2" />
+                                                                                    </ItemsPanelTemplate>
+                                                                                </ItemsControl.ItemsPanel>
+                                                                                <ItemsControl.ItemTemplate>
+                                                                                    <DataTemplate>
+                                                                                        <Border Background="#0AFFFFFF" BorderBrush="#14FFFFFF"
+                                                                                                BorderThickness="1" CornerRadius="8"
+                                                                                                Padding="8,6" Margin="0,0,8,6">
+                                                                                            <Grid>
+                                                                                                <Grid.ColumnDefinitions>
+                                                                                                    <ColumnDefinition Width="Auto" />
+                                                                                                    <ColumnDefinition Width="*" />
+                                                                                                </Grid.ColumnDefinitions>
+                                                                                                <Image Grid.Column="0" Source="{Binding IconPath}"
+                                                                                                       Width="24" Height="24" VerticalAlignment="Top"
+                                                                                                       Margin="0,1,0,0"
+                                                                                                       RenderOptions.BitmapScalingMode="HighQuality">
+                                                                                                    <Image.Style>
+                                                                                                        <Style TargetType="Image">
+                                                                                                            <Setter Property="Visibility" Value="Visible" />
+                                                                                                            <Style.Triggers>
+                                                                                                                <DataTrigger Binding="{Binding HasIcon}" Value="False">
+                                                                                                                    <Setter Property="Visibility" Value="Collapsed" />
+                                                                                                                </DataTrigger>
+                                                                                                            </Style.Triggers>
+                                                                                                        </Style>
+                                                                                                    </Image.Style>
+                                                                                                </Image>
+                                                                                                <StackPanel Grid.Column="1" Margin="4,0,0,0">
+                                                                                                    <Grid>
+                                                                                                        <Grid.ColumnDefinitions>
+                                                                                                            <ColumnDefinition Width="*" />
+                                                                                                            <ColumnDefinition Width="Auto" />
+                                                                                                            <ColumnDefinition Width="Auto" />
+                                                                                                        </Grid.ColumnDefinitions>
+                                                                                                        <TextBlock Grid.Column="0" Text="{Binding Name}"
+                                                                                                                   FontSize="12" FontWeight="SemiBold"
+                                                                                                                   TextTrimming="CharacterEllipsis" />
+                                                                                                        <Border Grid.Column="1" Background="#14FFFFFF"
+                                                                                                                CornerRadius="5" Padding="5,1"
+                                                                                                                Margin="6,0,0,0" VerticalAlignment="Center">
+                                                                                                            <TextBlock Text="{Binding Category}" FontSize="9"
+                                                                                                                       Foreground="{StaticResource TextSecondary}" />
+                                                                                                        </Border>
+                                                                                                        <Border Grid.Column="2" Background="#14FFC857"
+                                                                                                                CornerRadius="5" Padding="5,1"
+                                                                                                                Margin="4,0,0,0" VerticalAlignment="Center">
+                                                                                                            <TextBlock Text="{Binding LevelText}" FontSize="9"
+                                                                                                                       Foreground="{StaticResource AccentGold}" />
+                                                                                                        </Border>
+                                                                                                    </Grid>
+                                                                                                    <TextBlock Text="{Binding Description}" FontSize="10.5"
+                                                                                                               Foreground="{StaticResource TextSecondary}"
+                                                                                                               TextWrapping="Wrap" Margin="0,2,0,0" />
+                                                                                                    <TextBlock Text="{Binding Note}" FontSize="10"
+                                                                                                               Foreground="{StaticResource AccentGold}"
+                                                                                                               TextWrapping="Wrap" Margin="0,2,0,0">
+                                                                                                        <TextBlock.Style>
+                                                                                                            <Style TargetType="TextBlock">
+                                                                                                                <Setter Property="Visibility" Value="Visible" />
+                                                                                                                <Style.Triggers>
+                                                                                                                    <DataTrigger Binding="{Binding HasNote}" Value="False">
+                                                                                                                        <Setter Property="Visibility" Value="Collapsed" />
+                                                                                                                    </DataTrigger>
+                                                                                                                </Style.Triggers>
+                                                                                                            </Style>
+                                                                                                        </TextBlock.Style>
+                                                                                                    </TextBlock>
+                                                                                                </StackPanel>
+                                                                                            </Grid>
+                                                                                        </Border>
+                                                                                    </DataTemplate>
+                                                                                </ItemsControl.ItemTemplate>
+                                                                            </ItemsControl>
+                                                                        </StackPanel>
+                                                                    </Border>
+                                                                </DataTemplate>
+                                                            </ItemsControl.ItemTemplate>
+                                                        </ItemsControl>
+                                                    </StackPanel>
+                                                </Border>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                    <TextBlock Text="未收到当前赛季心相仪数据" FontSize="11.5"
+                                               Foreground="{StaticResource TextMuted}" Margin="0,4,0,0">
+                                        <TextBlock.Style>
+                                            <Style TargetType="TextBlock">
+                                                <Setter Property="Visibility" Value="Collapsed" />
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding LoadoutHeartLines.Count}" Value="0">
+                                                        <Setter Property="Visibility" Value="Visible" />
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </TextBlock.Style>
+                                    </TextBlock>
+                                    <TextBlock Text="{Binding LoadoutEquipTalentText}" FontSize="10.5"
+                                               Foreground="{StaticResource TextMuted}" Margin="0,2,0,0" />
+                                </StackPanel>
+                            </Border>
+                        </StackPanel>
+                    </StackPanel>
+                </ui:CardExpander>
+
+                <!-- 4. 赛季因子监控：S5 赛季刻痕 SeasonTalent（8 个刻痕 / 121 条词条） -->
+                <ui:CardExpander ContentPadding="0" IsExpanded="False" Margin="0,0,0,10"
+                                 Icon="{ui:SymbolIcon Checkmark24}">
+                    <ui:CardExpander.Header>
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <StackPanel>
+                                <TextBlock Text="赛季因子监控" FontSize="14" FontWeight="SemiBold" />
+                                <TextBlock Text="{Binding SeasonTalentOverviewText, StringFormat={}{0}（核心 / 普通 / 精炼词条）}"
+                                           FontSize="11" Foreground="{StaticResource TextMuted}" Margin="0,2,0,0" />
+                            </StackPanel>
+                            <Border Grid.Column="1" Style="{StaticResource CountPill}" Margin="0,0,8,0">
+                                <TextBlock Text="{Binding SeasonFactorSelectionSummary}" FontSize="10.5"
+                                           Foreground="{StaticResource AccentGold}" />
+                            </Border>
+                        </Grid>
+                    </ui:CardExpander.Header>
+
+                    <StackPanel Margin="14,4,14,14">
+                        <Grid Margin="0,0,0,7">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Grid.Column="0" Text="勾选需要监控的刻痕：勾选的才显示在「赛季刻痕」遮罩（层数/上限、掉层、触发、冷却）；点击刻痕卡片在下方查看核心效果与词条明细"
+                                       FontSize="11" Foreground="{StaticResource TextMuted}" VerticalAlignment="Center" TextWrapping="Wrap" Margin="0,0,10,0" />
+                            <StackPanel Grid.Column="1" Orientation="Horizontal">
+                                <Button Content="全选" Style="{StaticResource MiniActionButton}"
+                                        Command="{Binding SelectAllSeasonFactorsCommand}" Margin="0,0,6,0" />
+                                <Button Content="反选" Style="{StaticResource MiniActionButton}"
+                                        Command="{Binding InvertSeasonFactorsCommand}" Margin="0,0,6,0" />
+                                <Button Content="清空" Style="{StaticResource MiniActionButton}"
+                                        Command="{Binding ClearSeasonFactorsCommand}" />
+                            </StackPanel>
+                        </Grid>
+
+                        <ItemsControl ItemsSource="{Binding SeasonFactors}">
+                            <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate>
+                                    <UniformGrid Columns="4" />
+                                </ItemsPanelTemplate>
+                            </ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <Button Style="{StaticResource FactorCardButton}"
+                                            Command="{Binding DataContext.SelectSeasonFactorOptionCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                            CommandParameter="{Binding}"
+                                            ToolTip="点击查看该刻痕的核心效果与词条明细">
+                                        <Grid>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="Auto" />
+                                                <ColumnDefinition Width="Auto" />
+                                                <ColumnDefinition Width="*" />
+                                            </Grid.ColumnDefinitions>
+                                            <CheckBox Grid.Column="0" IsChecked="{Binding IsSelected, Mode=TwoWay}"
+                                                      VerticalAlignment="Center" Margin="0,0,6,0"
+                                                      Focusable="False" ToolTip="勾选：显示该刻痕的监控" />
+                                            <Border Grid.Column="1" Width="30" Height="30" CornerRadius="8"
+                                                    Background="#1AFFC857" BorderBrush="#40FFC857" BorderThickness="1"
+                                                    Margin="0,0,8,0">
+                                                <Image Source="{Binding IconPath}" Width="26" Height="26"
+                                                       RenderOptions.BitmapScalingMode="HighQuality" />
+                                            </Border>
+                                            <StackPanel Grid.Column="2" VerticalAlignment="Center">
+                                                <TextBlock Text="{Binding Name}" FontSize="12.5" FontWeight="SemiBold"
+                                                           Foreground="#FFFFFFFF"
+                                                           TextTrimming="CharacterEllipsis" />
+                                                <TextBlock Text="{Binding EntryCountShortText}" FontSize="9.5"
+                                                           Foreground="#E6FFFFFF" Margin="0,1,0,0"
+                                                           TextTrimming="CharacterEllipsis" />
+                                            </StackPanel>
+                                        </Grid>
+                                    </Button>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+
+                        <!-- 当前查看的刻痕：核心效果 + 词条明细（数据来自刻痕解包 season_talents.json） -->
+                        <Border Background="#0AFFFFFF" BorderBrush="#1AFFFFFF" BorderThickness="1"
+                                CornerRadius="10" Padding="14,12" Margin="0,3,0,0">
+                            <StackPanel>
+                                <TextBlock Text="赛季刻痕数据未加载：缺少 Assets/Data/SeasonTalent/season_talents.json"
+                                           FontSize="11.5" Foreground="{StaticResource TextMuted}">
+                                    <TextBlock.Style>
+                                        <Style TargetType="TextBlock">
+                                            <Setter Property="Visibility" Value="Collapsed" />
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding SelectedSeasonFactor}" Value="{x:Null}">
+                                                    <Setter Property="Visibility" Value="Visible" />
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </TextBlock.Style>
+                                </TextBlock>
+                                <ContentControl Content="{Binding SelectedSeasonFactor}">
+                                    <ContentControl.ContentTemplate>
+                                        <DataTemplate>
+                                            <StackPanel>
+                                                <Grid>
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="Auto" />
+                                                        <ColumnDefinition Width="*" />
+                                                    </Grid.ColumnDefinitions>
+                                                    <Border Grid.Column="0" Width="42" Height="42" CornerRadius="10"
+                                                            Background="#1AFFC857" BorderBrush="#40FFC857" BorderThickness="1">
+                                                        <Image Source="{Binding IconPath}" Width="36" Height="36"
+                                                               RenderOptions.BitmapScalingMode="HighQuality" />
+                                                    </Border>
+                                                    <StackPanel Grid.Column="1" Margin="10,0,0,0" VerticalAlignment="Center">
+                                                        <StackPanel Orientation="Horizontal">
+                                                            <TextBlock Text="{Binding Name}" FontSize="15" FontWeight="SemiBold"
+                                                                       VerticalAlignment="Center" />
+                                                            <Border Style="{StaticResource CountPill}" Margin="8,0,0,0" Padding="7,2">
+                                                                <TextBlock Text="{Binding CoreIdText}" FontSize="10"
+                                                                           Foreground="{StaticResource AccentGold}" />
+                                                            </Border>
+                                                        </StackPanel>
+                                                        <TextBlock Text="{Binding EntryCountText}" FontSize="10.5"
+                                                                   Foreground="{StaticResource TextMuted}" Margin="0,2,0,0" />
+                                                    </StackPanel>
+                                                </Grid>
+
+                                                <Border Background="#14FFC857" BorderBrush="#33FFC857" BorderThickness="1"
+                                                        CornerRadius="8" Padding="10,8" Margin="0,10,0,0">
+                                                    <StackPanel>
+                                                        <TextBlock Text="核心效果" FontSize="10.5" FontWeight="SemiBold"
+                                                                   Foreground="{StaticResource AccentGold}" />
+                                                        <TextBlock Text="{Binding CoreDescription}" FontSize="11.5"
+                                                                   Foreground="{StaticResource TextSecondary}"
+                                                                   TextWrapping="Wrap" Margin="0,3,0,0" />
+                                                    </StackPanel>
+                                                </Border>
+
+                                                <TextBlock Text="词条明细（普通 / 精炼；同名同描述的重复词条合并计数）"
+                                                           FontSize="10.5" Foreground="{StaticResource TextMuted}"
+                                                           Margin="0,10,0,5" />
+                                                <ScrollViewer MaxHeight="340" VerticalScrollBarVisibility="Auto"
+                                                              HorizontalScrollBarVisibility="Disabled">
+                                                    <ItemsControl ItemsSource="{Binding Entries}">
+                                                        <ItemsControl.ItemsPanel>
+                                                            <ItemsPanelTemplate>
+                                                                <UniformGrid Columns="2" />
+                                                            </ItemsPanelTemplate>
+                                                        </ItemsControl.ItemsPanel>
+                                                        <ItemsControl.ItemTemplate>
+                                                            <DataTemplate>
+                                                                <Border Background="#0AFFFFFF" BorderBrush="#14FFFFFF"
+                                                                        BorderThickness="1" CornerRadius="8"
+                                                                        Padding="8,6" Margin="0,0,8,6">
+                                                                    <Grid>
+                                                                        <Grid.ColumnDefinitions>
+                                                                            <ColumnDefinition Width="26" />
+                                                                            <ColumnDefinition Width="*" />
+                                                                        </Grid.ColumnDefinitions>
+                                                                        <Image Grid.Column="0" Source="{Binding IconPath}"
+                                                                               Width="22" Height="22" VerticalAlignment="Top"
+                                                                               Margin="0,1,0,0"
+                                                                               RenderOptions.BitmapScalingMode="HighQuality" />
+                                                                        <StackPanel Grid.Column="1" Margin="4,0,0,0">
+                                                                            <Grid>
+                                                                                <Grid.ColumnDefinitions>
+                                                                                    <ColumnDefinition Width="*" />
+                                                                                    <ColumnDefinition Width="Auto" />
+                                                                                    <ColumnDefinition Width="Auto" />
+                                                                                </Grid.ColumnDefinitions>
+                                                                                <TextBlock Grid.Column="0" Text="{Binding DisplayName}"
+                                                                                           FontSize="12" FontWeight="SemiBold"
+                                                                                           TextTrimming="CharacterEllipsis" />
+                                                                                <Border Grid.Column="1" Background="#14FFFFFF"
+                                                                                        CornerRadius="5" Padding="5,1"
+                                                                                        Margin="6,0,0,0" VerticalAlignment="Center">
+                                                                                    <TextBlock Text="{Binding Category}" FontSize="9"
+                                                                                               Foreground="{StaticResource TextSecondary}" />
+                                                                                </Border>
+                                                                                <Border Grid.Column="2" Background="#1460CDFF"
+                                                                                        CornerRadius="5" Padding="5,1"
+                                                                                        Margin="4,0,0,0" VerticalAlignment="Center">
+                                                                                    <Border.Style>
+                                                                                        <Style TargetType="Border">
+                                                                                            <Style.Triggers>
+                                                                                                <DataTrigger Binding="{Binding HasBuffId}" Value="False">
+                                                                                                    <Setter Property="Visibility" Value="Collapsed" />
+                                                                                                </DataTrigger>
+                                                                                            </Style.Triggers>
+                                                                                        </Style>
+                                                                                    </Border.Style>
+                                                                                    <TextBlock Text="{Binding BuffIdText}" FontSize="9"
+                                                                                               Foreground="{StaticResource AccentCyan}" />
+                                                                                </Border>
+                                                                            </Grid>
+                                                                            <TextBlock Text="{Binding Description}" FontSize="10.5"
+                                                                                       TextWrapping="Wrap" Margin="0,2,0,0">
+                                                                                <TextBlock.Style>
+                                                                                    <Style TargetType="TextBlock">
+                                                                                        <Setter Property="Foreground" Value="{StaticResource TextSecondary}" />
+                                                                                        <Style.Triggers>
+                                                                                            <DataTrigger Binding="{Binding IsDescriptionMissing}" Value="True">
+                                                                                                <Setter Property="Foreground" Value="{StaticResource AccentGold}" />
+                                                                                            </DataTrigger>
+                                                                                        </Style.Triggers>
+                                                                                    </Style>
+                                                                                </TextBlock.Style>
+                                                                            </TextBlock>
+                                                                            <TextBlock Text="{Binding Note}" FontSize="10"
+                                                                                       Foreground="{StaticResource AccentGold}"
+                                                                                       TextWrapping="Wrap" Margin="0,2,0,0">
+                                                                                <TextBlock.Style>
+                                                                                    <Style TargetType="TextBlock">
+                                                                                        <Setter Property="Visibility" Value="Visible" />
+                                                                                        <Style.Triggers>
+                                                                                            <DataTrigger Binding="{Binding HasNote}" Value="False">
+                                                                                                <Setter Property="Visibility" Value="Collapsed" />
+                                                                                            </DataTrigger>
+                                                                                        </Style.Triggers>
+                                                                                    </Style>
+                                                                                </TextBlock.Style>
+                                                                            </TextBlock>
+                                                                        </StackPanel>
+                                                                    </Grid>
+                                                                </Border>
+                                                            </DataTemplate>
+                                                        </ItemsControl.ItemTemplate>
+                                                    </ItemsControl>
+                                                </ScrollViewer>
+                                            </StackPanel>
+                                        </DataTemplate>
+                                    </ContentControl.ContentTemplate>
+                                </ContentControl>
+                            </StackPanel>
+                        </Border>
+                    </StackPanel>
+                </ui:CardExpander>
+                <!-- 5. 副本监控：队友列表 + 敌人技能倒计时，并入同一窗口 -->
+                <ui:CardExpander ContentPadding="0" IsExpanded="False" Margin="0,0,0,4"
+                                 Icon="{ui:SymbolIcon Desktop24}">
+                    <ui:CardExpander.Header>
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <StackPanel>
+                                <TextBlock Text="副本监控" FontSize="14" FontWeight="SemiBold" />
+                                <TextBlock Text="队友列表 · 敌人技能倒计时（与副本监控游戏内遮罩同一份数据）" FontSize="11"
+                                           Foreground="{StaticResource TextMuted}" Margin="0,2,0,0" />
+                            </StackPanel>
+                            <Border Grid.Column="1" Background="#1A4ADE80" BorderBrush="#404ADE80"
+                                    BorderThickness="1" CornerRadius="10" Padding="9,3" VerticalAlignment="Center"
+                                    Margin="0,0,8,0">
+                                <TextBlock Text="实时" FontSize="10.5" Foreground="{StaticResource AccentGreen}" />
+                            </Border>
+                        </Grid>
+                    </ui:CardExpander.Header>
+
+                    <StackPanel Margin="14,4,14,14">
+                        <TextBlock Text="副本监控 · 队友列表与敌人技能倒计时；数据由副本监控统一刷新，无需再单独打开小窗"
+                                   FontSize="11" Foreground="{StaticResource TextMuted}" Margin="0,0,0,8" />
+                        <WrapPanel Orientation="Horizontal">
+                            <ContentControl x:Name="TeamMonitorHost" Margin="0,0,10,0" VerticalAlignment="Top" />
+                            <ContentControl x:Name="EnemyMonitorHost" Margin="0,0,0,0" VerticalAlignment="Top" />
+                        </WrapPanel>
+                    </StackPanel>
+                </ui:CardExpander>
+
+                <TextBlock Text="数据来源：0x03 SyncSceneInfo 自身属性抓包 · 0x15 SyncContainerData 角色配置抓包（意志 / 技能 / 天赋 / 巡游心相仪） · 本地解包资料（流派天赋、重点 Buff 清单、S5 赛季刻痕 121 条词条）"
+                           FontSize="10.5" Foreground="{StaticResource TextMuted}" Margin="2,6,0,2" />
+            </StackPanel>
+        </ScrollViewer>
+        </Grid>
+    </Grid>
+</ui:FluentWindow>

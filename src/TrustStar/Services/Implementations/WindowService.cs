@@ -3,6 +3,7 @@ using Microsoft.Extensions.DependencyInjection;
 using TrustStar.Models;
 using TrustStar.Services.Interfaces;
 using TrustStar.ViewModels;
+using TrustStar.Views;
 using TrustStar.Views.Controls;
 using TrustStar.Views.Pages;
 using TrustStar.Views.Windows;
@@ -17,7 +18,9 @@ namespace TrustStar.Services.Implementations
         private LogWindow? _logWindow;
         private Action? _onLogWindowClosed;
         private RankingWindow? _rankingWindow;
+        private BattleHistoryWindow? _battleHistoryWindow;
         private ModuleCalculatorWindow? _moduleCalculatorWindow;
+        private PersonalPanelWindow? _personalPanelWindow;
         private CapturePreviewWindow? _capturePreviewWindow;
         private CapturePipWindow? _capturePipWindow;
         private OverlayHostWindow? _quizOverlayHost;
@@ -92,11 +95,20 @@ namespace TrustStar.Services.Implementations
 
         public void ShowMainWindow()
         {
-            if (Application.Current.MainWindow == null) return;
-            Application.Current.MainWindow.Show();
-            if (Application.Current.MainWindow.WindowState == WindowState.Minimized)
-                Application.Current.MainWindow.WindowState = WindowState.Normal;
-            Application.Current.MainWindow.Activate();
+            if (Application.Current?.MainWindow is MainWindow main)
+                main.ShowWindow();
+        }
+
+        public void HideMainWindow()
+        {
+            if (Application.Current?.MainWindow is MainWindow main)
+                main.HideToTray();
+        }
+
+        public void ExitApplication()
+        {
+            if (Application.Current?.MainWindow is MainWindow main)
+                main.ExitApplication();
         }
 
         public void ShowAboutWindow()
@@ -146,19 +158,21 @@ namespace TrustStar.Services.Implementations
             dialog.ShowDialog();
         }
 
-        /// <summary>点击伤害排行中的玩家名打开独立详细窗口；同一玩家重复点击时复用并激活已有窗口。</summary>
-        public void ShowPlayerDetailWindow(PlayerStatData player)
+        /// <summary>点击伤害排行中的玩家名打开独立详细窗口；同一玩家重复点击时复用并激活已有窗口，同时切换到当前页签口径。</summary>
+        public void ShowPlayerDetailWindow(PlayerStatData player, RankingMetric metric, int rank)
         {
             if (string.IsNullOrEmpty(player.Uid)) return;
             if (_playerDetailWindows.TryGetValue(player.Uid, out var existing) && existing.IsLoaded)
             {
+                if (existing.DataContext is PlayerDetailViewModel existingVm)
+                    existingVm.SetMetric(metric, rank);
                 if (existing.WindowState == WindowState.Minimized) existing.WindowState = WindowState.Normal;
                 existing.Activate();
                 return;
             }
 
             var vm = _services.GetRequiredService<PlayerDetailViewModel>();
-            vm.Load(player);
+            vm.Load(player, metric, rank);
             var window = new PlayerDetailWindow(vm);
             // 不设置 Owner：作为独立的顶层新窗口打开（拥有自己的任务栏按钮），不与主窗口页面耦合
             window.Closed += (_, _) => _playerDetailWindows.Remove(player.Uid);
@@ -189,6 +203,30 @@ namespace TrustStar.Services.Implementations
             _rankingWindow.Activate();
         }
 
+        /// <summary>打开独立战斗历史窗口；复用已打开窗口，不改变主窗口当前页面。</summary>
+        public void ShowBattleHistoryWindow()
+        {
+            if (!EngineGuard.EnsureReady()) return;
+
+            if (_battleHistoryWindow is { IsLoaded: true })
+            {
+                if (_battleHistoryWindow.WindowState == WindowState.Minimized)
+                    _battleHistoryWindow.WindowState = WindowState.Normal;
+                _battleHistoryWindow.Activate();
+                return;
+            }
+
+            var vm = _services.GetRequiredService<BattleHistoryViewModel>();
+            var window = new BattleHistoryWindow(vm);
+            _battleHistoryWindow = window;
+            window.Closed += (_, _) =>
+            {
+                if (ReferenceEquals(_battleHistoryWindow, window)) _battleHistoryWindow = null;
+            };
+            window.Show();
+            window.Activate();
+        }
+
         /// <summary>打开独立模组计算器窗口；不设置 Owner，关闭主窗口不影响使用，任务栏可单独切换。</summary>
         public void ShowModuleCalculatorWindow()
         {
@@ -206,6 +244,31 @@ namespace TrustStar.Services.Implementations
             var window = _services.GetRequiredService<ModuleCalculatorWindow>();
             _moduleCalculatorWindow = window;
             window.Closed += (_, _) => _moduleCalculatorWindow = null;
+            window.Show();
+            window.Activate();
+        }
+
+        /// <summary>
+        /// 打开「战斗监控台」独立窗口（工具箱「战斗监控台」卡片直接进入）：
+        /// 信息面板（人物属性 / 职业流派）、Buff 监控、技能监控、赛季因子监控、副本监控（队友列表 / 敌人技能倒计时）。
+        /// 不设 Owner（顶层窗口，任务栏可单独切换、可拖到任意显示器）；每次打开新建一份 VM，关闭时 Dispose。
+        /// </summary>
+        public void ShowPersonalPanelWindow()
+        {
+            // 功能入口前置判断只看截图引擎（EngineGuard）
+            if (!EngineGuard.EnsureReady()) return;
+
+            if (_personalPanelWindow is { IsLoaded: true })
+            {
+                if (_personalPanelWindow.WindowState == WindowState.Minimized)
+                    _personalPanelWindow.WindowState = WindowState.Normal;
+                _personalPanelWindow.Activate();
+                return;
+            }
+
+            var window = _services.GetRequiredService<PersonalPanelWindow>();
+            _personalPanelWindow = window;
+            window.Closed += (_, _) => _personalPanelWindow = null;
             window.Show();
             window.Activate();
         }

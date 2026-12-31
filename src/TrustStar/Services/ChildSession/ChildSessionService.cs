@@ -439,6 +439,19 @@ namespace TrustStar.Services.ChildSession
             if (string.IsNullOrWhiteSpace(weGamePath) || !File.Exists(weGamePath))
                 throw new InvalidOperationException("未找到 WeGame，请先在启动页「同时启动星痕共鸣」中选择 wegame.exe。");
 
+            var guardResult = await Task.Run(() => WeGameSessionGuard.EnsureCanLaunch(
+                checked((int)childSessionId),
+                weGamePath,
+                "[桌面分身]",
+                _logger));
+            if (guardResult == WeGameSessionLaunchGuardResult.Cancelled)
+            {
+                RefreshState("已取消在桌面分身中启动 WeGame");
+                return;
+            }
+            if (guardResult == WeGameSessionLaunchGuardResult.CleanupFailed)
+                throw new InvalidOperationException("另一个桌面正在运行的 WeGame 未能关闭，请手动退出后再试。");
+
             await AcquireLaunchGateAsync();
             try
             {

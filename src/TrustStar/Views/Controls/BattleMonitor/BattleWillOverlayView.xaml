@@ -1,0 +1,155 @@
+<UserControl x:Class="TrustStar.Views.Controls.BattleMonitor.BattleWillOverlayView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             FontFamily="{StaticResource AppFontRegular}"
+             IsHitTestVisible="False" Focusable="False"
+             HorizontalAlignment="Left" VerticalAlignment="Top">
+    <UserControl.Resources>
+        <BooleanToVisibilityConverter x:Key="BoolToVis" />
+
+        <Style x:Key="OverlayProgressStyle" TargetType="ProgressBar">
+            <Setter Property="Height" Value="4" />
+            <Setter Property="Minimum" Value="0" />
+            <Setter Property="Maximum" Value="1" />
+            <Setter Property="Background" Value="#26FFFFFF" />
+            <Setter Property="Foreground" Value="#FF60CDFF" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ProgressBar">
+                        <Grid>
+                            <Border x:Name="PART_Track" Background="{TemplateBinding Background}" CornerRadius="2" />
+                            <Border x:Name="PART_Indicator" Background="{TemplateBinding Foreground}" CornerRadius="2"
+                                    HorizontalAlignment="Left" />
+                        </Grid>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding IsDanger}" Value="True">
+                    <Setter Property="Foreground" Value="#FFFF5252" />
+                </DataTrigger>
+                <DataTrigger Binding="{Binding IsCooldownGate}" Value="True">
+                    <Setter Property="Foreground" Value="#FFB38CFF" />
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
+
+        <Style x:Key="WillRowBorderStyle" TargetType="Border">
+            <Setter Property="Background" Value="#14FFFFFF" />
+            <Setter Property="BorderBrush" Value="#1FFFFFFF" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="7" />
+            <Setter Property="Padding" Value="7,5" />
+            <Setter Property="Margin" Value="0,0,0,4" />
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding IsCooldownGate}" Value="True">
+                    <Setter Property="Background" Value="#1AB38CFF" />
+                </DataTrigger>
+                <DataTrigger Binding="{Binding IsDanger}" Value="True">
+                    <Setter Property="Background" Value="#33FF5252" />
+                    <Setter Property="BorderBrush" Value="#CCFF5252" />
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
+    </UserControl.Resources>
+
+    <!-- 增幅意志遮罩：实时抓包 ActiveBuff + 表内时长倒计时进度条 + 内置CD；危险（哥布林巫医等）置顶红框 -->
+    <Border Width="332" Background="{Binding OverlayBackgroundBrush}" BorderBrush="#55FFFFFF" BorderThickness="1"
+            CornerRadius="10" Padding="10,8">
+        <Border.LayoutTransform>
+            <ScaleTransform ScaleX="{Binding OverlayTextScale}" ScaleY="{Binding OverlayTextScale}" />
+        </Border.LayoutTransform>
+        <StackPanel>
+            <DockPanel LastChildFill="False" Margin="0,0,0,5">
+                <TextBlock DockPanel.Dock="Left" Text="增幅意志" Foreground="#FFFFC857"
+                           FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center" />
+                <TextBlock DockPanel.Dock="Right" Text="ALT+左键拖动" Foreground="#66FFFFFF"
+                           FontSize="10" Margin="0,1,0,0" VerticalAlignment="Center" />
+            </DockPanel>
+
+            <Border Background="#22FF5252" BorderBrush="#99FF5252" BorderThickness="1" CornerRadius="6"
+                    Padding="7,4" Margin="0,0,0,5"
+                    Visibility="{Binding HasDanger, Converter={StaticResource BoolToVis}}">
+                <TextBlock Text="{Binding DangerBannerText}" Foreground="#FFFF8A8A" FontSize="10.5"
+                           TextWrapping="Wrap" FontWeight="SemiBold" />
+            </Border>
+
+            <TextBlock Text="{Binding WillEmptyText}" Foreground="#88FFFFFF" FontSize="10.5"
+                       TextWrapping="Wrap">
+                <TextBlock.Style>
+                    <Style TargetType="TextBlock">
+                        <Setter Property="Visibility" Value="Collapsed" />
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding HasWillRows}" Value="False">
+                                <Setter Property="Visibility" Value="Visible" />
+                            </DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </TextBlock.Style>
+            </TextBlock>
+
+            <ScrollViewer MaxHeight="360" VerticalScrollBarVisibility="Hidden"
+                          HorizontalScrollBarVisibility="Disabled">
+                <ItemsControl ItemsSource="{Binding WillRows}">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                            <Border Style="{StaticResource WillRowBorderStyle}">
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+
+                                    <Border Grid.Column="0" Width="28" Height="28" CornerRadius="6"
+                                            Background="#22FFFFFF" Margin="0,0,7,0" VerticalAlignment="Center"
+                                            Visibility="{Binding HasIcon, Converter={StaticResource BoolToVis}}">
+                                        <Image Source="{Binding IconPath}" Width="26" Height="26"
+                                               RenderOptions.BitmapScalingMode="HighQuality" />
+                                    </Border>
+
+                                    <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                                        <StackPanel Orientation="Horizontal">
+                                            <Border Background="#33FFC857" CornerRadius="4" Padding="4,0" Margin="0,0,5,0"
+                                                    VerticalAlignment="Center"
+                                                    Visibility="{Binding HasKnownTier, Converter={StaticResource BoolToVis}}">
+                                                <TextBlock Text="{Binding TierBadge}" Foreground="#FFFFC857"
+                                                           FontSize="10" FontWeight="SemiBold" />
+                                            </Border>
+                                            <TextBlock Text="{Binding Title}" Foreground="#FFFFFFFF"
+                                                       FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center" />
+                                            <Border Background="#2AB38CFF" CornerRadius="4" Padding="4,0" Margin="5,0,0,0"
+                                                    VerticalAlignment="Center"
+                                                    Visibility="{Binding IsCooldownGate, Converter={StaticResource BoolToVis}}">
+                                                <TextBlock Text="内置CD" Foreground="#FFD6C2FF" FontSize="9.5" />
+                                            </Border>
+                                        </StackPanel>
+                                        <StackPanel Orientation="Horizontal" Margin="0,1,0,0">
+                                            <TextBlock Text="{Binding PlayerName}" Foreground="#FF60CDFF"
+                                                       FontSize="10.5" MaxWidth="90" TextTrimming="CharacterEllipsis" />
+                                            <TextBlock Text="·" Foreground="#66FFFFFF" FontSize="10" Margin="4,0" />
+                                            <TextBlock Text="{Binding Subtitle}" Foreground="#99FFFFFF"
+                                                       FontSize="10" MaxWidth="130" TextTrimming="CharacterEllipsis" />
+                                        </StackPanel>
+                                    </StackPanel>
+
+                                    <StackPanel Grid.Column="2" VerticalAlignment="Center" HorizontalAlignment="Right"
+                                                MinWidth="48">
+                                        <TextBlock Text="{Binding RemainingText}" Foreground="#FFFFFFFF"
+                                                   FontSize="12" FontWeight="SemiBold" HorizontalAlignment="Right" />
+                                    </StackPanel>
+
+                                    <ProgressBar Grid.Column="0" Grid.ColumnSpan="3" Margin="0,32,0,0"
+                                                 Style="{StaticResource OverlayProgressStyle}"
+                                                 Value="{Binding Progress, Mode=OneWay}"
+                                                 Visibility="{Binding HasDuration, Converter={StaticResource BoolToVis}}" />
+                                </Grid>
+                            </Border>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </ScrollViewer>
+        </StackPanel>
+    </Border>
+</UserControl>

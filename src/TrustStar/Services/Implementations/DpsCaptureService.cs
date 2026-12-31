@@ -71,6 +71,10 @@ namespace TrustStar.Services.Implementations
         public event Action<Models.DpsSnapshot>? StatsUpdated;
         public event Action? StateChanged;
         public event Action<byte[]>? SyncContainerDataReceived;
+        public event Action<byte[]>? SyncContainerDirtyDataReceived;
+        public event Action<Models.AdventureIndex.QuestAcceptedEvent>? QuestAccepted;
+        public event Action<Models.AdventureIndex.QuestStepChangedEvent>? QuestStepChanged;
+        public event Action<Models.AdventureIndex.QuestCompletedEvent>? QuestCompleted;
         public event Action<Models.TeleportNoticeEvent>? TeleportNoticeReceived;
         public event Action<Models.ShowMessageEvent>? ShowMessageReceived;
         public event Action<Models.BossDeadlySkillCdEvent>? BossDeadlySkillCdReceived;
@@ -80,15 +84,24 @@ namespace TrustStar.Services.Implementations
         public event Action<Models.TeamRosterUpdatedEvent>? TeamRosterUpdated;
         public event Action<Models.SelfWorldPose>? SelfPoseUpdated;
         public event Action<Models.SelfSceneInfo>? SelfSceneUpdated;
+        public event Action<Models.PlayerState.SelfAttributesSnapshot>? SelfAttributesUpdated;
+        public event Action<Models.PlayerState.CharacterLoadoutSnapshot>? CharacterLoadoutUpdated;
         public event Action<Models.OtherPlayerObservedEvent>? OtherPlayerObserved;
         public event Action? SceneContextReset;
         public event Action<Models.TeamInfoUpdatedEvent>? TeamInfoUpdated;
         public event Action<Models.TeamMemberLeftEvent>? TeamMemberLeft;
         public event Action<Models.TeamActivityEvent>? TeamActivityUpdated;
         public event Action<Models.TeamVoteResultEvent>? TeamVoteResultReceived;
+        public event Action<Models.DungeonFlowEvent>? DungeonFlowUpdated;
 
         public bool IsCapturing => _isCapturing;
         public string? CurrentPlayerUid => _processor.CurrentUserUid != 0 ? _processor.CurrentUserUid.ToString() : null;
+
+        /// <summary>当前缓存的自身人物属性快照（个人面板打开时立刻回填；还没收到 0x03 时为空快照）。</summary>
+        public Models.PlayerState.SelfAttributesSnapshot CurrentSelfAttributes => _processor.GetSelfAttributesSnapshot();
+
+        /// <summary>当前缓存的角色配置快照（0x15：意志 / 技能栏 / 天赋 / 心相仪 / 映痕；还没收到时为空快照）。</summary>
+        public Models.PlayerState.CharacterLoadoutSnapshot CurrentCharacterLoadout => _processor.GetCharacterLoadoutSnapshot();
 
         public int DummyTimerSeconds
         {
@@ -100,15 +113,29 @@ namespace TrustStar.Services.Implementations
             }
         }
 
+        public bool DummyTimerEnabled
+        {
+            get => _stats.DummyTimerEnabled;
+            set => _stats.DummyTimerEnabled = value;
+        }
+
         public DpsCaptureService(ILogService log, ICatalogService catalog, IConfigService config, IPlayerInfoCacheService playerCache)
         {
             _log = log;
             _config = config;
-            _stats = new DpsStatistics(catalog, log, playerCache) { DummyTimerSeconds = config.Current.DummyTimerSeconds };
+            _stats = new DpsStatistics(catalog, log, playerCache)
+            {
+                DummyTimerSeconds = config.Current.DummyTimerSeconds,
+                DummyTimerEnabled = config.Current.DummyTimerEnabled
+            };
             _dummySeconds = config.Current.DummyTimerSeconds;
             _processor = new PacketProcessor(_stats, log);
             // 软弹弹问答等功能复用同一条抓包链路：处理器收到 0x08 / 0x2e 后原样转发
             _processor.SyncContainerDataReceived += payload => SyncContainerDataReceived?.Invoke(payload);
+            _processor.SyncContainerDirtyDataReceived += payload => SyncContainerDirtyDataReceived?.Invoke(payload);
+            _processor.QuestAccepted += evt => QuestAccepted?.Invoke(evt);
+            _processor.QuestStepChanged += evt => QuestStepChanged?.Invoke(evt);
+            _processor.QuestCompleted += evt => QuestCompleted?.Invoke(evt);
             _processor.TeleportNoticeReceived += evt => TeleportNoticeReceived?.Invoke(evt);
             _processor.ShowMessageReceived += message => ShowMessageReceived?.Invoke(message);
             _processor.BossDeadlySkillCdReceived += evt => BossDeadlySkillCdReceived?.Invoke(evt);
@@ -118,11 +145,14 @@ namespace TrustStar.Services.Implementations
             _processor.TeamRosterUpdated += evt => TeamRosterUpdated?.Invoke(evt);
             _processor.SelfPoseUpdated += pose => SelfPoseUpdated?.Invoke(pose);
             _processor.SelfSceneUpdated += info => SelfSceneUpdated?.Invoke(info);
+            _processor.SelfAttributesUpdated += snapshot => SelfAttributesUpdated?.Invoke(snapshot);
+            _processor.CharacterLoadoutUpdated += snapshot => CharacterLoadoutUpdated?.Invoke(snapshot);
             _processor.OtherPlayerObserved += evt => OtherPlayerObserved?.Invoke(evt);
             _processor.TeamInfoUpdated += evt => TeamInfoUpdated?.Invoke(evt);
             _processor.TeamMemberLeft += evt => TeamMemberLeft?.Invoke(evt);
             _processor.TeamActivityUpdated += evt => TeamActivityUpdated?.Invoke(evt);
             _processor.TeamVoteResultReceived += evt => TeamVoteResultReceived?.Invoke(evt);
+            _processor.DungeonFlowUpdated += evt => DungeonFlowUpdated?.Invoke(evt);
         }
 
         public IReadOnlyList<CaptureDeviceInfo> GetDevices()

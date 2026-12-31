@@ -1,0 +1,14 @@
+CoreId,BuffId,Label,Kind,MaxStacks,DurationSeconds,SortOrder
+1801,3004901,幻灭冲击,Cooldown,0,5,1
+1801,3004981,蚀痕,Trigger,0,0,2
+1801,3004991,坚毅,Trigger,0,0,3
+1901,3005102,刻痕,Stack,36,0,1
+2001,3005342,幻想·周期,Trigger,0,0,1
+2101,3005501,战意,Stack,10,0,1
+2101,3005503,触发CD,Cooldown,0,10,2
+2201,3005703,激励,Presence,0,0,1
+2301,3005901,蓄势,Stack,5,8,1
+2301,3005902,迸破,Trigger,0,8,2
+2401,3006101,属性交响,Stack,4,5,1
+2501,3002411,梦幻之箭,Stack,4,0,1
+2501,3002412,内置CD,Cooldown,0,7,2

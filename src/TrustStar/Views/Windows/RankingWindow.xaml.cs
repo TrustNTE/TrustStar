@@ -1,4 +1,6 @@
+using System.Collections.Specialized;
 using System.ComponentModel;
+using System.Globalization;
 using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Controls;
@@ -9,6 +11,7 @@ using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Shell;
 using System.Windows.Threading;
+using TrustStar.Helpers;
 using TrustStar.Models;
 using TrustStar.Services.Interfaces;
 using TrustStar.ViewModels;
@@ -16,7 +19,7 @@ using TrustStar.ViewModels;
 namespace TrustStar.Views.Windows
 {
     /// <summary>
-    /// 独立伤害排行弹窗：单行紧凑顶栏（DPS/承伤/治疗切换/刷新/置顶/窗口控制）+ 虚拟化表格。
+    /// 独立伤害排行弹窗：单行紧凑顶栏（DPS/承伤/治疗/阵亡切换/刷新/置顶/窗口控制）+ 虚拟化表格。
     /// 统一透明 Window + WindowChrome：支持背景/玩家数据透明度；窗口置顶时仅最上方一条顶栏可交互，
     /// 顶栏下方通过动态 WS_EX_TRANSPARENT + WM_NCHITTEST 透传鼠标到下方游戏；取消置顶立即恢复正常交互。
     /// 字体按窗口宽度统一缩放。
@@ -33,6 +36,15 @@ namespace TrustStar.Views.Windows
         private const uint MonitorDefaultToNearest = 2;
         private const int GwlExStyle = -20;
         private const long WsExTransparent = 0x00000020L;
+        private const uint SwpNoSize = 0x0001;
+        private const uint SwpNoZOrder = 0x0004;
+        private const uint SwpNoActivate = 0x0010;
+        /// <summary>表头左右内边距合计（RankingColumnHeader Padding=7,5）。</summary>
+        private const double ColumnHeaderHorizontalPadding = 14d;
+
+        private readonly Dictionary<(string Text, bool Bold), double> _textWidthCache = new();
+        private double _cachedFontSize;
+        private double _cachedPixelsPerDip;
 
         [StructLayout(LayoutKind.Sequential)]
         private struct NativePoint
@@ -87,13 +99,44 @@ namespace TrustStar.Views.Windows
         [DllImport("user32.dll")]
         private static extern bool GetCursorPos(out NativePoint point);
 
+        [DllImport("user32.dll")]
+        private static extern bool GetWindowRect(IntPtr hwnd, out NativeRect rect);
+
+        [DllImport("user32.dll")]
+        private static extern bool SetWindowPos(IntPtr hwnd, IntPtr insertAfter, int x, int y, int cx, int cy, uint flags);
+
         private readonly RankingViewModel _viewModel;
         private readonly IConfigService _config;
         private readonly DispatcherTimer _clickThroughTimer;
+        private readonly DispatcherTimer _columnLayoutTimer;
+        private readonly HashSet<PlayerDpsRowViewModel> _observedRows = new();
+        private ScrollViewer? _boundGridScrollViewer;
+        private bool? _lastVerticalScrollBarVisible;
+        private static readonly HashSet<string> ColumnRelevantRowProperties = new()
+        {
+            nameof(PlayerDpsRowViewModel.RankText),
+            nameof(PlayerDpsRowViewModel.RawName),
+            nameof(PlayerDpsRowViewModel.Uid),
+            nameof(PlayerDpsRowViewModel.ProfessionText),
+            nameof(PlayerDpsRowViewModel.SchoolText),
+            nameof(PlayerDpsRowViewModel.WillIcon1Path),
+            nameof(PlayerDpsRowViewModel.WillIcon2Path),
+            nameof(PlayerDpsRowViewModel.SeasonLevelText),
+            nameof(PlayerDpsRowViewModel.SeasonStrengthText),
+            nameof(PlayerDpsRowViewModel.FightPointText),
+            nameof(PlayerDpsRowViewModel.MetricTotalCompactText),
+            nameof(PlayerDpsRowViewModel.MetricShareText),
+            nameof(PlayerDpsRowViewModel.MetricRateCompactText),
+            nameof(PlayerDpsRowViewModel.DeathCountText),
+            nameof(PlayerDpsRowViewModel.DeathCauseText),
+            nameof(PlayerDpsRowViewModel.MaxHitBeforeDeathText)
+        };
         private HwndSource? _hwndSource;
         private IntPtr _windowHandle;
         private bool _isClickThrough;
         private bool _isDragging;
+        private NativePoint _dragStartCursor;
+        private NativeRect _dragStartWindowRect;
 
         public RankingWindow(RankingViewModel viewModel, IConfigService config)
         {
@@ -101,10 +144,6 @@ namespace TrustStar.Views.Windows
             _viewModel = viewModel;
             _config = config;
             DataContext = viewModel;
-            _config.Changed += OnConfigChanged;
-            _viewModel.PropertyChanged += OnViewModelPropertyChanged;
-            ApplyMetricHeaders();
-            ApplyWindowChrome();
 
             // 置顶穿透需要跨进程生效：WS_EX_TRANSPARENT 只能用全局光标位置轮询切换，
             // 否则鼠标移到顶栏时窗口收不到消息，无法恢复顶部点击与拖动。
@@ -113,6 +152,20 @@ namespace TrustStar.Views.Windows
                 Interval = TimeSpan.FromMilliseconds(20)
             };
             _clickThroughTimer.Tick += OnClickThroughTimerTick;
+
+            // 列宽按“表头 + 当前文字”与窗口可用宽度重新排版：合并同一帧内的多次行更新，避免频繁重算列宽。
+            _columnLayoutTimer = new DispatcherTimer(DispatcherPriority.Loaded)
+            {
+                Interval = TimeSpan.FromMilliseconds(30)
+            };
+            _columnLayoutTimer.Tick += OnColumnLayoutTimerTick;
+
+            _config.Changed += OnConfigChanged;
+            _viewModel.PropertyChanged += OnViewModelPropertyChanged;
+            _viewModel.Rows.CollectionChanged += OnRankingRowsChanged;
+            SyncObservedRows();
+            ApplyMetricHeaders();
+            ApplyWindowChrome();
         }
 
         private void ApplyWindowChrome()
@@ -151,6 +204,13 @@ namespace TrustStar.Views.Windows
             UpdateWindowSurfaceState();
         }
 
+        protected override void OnDpiChanged(DpiScale oldDpi, DpiScale newDpi)
+        {
+            base.OnDpiChanged(oldDpi, newDpi);
+            UpdateFontScale();
+            RequestColumnLayout();
+        }
+
         private void OnWindowLoaded(object sender, RoutedEventArgs e)
         {
             UpdateWindowSurfaceState();
@@ -159,14 +219,22 @@ namespace TrustStar.Views.Windows
             _viewModel.SetWindowActive(true);
             _clickThroughTimer.Start();
             UpdateClickThroughState();
+            RequestColumnLayout();
         }
 
         private void OnWindowClosed(object? sender, EventArgs e)
         {
+            EndDrag();
             _config.Changed -= OnConfigChanged;
             _viewModel.PropertyChanged -= OnViewModelPropertyChanged;
+            _viewModel.Rows.CollectionChanged -= OnRankingRowsChanged;
+            ClearObservedRows();
+            UnbindGridScrollViewer();
             _clickThroughTimer.Stop();
             _clickThroughTimer.Tick -= OnClickThroughTimerTick;
+            _columnLayoutTimer.Stop();
+            _columnLayoutTimer.Tick -= OnColumnLayoutTimerTick;
+            _textWidthCache.Clear();
             SetClickThrough(false);
             if (_hwndSource != null)
             {
@@ -177,7 +245,87 @@ namespace TrustStar.Views.Windows
             _viewModel.SetWindowActive(false);
         }
 
-        private void OnWindowSizeChanged(object sender, SizeChangedEventArgs e) => UpdateFontScale();
+        private void OnWindowSizeChanged(object sender, SizeChangedEventArgs e)
+        {
+            UpdateFontScale();
+            RequestColumnLayout();
+        }
+
+        private void OnRankingRowsChanged(object? sender, NotifyCollectionChangedEventArgs e)
+        {
+            SyncObservedRows();
+            RequestColumnLayout();
+        }
+
+        /// <summary>订阅每行属性变化：行对象原地刷新时也能触发列宽按新文字重新自适应。</summary>
+        private void SyncObservedRows()
+        {
+            var current = new HashSet<PlayerDpsRowViewModel>(_viewModel.Rows);
+            foreach (var row in _observedRows)
+            {
+                if (current.Contains(row)) continue;
+                row.PropertyChanged -= OnRowPropertyChanged;
+            }
+            _observedRows.Clear();
+            foreach (var row in current)
+            {
+                _observedRows.Add(row);
+                row.PropertyChanged += OnRowPropertyChanged;
+            }
+        }
+
+        private void ClearObservedRows()
+        {
+            foreach (var row in _observedRows)
+                row.PropertyChanged -= OnRowPropertyChanged;
+            _observedRows.Clear();
+        }
+
+        private void OnRowPropertyChanged(object? sender, PropertyChangedEventArgs e)
+        {
+            if (e.PropertyName != null && ColumnRelevantRowProperties.Contains(e.PropertyName))
+                RequestColumnLayout();
+        }
+
+        /// <summary>绑定表格内部 ScrollViewer：行数变化导致垂直滚动条显隐时重新分配列宽，避免最后一列被挤掉。</summary>
+        private void BindGridScrollViewer(ScrollViewer? scrollViewer)
+        {
+            if (ReferenceEquals(_boundGridScrollViewer, scrollViewer)) return;
+            UnbindGridScrollViewer();
+            _boundGridScrollViewer = scrollViewer;
+            if (_boundGridScrollViewer == null) return;
+            _boundGridScrollViewer.ScrollChanged += OnGridScrollChanged;
+        }
+
+        private void UnbindGridScrollViewer()
+        {
+            if (_boundGridScrollViewer != null)
+                _boundGridScrollViewer.ScrollChanged -= OnGridScrollChanged;
+            _boundGridScrollViewer = null;
+            _lastVerticalScrollBarVisible = null;
+        }
+
+        private void OnGridScrollChanged(object sender, ScrollChangedEventArgs e)
+        {
+            bool visible = e.VerticalChange != 0 || e.ViewportHeightChange != 0
+                ? e.ExtentHeight > e.ViewportHeight
+                : _boundGridScrollViewer?.ComputedVerticalScrollBarVisibility == Visibility.Visible;
+            if (_lastVerticalScrollBarVisible == visible) return;
+            _lastVerticalScrollBarVisible = visible;
+            RequestColumnLayout();
+        }
+
+        private void OnColumnLayoutTimerTick(object? sender, EventArgs e)
+        {
+            _columnLayoutTimer.Stop();
+            UpdateColumnLayout();
+        }
+
+        private void RequestColumnLayout()
+        {
+            if (!IsLoaded) return;
+            if (!_columnLayoutTimer.IsEnabled) _columnLayoutTimer.Start();
+        }
 
         private void OnViewModelPropertyChanged(object? sender, PropertyChangedEventArgs e)
         {
@@ -186,12 +334,18 @@ namespace TrustStar.Views.Windows
             {
                 ApplyMetricHeaders();
             }
+            else if (e.PropertyName == nameof(RankingViewModel.ActiveMetric))
+            {
+                ApplyMetricHeaders();
+                ApplyColumnVisibility();
+            }
         }
 
         private void ApplyMetricHeaders()
         {
             if (MetricTotalColumn != null) MetricTotalColumn.Header = _viewModel.MetricTotalHeader;
             if (MetricRateColumn != null) MetricRateColumn.Header = _viewModel.MetricRateHeader;
+            RequestColumnLayout();
         }
 
         private void OnConfigChanged()
@@ -214,46 +368,7 @@ namespace TrustStar.Views.Windows
         private void ApplyConfigToWindow()
         {
             _viewModel.ApplyAppearance(_config.Current);
-            ApplyColumnWeights();
             ApplyColumnVisibility();
-        }
-
-        /// <summary>按设置页配置逐列应用宽度权重，实时改变列宽以及相邻列之间的间隔。</summary>
-        private void ApplyColumnWeights()
-        {
-            if (RankingGrid == null) return;
-            var config = _config.Current;
-            SetColumnWeight("序号", config.RankingColIndexWeight, AppConfig.DefaultRankingColIndexWeight);
-            SetColumnWeight("玩家姓名", config.RankingColNameWeight, AppConfig.DefaultRankingColNameWeight);
-            SetColumnWeight("UID", config.RankingColUidWeight, AppConfig.DefaultRankingColUidWeight);
-            SetColumnWeight("职业", config.RankingColProfessionWeight, AppConfig.DefaultRankingColProfessionWeight);
-            SetColumnWeight("流派", config.RankingColSchoolWeight, AppConfig.DefaultRankingColSchoolWeight);
-            SetColumnWeight("赛季等级", config.RankingColSeasonLevelWeight, AppConfig.DefaultRankingColSeasonLevelWeight);
-            SetColumnWeight("巡游强度", config.RankingColSeasonStrengthWeight, AppConfig.DefaultRankingColSeasonStrengthWeight);
-            SetColumnWeight("能力评分", config.RankingColFightPointWeight, AppConfig.DefaultRankingColFightPointWeight);
-            SetColumnWeight(MetricTotalColumn, config.RankingColTotalDamageWeight, AppConfig.DefaultRankingColTotalDamageWeight);
-            SetColumnWeight(MetricRateColumn, config.RankingColDpsWeight, AppConfig.DefaultRankingColDpsWeight);
-        }
-
-        private void SetColumnWeight(DataGridColumn? column, double weight, double fallback)
-        {
-            if (column == null) return;
-            double normalized = double.IsFinite(weight) && weight > 0
-                ? Math.Clamp(weight, AppConfig.RankingColumnWeightMin, AppConfig.RankingColumnWeightMax)
-                : fallback;
-            column.Width = new DataGridLength(normalized, DataGridLengthUnitType.Star);
-        }
-
-        private void SetColumnWeight(string header, double weight, double fallback)
-        {
-            double normalized = double.IsFinite(weight) && weight > 0
-                ? Math.Clamp(weight, AppConfig.RankingColumnWeightMin, AppConfig.RankingColumnWeightMax)
-                : fallback;
-            foreach (var column in RankingGrid.Columns)
-            {
-                if (string.Equals(column.Header as string, header, StringComparison.Ordinal))
-                    column.Width = new DataGridLength(normalized, DataGridLengthUnitType.Star);
-            }
         }
 
         private void ApplyColumnVisibility()
@@ -264,42 +379,23 @@ namespace TrustStar.Views.Windows
             SetColumnVisibility("UID", config.RankingShowUid);
             SetColumnVisibility("职业", config.RankingShowProfession);
             SetColumnVisibility("流派", config.RankingShowSchool);
+            SetColumnVisibility(WillColumn, config.RankingShowWill);
             SetColumnVisibility("赛季等级", config.RankingShowSeasonLevel);
             SetColumnVisibility("巡游强度", config.RankingShowSeasonStrength);
             SetColumnVisibility("能力评分", config.RankingShowFightPoint);
-            SetColumnVisibility(MetricTotalColumn, config.RankingShowTotalDamage);
-            SetColumnVisibility(MetricRateColumn, config.RankingShowDps);
-            UpdateHorizontalScrollMode();
+            bool isDeaths = _viewModel.ActiveMetric == RankingMetric.Deaths;
+            SetColumnVisibility(MetricTotalColumn, !isDeaths && config.RankingShowTotalDamage);
+            SetColumnVisibility(MetricRateColumn, !isDeaths && config.RankingShowDps);
+            SetColumnVisibility(DeathCountColumn, isDeaths);
+            SetColumnVisibility(DeathCauseColumn, isDeaths);
+            SetColumnVisibility(DeathMaxHitColumn, isDeaths);
+            RequestColumnLayout();
         }
 
         private void SetColumnVisibility(DataGridColumn? column, bool visible)
         {
             if (column == null) return;
             column.Visibility = visible ? Visibility.Visible : Visibility.Collapsed;
-        }
-
-        /// <summary>
-        /// 当前勾选列的最小宽度能放下时禁用横向滚动条，列宽按比例自适应填满；
-        /// 只有勾选列太多、缩到最小宽度仍放不下时才启用横向滚动，避免内容被硬裁掉。
-        /// </summary>
-        private void UpdateHorizontalScrollMode()
-        {
-            if (RankingGrid == null) return;
-            double minWidthSum = 0;
-            foreach (var column in RankingGrid.Columns)
-            {
-                if (column.Visibility == Visibility.Visible)
-                    minWidthSum += column.MinWidth;
-            }
-
-            double available = Math.Max(0, RankingGrid.ActualWidth - 2);
-            var scrollViewer = FindVisualChild<ScrollViewer>(RankingGrid);
-            if (scrollViewer != null && scrollViewer.ComputedVerticalScrollBarVisibility == Visibility.Visible)
-                available -= SystemParameters.VerticalScrollBarWidth;
-
-            var wanted = minWidthSum > available + 1 ? ScrollBarVisibility.Auto : ScrollBarVisibility.Disabled;
-            if (RankingGrid.HorizontalScrollBarVisibility != wanted)
-                RankingGrid.HorizontalScrollBarVisibility = wanted;
         }
 
         private void SetColumnVisibility(string header, bool visible)
@@ -321,7 +417,11 @@ namespace TrustStar.Views.Windows
             if (MaximizeButton != null) MaximizeButton.ToolTip = maximized ? "还原" : "最大化";
         }
 
-        /// <summary>单行顶栏拖动与双击最大化/还原；按钮点击不触发拖动。</summary>
+        /// <summary>
+        /// 单行顶栏拖动与双击最大化/还原；按钮点击不触发拖动。
+        /// 拖动不走 WPF 的阻塞式 DragMove，而是捕获鼠标后直接 SetWindowPos 跟随光标移动，
+        /// 这样拖动期间 UI 线程仍然可用，不会把排行刷新和置顶穿透检测全部堵到松手后再补。
+        /// </summary>
         private void OnTopBarMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
         {
             if (e.OriginalSource is DependencyObject source && FindAncestor<ButtonBase>(source) != null) return;
@@ -331,17 +431,50 @@ namespace TrustStar.Views.Windows
                 return;
             }
             if (e.LeftButton != MouseButtonState.Pressed) return;
-            try
+            if (_windowHandle == IntPtr.Zero || WindowState != WindowState.Normal) return;
+            if (!GetCursorPos(out _dragStartCursor) || !GetWindowRect(_windowHandle, out _dragStartWindowRect)) return;
+            if (!TopBar.CaptureMouse()) return;
+
+            _isDragging = true;
+            _viewModel.SetRefreshPaused(true);
+            _clickThroughTimer.Stop();
+            SetClickThrough(false);
+            e.Handled = true;
+        }
+
+        private void OnTopBarMouseMove(object sender, MouseEventArgs e)
+        {
+            if (!_isDragging) return;
+            if (e.LeftButton != MouseButtonState.Pressed)
             {
-                _isDragging = true;
-                DragMove();
+                EndDrag();
+                return;
             }
-            catch { }
-            finally
-            {
-                _isDragging = false;
-                UpdateClickThroughState();
-            }
+            if (_windowHandle == IntPtr.Zero || !GetCursorPos(out var cursor)) return;
+
+            int x = _dragStartWindowRect.Left + (cursor.X - _dragStartCursor.X);
+            int y = _dragStartWindowRect.Top + (cursor.Y - _dragStartCursor.Y);
+            SetWindowPos(_windowHandle, IntPtr.Zero, x, y, 0, 0, SwpNoSize | SwpNoZOrder | SwpNoActivate);
+            e.Handled = true;
+        }
+
+        private void OnTopBarMouseLeftButtonUp(object sender, MouseButtonEventArgs e)
+        {
+            if (!_isDragging) return;
+            EndDrag();
+            e.Handled = true;
+        }
+
+        private void OnTopBarLostMouseCapture(object sender, MouseEventArgs e) => EndDrag();
+
+        private void EndDrag()
+        {
+            if (!_isDragging) return;
+            _isDragging = false;
+            if (TopBar.IsMouseCaptured) TopBar.ReleaseMouseCapture();
+            _viewModel.SetRefreshPaused(false);
+            if (IsLoaded) _clickThroughTimer.Start();
+            UpdateClickThroughState();
         }
 
         private void OnMinimizeButtonClick(object sender, RoutedEventArgs e) => WindowState = WindowState.Minimized;
@@ -510,14 +643,195 @@ namespace TrustStar.Views.Windows
         /// <summary>窗口自由拖动缩放时，表头与所有行统一按窗口宽度缩放字号。</summary>
         private void UpdateFontScale()
         {
-            if (ContentRoot == null || RankingGrid == null || RefreshIcon == null) return;
+            if (ContentRoot == null || RankingGrid == null || RefreshIcon == null || SettingsIcon == null) return;
             double width = ActualWidth > 0 ? ActualWidth : Width;
             double fontSize = Math.Clamp(BaseFontSize * width / DesignWidth, MinFontSize, MaxFontSize);
             TextElement.SetFontSize(ContentRoot, fontSize);
             // DataGrid 默认样式会固定自身字号，表头/单元格/姓名按钮统一从 DataGrid 继承缩放后的字号。
             RankingGrid.FontSize = fontSize;
             RefreshIcon.FontSize = fontSize * 1.15;
-            UpdateHorizontalScrollMode();
+            SettingsIcon.FontSize = fontSize * 1.15;
+        }
+
+        /// <summary>
+        /// 按当前字号实测「表头 + 当前所有行单元格文字」所需最小宽度，再按设置页的列宽权重分配窗口可用宽度：
+        /// 窗口够宽时所有列填满窗口且不截断文字；内容最小宽度超出窗口时保持内容宽度并启用横向滚动条。
+        /// </summary>
+        private void UpdateColumnLayout()
+        {
+            if (!IsLoaded || RankingGrid == null || RankingGrid.Columns.Count == 0) return;
+
+            var gridScrollViewer = FindVisualChild<ScrollViewer>(RankingGrid);
+            BindGridScrollViewer(gridScrollViewer);
+            bool verticalScrollVisible = gridScrollViewer?.ComputedVerticalScrollBarVisibility == Visibility.Visible;
+            _lastVerticalScrollBarVisible = verticalScrollVisible;
+            double verticalScrollWidth = verticalScrollVisible ? SystemParameters.VerticalScrollBarWidth : 0;
+            double available = Math.Max(0, RankingGrid.ActualWidth - 2 - verticalScrollWidth);
+            if (available <= 1) return;
+
+            double fontSize = RankingGrid.FontSize > 0 ? RankingGrid.FontSize : BaseFontSize;
+            double pixelsPerDip = VisualTreeHelper.GetDpi(this).PixelsPerDip;
+            EnsureTextMeasureCache(fontSize, pixelsPerDip);
+            var normalTypeface = new Typeface(RankingGrid.FontFamily, FontStyles.Normal, FontWeights.Normal, FontStretches.Normal);
+            var boldTypeface = new Typeface(RankingGrid.FontFamily, FontStyles.Normal, FontWeights.SemiBold, FontStretches.Normal);
+
+            var visibleColumns = new List<DataGridColumn>(RankingGrid.Columns.Count);
+            var requiredWidths = new List<double>(RankingGrid.Columns.Count);
+            var weights = new List<double>(RankingGrid.Columns.Count);
+            var weightMap = BuildColumnWeightMap();
+            foreach (var column in RankingGrid.Columns)
+            {
+                if (column.Visibility != Visibility.Visible) continue;
+                visibleColumns.Add(column);
+                requiredWidths.Add(MeasureColumnRequired(column, fontSize, pixelsPerDip, normalTypeface, boldTypeface));
+                weights.Add(weightMap.TryGetValue(column, out double weight) ? weight : 1.0);
+            }
+            if (visibleColumns.Count == 0) return;
+
+            var (widths, needsHorizontalScroll) = AdaptiveColumnLayout.Compute(available, requiredWidths, weights);
+            for (int i = 0; i < visibleColumns.Count; i++)
+            {
+                var column = visibleColumns[i];
+                double required = Math.Max(0, requiredWidths[i]);
+                double targetWidth = Math.Max(required, widths[i]);
+                if (Math.Abs(column.MinWidth - required) > 0.1)
+                    column.MinWidth = required;
+                if (column.Width.UnitType != DataGridLengthUnitType.Pixel || Math.Abs(column.Width.Value - targetWidth) > 0.1)
+                    column.Width = new DataGridLength(targetWidth, DataGridLengthUnitType.Pixel);
+            }
+
+            var wantedScroll = needsHorizontalScroll ? ScrollBarVisibility.Auto : ScrollBarVisibility.Disabled;
+            if (RankingGrid.HorizontalScrollBarVisibility != wantedScroll)
+                RankingGrid.HorizontalScrollBarVisibility = wantedScroll;
+        }
+
+        private Dictionary<DataGridColumn, double> BuildColumnWeightMap()
+        {
+            var config = _config.Current;
+            static double Normalize(double value, double fallback) =>
+                double.IsFinite(value) && value > 0
+                    ? Math.Clamp(value, AppConfig.RankingColumnWeightMin, AppConfig.RankingColumnWeightMax)
+                    : fallback;
+
+            return new Dictionary<DataGridColumn, double>
+            {
+                [IndexColumn] = Normalize(config.RankingColIndexWeight, AppConfig.DefaultRankingColIndexWeight),
+                [NameColumn] = Normalize(config.RankingColNameWeight, AppConfig.DefaultRankingColNameWeight),
+                [UidColumn] = Normalize(config.RankingColUidWeight, AppConfig.DefaultRankingColUidWeight),
+                [ProfessionColumn] = Normalize(config.RankingColProfessionWeight, AppConfig.DefaultRankingColProfessionWeight),
+                [SchoolColumn] = Normalize(config.RankingColSchoolWeight, AppConfig.DefaultRankingColSchoolWeight),
+                [WillColumn] = Normalize(config.RankingColWillWeight, AppConfig.DefaultRankingColWillWeight),
+                [SeasonLevelColumn] = Normalize(config.RankingColSeasonLevelWeight, AppConfig.DefaultRankingColSeasonLevelWeight),
+                [SeasonStrengthColumn] = Normalize(config.RankingColSeasonStrengthWeight, AppConfig.DefaultRankingColSeasonStrengthWeight),
+                [FightPointColumn] = Normalize(config.RankingColFightPointWeight, AppConfig.DefaultRankingColFightPointWeight),
+                [MetricTotalColumn] = Normalize(config.RankingColTotalDamageWeight, AppConfig.DefaultRankingColTotalDamageWeight),
+                [MetricRateColumn] = Normalize(config.RankingColDpsWeight, AppConfig.DefaultRankingColDpsWeight),
+                [DeathCountColumn] = 0.6,
+                [DeathCauseColumn] = 1.45,
+                [DeathMaxHitColumn] = 1.05
+            };
+        }
+
+        private void EnsureTextMeasureCache(double fontSize, double pixelsPerDip)
+        {
+            if (Math.Abs(_cachedFontSize - fontSize) > 0.01 || Math.Abs(_cachedPixelsPerDip - pixelsPerDip) > 0.0001)
+            {
+                _textWidthCache.Clear();
+                _cachedFontSize = fontSize;
+                _cachedPixelsPerDip = pixelsPerDip;
+            }
+            if (_textWidthCache.Count > 4096) _textWidthCache.Clear();
+        }
+
+        private double MeasureColumnRequired(DataGridColumn column, double fontSize, double pixelsPerDip,
+            Typeface normalTypeface, Typeface boldTypeface)
+        {
+            double required = 0;
+            if (column.Header is string header && !string.IsNullOrEmpty(header))
+            {
+                required = MeasureText(header, bold: true, normalTypeface, boldTypeface, fontSize, pixelsPerDip)
+                    + ColumnHeaderHorizontalPadding + 2;
+            }
+
+            foreach (var row in _viewModel.Rows)
+            {
+                double cellWidth = MeasureCellWidth(column, row, fontSize, pixelsPerDip, normalTypeface, boldTypeface);
+                if (cellWidth > required) required = cellWidth;
+            }
+            return Math.Ceiling(required + 2);
+        }
+
+        private double MeasureCellWidth(DataGridColumn column, PlayerDpsRowViewModel row, double fontSize,
+            double pixelsPerDip, Typeface normalTypeface, Typeface boldTypeface)
+        {
+            const double CellHorizontalPadding = 14d; // CellText Margin="7,7" 左右各 7
+            if (ReferenceEquals(column, IndexColumn))
+                return MeasureText(row.RankText, true, normalTypeface, boldTypeface, fontSize, pixelsPerDip) + CellHorizontalPadding;
+            if (ReferenceEquals(column, NameColumn))
+            {
+                // 头像 32 + 右间距 8 + 姓名（SemiBold）+ PlayerLinkButton 左右内边距 14
+                return 40 + MeasureText(row.RawName, true, normalTypeface, boldTypeface, fontSize, pixelsPerDip) + CellHorizontalPadding;
+            }
+            if (ReferenceEquals(column, UidColumn))
+                return MeasureText(row.Uid, false, normalTypeface, boldTypeface, fontSize, pixelsPerDip) + CellHorizontalPadding;
+            if (ReferenceEquals(column, ProfessionColumn))
+                return MeasureText(row.ProfessionText, false, normalTypeface, boldTypeface, fontSize, pixelsPerDip) + CellHorizontalPadding;
+            if (ReferenceEquals(column, SchoolColumn))
+                return MeasureText(row.SchoolText, false, normalTypeface, boldTypeface, fontSize, pixelsPerDip) + CellHorizontalPadding;
+            if (ReferenceEquals(column, WillColumn))
+            {
+                int iconCount = (string.IsNullOrWhiteSpace(row.WillIcon1Path) ? 0 : 1)
+                    + (string.IsNullOrWhiteSpace(row.WillIcon2Path) ? 0 : 1);
+                double content = iconCount switch
+                {
+                    2 => 32 + 2 + 32,
+                    1 => 32,
+                    _ => MeasureText("—", false, normalTypeface, boldTypeface, fontSize, pixelsPerDip)
+                };
+                return content + 12 + 2; // Grid Margin="6,4" 左右各 6
+            }
+            if (ReferenceEquals(column, SeasonLevelColumn))
+                return MeasureText(row.SeasonLevelText, false, normalTypeface, boldTypeface, fontSize, pixelsPerDip) + CellHorizontalPadding;
+            if (ReferenceEquals(column, SeasonStrengthColumn))
+                return MeasureText(row.SeasonStrengthText, false, normalTypeface, boldTypeface, fontSize, pixelsPerDip) + CellHorizontalPadding;
+            if (ReferenceEquals(column, FightPointColumn))
+                return MeasureText(row.FightPointText, false, normalTypeface, boldTypeface, fontSize, pixelsPerDip) + CellHorizontalPadding;
+            if (ReferenceEquals(column, MetricTotalColumn))
+            {
+                double width = MeasureText(row.MetricTotalCompactText, true, normalTypeface, boldTypeface, fontSize, pixelsPerDip)
+                    + 6
+                    + MeasureText("(" + row.MetricShareText + ")", false, normalTypeface, boldTypeface, fontSize, pixelsPerDip);
+                return width + CellHorizontalPadding;
+            }
+            if (ReferenceEquals(column, MetricRateColumn))
+                return MeasureText(row.MetricRateCompactText + "/S", false, normalTypeface, boldTypeface, fontSize, pixelsPerDip) + CellHorizontalPadding;
+            if (ReferenceEquals(column, DeathCountColumn))
+                return MeasureText(row.DeathCountText, true, normalTypeface, boldTypeface, fontSize, pixelsPerDip) + CellHorizontalPadding;
+            if (ReferenceEquals(column, DeathCauseColumn))
+                return MeasureText(row.DeathCauseText, false, normalTypeface, boldTypeface, fontSize, pixelsPerDip) + CellHorizontalPadding;
+            if (ReferenceEquals(column, DeathMaxHitColumn))
+                return MeasureText(row.MaxHitBeforeDeathText, false, normalTypeface, boldTypeface, fontSize, pixelsPerDip) + CellHorizontalPadding;
+            return 0;
+        }
+
+        private double MeasureText(string? text, bool bold, Typeface normalTypeface, Typeface boldTypeface,
+            double fontSize, double pixelsPerDip)
+        {
+            if (string.IsNullOrEmpty(text)) return 0;
+            var key = (text, bold);
+            if (_textWidthCache.TryGetValue(key, out double cached)) return cached;
+
+            var formatted = new FormattedText(
+                text,
+                CultureInfo.CurrentUICulture,
+                FlowDirection.LeftToRight,
+                bold ? boldTypeface : normalTypeface,
+                fontSize,
+                Brushes.White,
+                pixelsPerDip);
+            double width = formatted.WidthIncludingTrailingWhitespace;
+            _textWidthCache[key] = width;
+            return width;
         }
 
         private static T? FindVisualChild<T>(DependencyObject parent) where T : DependencyObject

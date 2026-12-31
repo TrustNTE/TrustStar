@@ -39,7 +39,7 @@
                     </Border>
                     <ui:TextBlock FontTypography="Caption" Foreground="{ui:ThemeResource TextFillColorSecondaryBrush}" Margin="0,8,0,0"
                                   TextWrapping="Wrap"
-                                  Text="识别游戏画面模板与抓包协议，自动执行跳过剧情、进入副本、队伍确认和复活操作。" />
+                                  Text="识别游戏画面模板与抓包协议，自动执行跳过剧情、进入副本、队伍确认、复活操作和副本开场人物面板键操作。" />
                 </StackPanel>
                 <Border Grid.Column="1" Background="#14FFFFFF" BorderBrush="{StaticResource AppCardBorderBrush}"
                         BorderThickness="1" CornerRadius="10" Padding="12,8" VerticalAlignment="Center" Margin="16,0,0,0">
@@ -159,6 +159,82 @@
                                 </DataTemplate>
                             </ItemsControl.ItemTemplate>
                         </ItemsControl>
+                    </StackPanel>
+                </StackPanel>
+            </ui:CardExpander>
+
+            <!-- 自动 C 本：抓包副本读秒/开场通知 → 开场瞬间按人物面板键开/关人物页 -->
+            <ui:CardExpander Margin="0,0,0,12" ContentPadding="0" Icon="{ui:SymbolIcon Keyboard24}" IsExpanded="False">
+                <ui:CardExpander.Header>
+                    <Grid Margin="0,0,8,0">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <StackPanel>
+                            <ui:TextBlock FontSize="15" FontWeight="SemiBold" Foreground="{ui:ThemeResource TextFillColorPrimaryBrush}" Text="自动 C 本" />
+                            <ui:TextBlock FontTypography="Caption" Margin="0,2,0,0" Foreground="{ui:ThemeResource TextFillColorSecondaryBrush}"
+                                          Text="抓包读秒与开场通知，开场瞬间自动按人物面板键并尽快关页" />
+                        </StackPanel>
+                        <ui:ToggleSwitch Grid.Column="1" IsChecked="{Binding DungeonOpeningEnabled, Mode=TwoWay}" VerticalAlignment="Center" />
+                    </Grid>
+                </ui:CardExpander.Header>
+                <StackPanel>
+                    <Separator Margin="-18,0" BorderThickness="0,1,0,0" />
+                    <StackPanel Margin="16,12">
+                        <TextBlock Style="{StaticResource RuleTitleText}" Text="面板键与首按延迟" />
+                        <WrapPanel Margin="0,10,0,2">
+                            <StackPanel Orientation="Horizontal" Margin="0,0,24,8" VerticalAlignment="Center">
+                                <TextBlock Text="人物面板键" Foreground="{StaticResource AppTextPrimaryBrush}" FontSize="12" VerticalAlignment="Center" Margin="0,0,8,0" />
+                                <ComboBox Width="92" ItemsSource="{Binding DungeonOpeningKeyOptions}"
+                                          SelectedItem="{Binding SelectedDungeonOpeningKey, Mode=TwoWay}"
+                                          DisplayMemberPath="Label" />
+                            </StackPanel>
+                            <StackPanel Orientation="Horizontal" Margin="0,0,8,8" VerticalAlignment="Center">
+                                <TextBlock Text="首按延迟" Foreground="{StaticResource AppTextPrimaryBrush}" FontSize="12" VerticalAlignment="Center" Margin="0,0,8,0" />
+                                <ui:NumberBox Width="108" Minimum="0" Maximum="400" MaxDecimalPlaces="0"
+                                              SpinButtonPlacementMode="Compact" ClearButtonEnabled="False"
+                                              Value="{Binding DungeonOpeningFirstDelayMs, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                              VerticalAlignment="Center" />
+                                <TextBlock Text="毫秒" Foreground="{StaticResource AppTextSecondaryBrush}" FontSize="12" VerticalAlignment="Center" Margin="6,0,0,0" />
+                            </StackPanel>
+                        </WrapPanel>
+                        <TextBlock Style="{StaticResource HintText}"
+                                   Text="默认 C，支持 A–Z、0–9、F1–F12 共 48 个单键。请选择游戏中已绑定的个人信息键，脚本不会更改游戏键位；修改后从下次读秒生效。首按延迟建议保留 0 毫秒。" />
+
+                        <WrapPanel Margin="0,10,0,0">
+                            <Border Style="{StaticResource ChipBorder}">
+                                <TextBlock Foreground="{StaticResource AppTextPrimaryBrush}" FontSize="12" Text="触发：抓包读秒 + 开场通知" />
+                            </Border>
+                            <Border Style="{StaticResource ChipBorder}">
+                                <TextBlock Foreground="{StaticResource AppTextPrimaryBrush}" FontSize="12" Text="补开窗口：开场后 135 ms 内一次" />
+                            </Border>
+                            <Border Style="{StaticResource ChipBorder}">
+                                <TextBlock Foreground="{StaticResource AppTextPrimaryBrush}" FontSize="12" Text="每场最多请求 3 次面板键" />
+                            </Border>
+                            <Border Style="{StaticResource ChipBorder}">
+                                <TextBlock Foreground="{StaticResource AppTextPrimaryBrush}" FontSize="12" Text="观察至开场后约 2.4 秒" />
+                            </Border>
+                            <Border Style="{StaticResource ChipBorder}">
+                                <TextBlock Foreground="{StaticResource AppTextPrimaryBrush}" FontSize="12" Text="切场 / 切出游戏中止" />
+                            </Border>
+                        </WrapPanel>
+
+                        <TextBlock Style="{StaticResource HintText}" Margin="0,2,0,0"
+                                   Text="进本前启动「自动 C 本」即生效，停止脚本即可停用。完整读秒结束后，脚本在等待鼠标回中时同步检查画面，条件满足就尽早按键；按住移动键、技能键不会直接取消操作，人物页打开期间游戏可能暂时不响应技能。默认延迟下，首按后连续两次取图都显示主界面，且光标仍锁定、未检测到位移或手动按面板键，才可能在开场后 135 毫秒内补开一次，错过窗口不再补开。" />
+                        <TextBlock Style="{StaticResource HintText}" Margin="0,6,0,0"
+                                   Text="看到人物图标和「信息」页签后尽快关页。补开过、手动抢按或画面不清时，会先复核。补开与补关共用一次机会，每场最多请求 3 次面板键。自己按过面板键请松开；脚本会协助关闭已打开的人物页，并观察至开场后约 2.4 秒，响应慢时会延长。想主动查看人物页，请等本场提示结束；若面板仍开着，请手动关闭。脚本不会修改游戏键位。" />
+
+                        <StackPanel Orientation="Horizontal" Margin="0,12,0,0" VerticalAlignment="Center">
+                            <TextBlock Text="{Binding DungeonOpeningStatusText}" Foreground="{StaticResource AppAccentBrush}" FontSize="12"
+                                       VerticalAlignment="Center" TextWrapping="Wrap" MaxWidth="560" />
+                            <ui:Button Appearance="Secondary" Content="回游戏检查界面" Margin="14,0,0,0"
+                                       Command="{Binding CheckGameInterfaceCommand}" />
+                            <TextBlock Text="{Binding DungeonOpeningInterfaceCheckText}" Style="{StaticResource HintText}"
+                                       VerticalAlignment="Center" Margin="10,0,0,0" />
+                        </StackPanel>
+                        <TextBlock Style="{StaticResource HintText}" Margin="0,6,0,0"
+                                   Text="「回游戏检查界面」只识别画面，不发送按键。自定义布局、掉帧或遮挡可能导致未确认。切场、切出游戏会中止操作。" />
                     </StackPanel>
                 </StackPanel>
             </ui:CardExpander>

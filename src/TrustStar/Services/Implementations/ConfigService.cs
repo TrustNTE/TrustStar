@@ -2,6 +2,7 @@ using System.IO;
 using System.Text.Json;
 using TrustStar.Helpers;
 using TrustStar.Models;
+using TrustStar.Models.AdventureIndex;
 using TrustStar.Models.ChildSession;
 using TrustStar.Models.Input;
 using TrustStar.Services.Interfaces;
@@ -81,10 +82,21 @@ namespace TrustStar.Services.Implementations
             if (Current.DummyTimerSeconds < 10 || Current.DummyTimerSeconds > 7200)
                 Current.DummyTimerSeconds = 180;
 
+            // 战斗历史保留份数：默认 5 份，非法值回默认；保存满后自动覆盖最旧一份
+            if (Current.BattleHistoryMaxCount <= 0 || Current.BattleHistoryMaxCount > 50)
+                Current.BattleHistoryMaxCount = AppConfig.DefaultBattleHistoryMaxCount;
+
             // DPS 统计：空闲自动刷新默认 30 秒（0 = 关闭），换场景自动清空默认开启
             if (Current.DpsIdleResetSeconds < 0) Current.DpsIdleResetSeconds = 30;
             if (Current.DpsIdleResetSeconds > 3600) Current.DpsIdleResetSeconds = 3600;
             Current.CaptureIntervalMs = Math.Clamp(Current.CaptureIntervalMs <= 0 ? 50 : Current.CaptureIntervalMs, 10, 5000);
+
+            // 冒险索引 · 任务追踪：按住 V 时长默认 3 秒、主界面轮询默认 500ms，非法值回默认
+            if (Current.QuestTracking == null) Current.QuestTracking = new QuestTrackingConfig();
+            if (Current.QuestTracking.HoldKeyMs <= 0) Current.QuestTracking.HoldKeyMs = QuestTrackingConfig.DefaultHoldKeyMs;
+            Current.QuestTracking.HoldKeyMs = Math.Clamp(Current.QuestTracking.HoldKeyMs, QuestTrackingConfig.MinHoldKeyMs, QuestTrackingConfig.MaxHoldKeyMs);
+            if (Current.QuestTracking.MainInterfacePollIntervalMs <= 0) Current.QuestTracking.MainInterfacePollIntervalMs = QuestTrackingConfig.DefaultMainInterfacePollIntervalMs;
+            Current.QuestTracking.MainInterfacePollIntervalMs = Math.Clamp(Current.QuestTracking.MainInterfacePollIntervalMs, QuestTrackingConfig.MinMainInterfacePollIntervalMs, QuestTrackingConfig.MaxMainInterfacePollIntervalMs);
 
             // 伤害排行显示：透明度非法值回默认，列显示开关缺失时保持默认全选（true）
             if (!IsFinite(Current.RankingBackgroundOpacity)) Current.RankingBackgroundOpacity = 1.0;
@@ -98,6 +110,7 @@ namespace TrustStar.Services.Implementations
             Current.RankingColUidWeight = NormalizeRankingColumnWeight(Current.RankingColUidWeight, AppConfig.DefaultRankingColUidWeight);
             Current.RankingColProfessionWeight = NormalizeRankingColumnWeight(Current.RankingColProfessionWeight, AppConfig.DefaultRankingColProfessionWeight);
             Current.RankingColSchoolWeight = NormalizeRankingColumnWeight(Current.RankingColSchoolWeight, AppConfig.DefaultRankingColSchoolWeight);
+            Current.RankingColWillWeight = NormalizeRankingColumnWeight(Current.RankingColWillWeight, AppConfig.DefaultRankingColWillWeight);
             Current.RankingColSeasonLevelWeight = NormalizeRankingColumnWeight(Current.RankingColSeasonLevelWeight, AppConfig.DefaultRankingColSeasonLevelWeight);
             Current.RankingColSeasonStrengthWeight = NormalizeRankingColumnWeight(Current.RankingColSeasonStrengthWeight, AppConfig.DefaultRankingColSeasonStrengthWeight);
             Current.RankingColFightPointWeight = NormalizeRankingColumnWeight(Current.RankingColFightPointWeight, AppConfig.DefaultRankingColFightPointWeight);
@@ -127,6 +140,8 @@ namespace TrustStar.Services.Implementations
             Current.DungeonMonitorTeamOverlayY = NormalizeOffset(Current.DungeonMonitorTeamOverlayY);
             Current.DungeonMonitorEnemyOverlayX = NormalizeOffset(Current.DungeonMonitorEnemyOverlayX);
             Current.DungeonMonitorEnemyOverlayY = NormalizeOffset(Current.DungeonMonitorEnemyOverlayY);
+            Current.YiciyuanOverlayX = NormalizeOffset(Current.YiciyuanOverlayX);
+            Current.YiciyuanOverlayY = NormalizeOffset(Current.YiciyuanOverlayY);
 
             // 实时触发：旧配置缺少字段或为空时回到默认全选副本池；允许用户主动清空（空字符串表示一个都不选）
             if (Current.RealtimeUnstableDungeonIds == null)
@@ -137,6 +152,9 @@ namespace TrustStar.Services.Implementations
                 Current.RealtimeEntranceCenterZ = 123.301;
             if (!IsFinite(Current.RealtimeEntranceRadius) || Current.RealtimeEntranceRadius < 0.5 || Current.RealtimeEntranceRadius > 30)
                 Current.RealtimeEntranceRadius = 3.5;
+            // 自动 C 本：人物面板键只接受 A–Z / 0–9 / F1–F12，非法值回默认 C；首按延迟 0–400ms
+            Current.RealtimeDungeonOpeningKey = DungeonOpeningKeyCatalog.NormalizeKey(Current.RealtimeDungeonOpeningKey);
+            Current.RealtimeDungeonOpeningFirstDelayMs = DungeonOpeningKeyCatalog.NormalizeFirstDelay(Current.RealtimeDungeonOpeningFirstDelayMs);
             // 游戏窗口不在前台时的处理方式：旧值「暂停并等待 / 自动切回游戏并继续」与非法值统一归一化为默认「临时置顶」
             string? rawForegroundAction = Current.RealtimeNotForegroundAction;
             Current.RealtimeNotForegroundAction = NormalizeForegroundAction(rawForegroundAction);

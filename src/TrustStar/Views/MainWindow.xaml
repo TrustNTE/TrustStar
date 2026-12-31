@@ -4,7 +4,6 @@
                  xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
                  xmlns:pages="clr-namespace:TrustStar.Views.Pages"
                  xmlns:autopages="clr-namespace:TrustStar.Views.Pages.Automation"
-                 xmlns:tray="http://schemas.lepo.co/wpfui/2022/xaml/tray"
                  Title="TrustStar-Trust与你同在！"
                  Width="1200" Height="760" MinWidth="1000" MinHeight="660"
                  WindowStartupLocation="CenterScreen"
@@ -17,6 +16,18 @@
 
     <ui:FluentWindow.Resources>
         <BooleanToVisibilityConverter x:Key="BoolToVis" />
+        <!-- 托盘右键菜单：由自定义 TrayIcon 打开，DataContext 在 MainWindow 构造时绑定到 NotifyIconViewModel -->
+        <ContextMenu x:Key="TrayMenu" Placement="MousePoint">
+            <MenuItem Header="显示/隐藏主窗口" Command="{Binding ShowOrHideCommand}" />
+            <MenuItem Header="{Binding ToggleCaptureText}" Command="{Binding ToggleCaptureCommand}" />
+            <MenuItem Header="桌面分身" Command="{Binding OpenChildSessionCommand}"
+                      Visibility="{Binding IsChildSessionMenuVisible, Converter={StaticResource BoolToVis}}" />
+            <Separator />
+            <MenuItem Header="打开日志" Command="{Binding OpenLogCommand}" />
+            <MenuItem Header="检查更新" Command="{Binding CheckUpdateCommand}" />
+            <Separator />
+            <MenuItem Header="退出" Command="{Binding ExitCommand}" />
+        </ContextMenu>
     </ui:FluentWindow.Resources>
 
     <!-- 主窗口框架样式整体对齐 D:\TrustSP：Mica 背景 + 全自绘标题栏按钮 + 160 宽侧边导航 + 设置沉底 -->
@@ -61,7 +72,11 @@
 
                     <!-- 缩放至托盘：隐藏主窗口，保留系统托盘图标 -->
                     <Button ToolTip="缩放至托盘" Click="MinimizeToTray_Click">
-                        <ui:SymbolIcon Symbol="TriangleDown24" FontSize="16" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"/>
+                        <Path Width="11" Height="9"
+                              Data="M 1,1 L 10,1 L 5.5,8 Z"
+                              Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                              StrokeThickness="1.5" StrokeLineJoin="Round"
+                              HorizontalAlignment="Center" VerticalAlignment="Center"/>
                     </Button>
 
                     <!-- 最小化到任务栏 -->
@@ -126,6 +141,13 @@
                     </ui:NavigationViewItem.Icon>
                 </ui:NavigationViewItem>
 
+                <!-- 冒险索引：自动钓鱼 / 任务追踪 / 自动采集 / 首领讨伐（UI 占位，内容 TODO） -->
+                <ui:NavigationViewItem Content="冒险索引" TargetPageType="{x:Type pages:AdventureIndexPage}">
+                    <ui:NavigationViewItem.Icon>
+                        <ui:SymbolIcon Symbol="CompassNorthwest24" />
+                    </ui:NavigationViewItem.Icon>
+                </ui:NavigationViewItem>
+
                 <ui:NavigationViewItem Content="版本活动" TargetPageType="{x:Type pages:VersionActivityPage}">
                     <ui:NavigationViewItem.Icon>
                         <ui:SymbolIcon Symbol="Trophy24" />
@@ -135,12 +157,6 @@
                 <ui:NavigationViewItem Content="工具箱" TargetPageType="{x:Type pages:ToolboxPage}">
                     <ui:NavigationViewItem.Icon>
                         <ui:SymbolIcon Symbol="AppsList24" />
-                    </ui:NavigationViewItem.Icon>
-                </ui:NavigationViewItem>
-
-                <ui:NavigationViewItem Content="Buff监控" TargetPageType="{x:Type pages:BuffMonitorPage}">
-                    <ui:NavigationViewItem.Icon>
-                        <ui:SymbolIcon Symbol="Timer24" />
                     </ui:NavigationViewItem.Icon>
                 </ui:NavigationViewItem>
 
@@ -211,25 +227,5 @@
                 </StackPanel>
             </ui:NavigationView.PaneFooter>
         </ui:NavigationView>
-
-        <!-- 系统托盘图标（移植自 TrustSP）：配合「开机自启动 (登录静默)」后台驻留 -->
-        <tray:NotifyIcon x:Name="TrayIcon"
-                         Icon="/Assets/titlelogo.ico"
-                         TooltipText="TrustStar - Trust与你同在！"
-                         MenuOnRightClick="True"
-                         LeftDoubleClick="OnNotifyIconLeftDoubleClick">
-            <tray:NotifyIcon.Menu>
-                <ContextMenu>
-                    <MenuItem Header="显示主界面" Click="OnShowWindowClick" />
-                    <MenuItem x:Name="TrayToggleCaptureMenuItem" Header="启动截图" Click="OnToggleCaptureClick" />
-                    <MenuItem x:Name="TrayChildSessionMenuItem" Header="桌面分身" Click="OnOpenChildSessionClick" />
-                    <Separator />
-                    <MenuItem Header="打开日志" Click="OnOpenLogClick" />
-                    <MenuItem Header="检查更新" Click="OnCheckUpdateClick" />
-                    <Separator />
-                    <MenuItem Header="退出" Click="OnExitClick" />
-                </ContextMenu>
-            </tray:NotifyIcon.Menu>
-        </tray:NotifyIcon>
     </Grid>
 </ui:FluentWindow>

@@ -5,19 +5,49 @@ namespace TrustStar.Services.Implementations
 {
     /// <summary>
     /// DPS/HPS 统计聚合（对照 StarResonanceDPS main.js 的 UserDataManager）。
-    /// 内置打桩计时：从出现第一条伤害开始计时，到达设定时长后冻结结果。
+    /// 打桩模式开启后：从出现第一条伤害开始计时，到达设定时长后冻结结果；默认关闭，不自动启动。
     /// </summary>
     public sealed class DpsStatistics
     {
         private const int DpsWindowMs = 1000;
+        /// <summary>同一次阵亡可能连续下发多条 IsDead=true 的伤害事件；2 秒内只记一次阵亡。</summary>
+        private const long DeathDedupWindowMs = 2000;
+        private const int MaxDeathsPerUser = 50;
+
+        private sealed class DeathAgg
+        {
+            public int Index;
+            public int CombatSecond;
+            public int CauseSkillId;
+            public string CauseName = string.Empty;
+            public long FatalDamage;
+            public long FatalHpLoss;
+            public long MaxHitBeforeDeath;
+            public long MaxHpLossBeforeDeath;
+            public bool IsCrit;
+        }
 
         private sealed class SkillAgg
         {
             public long Damage;
             public long Healing;
+            public long TeamHealing;
+            public long SelfHealing;
+            public int DamageHitCount;
+            public int DamageCritCount;
+            public long DamageMaxHit;
+            public int HealingHitCount;
+            public int HealingCritCount;
+            public long HealingMaxHit;
+        }
+
+        private sealed class TakenSkillAgg
+        {
+            public long RawDamage;
+            public long EffectiveDamage;
             public int HitCount;
-            public int CritCount;
-            public long MaxHit;
+            public long MaxRawHit;
+            public long MaxEffectiveHit;
         }
 
         private sealed class UserAgg
@@ -35,12 +65,22 @@ namespace TrustStar.Services.Implementations
             public long DamageNormal, DamageCritical, DamageLucky, DamageCritLucky, DamageHpLessen, TotalDamage;
             public int CountNormal, CountCritical, CountLucky, TotalHitCount;
             public long HealingNormal, HealingCritical, HealingLucky, HealingCritLucky, TotalHealing;
-            public long TotalTakenDamage;
+            public long TeamHealing, SelfHealing;
+            public long TotalTakenDamage, EffectiveTakenDamage, SelfDamage;
+            public long MaxHitBeforeDeath, MaxHpLossBeforeDeath;
+            public long CurrentLifeMaxRawHitTaken, CurrentLifeMaxEffectiveHitTaken;
+            public int DeathCount;
+            public long LastDeathMs = -1;
+            public readonly List<DeathAgg> Deaths = new();
+            public readonly Dictionary<int, TakenSkillAgg> TakenSkills = new();
             public long FirstDamageMs = -1, LastDamageMs = -1;
             public long FirstHealingMs = -1, LastHealingMs = -1;
-            public double RealTimeDps, MaxRealTimeDps, RealTimeHps, MaxRealTimeHps, RealTimeTakenDps, MaxRealTimeTakenDps;
+            public long FirstTeamHealingMs = -1, LastTeamHealingMs = -1;
+            public double RealTimeDps, MaxRealTimeDps, RealTimeHps, MaxRealTimeHps, RealTimeTeamHps;
+            public double RealTimeTakenDps, MaxRealTimeTakenDps;
             public readonly List<(long TimeMs, long Value)> DpsWindow = new();
             public readonly List<(long TimeMs, long Value)> HpsWindow = new();
+            public readonly List<(long TimeMs, long Value)> TeamHpsWindow = new();
             public readonly List<(long TimeMs, long Value)> TakenWindow = new();
             // 时间曲线：按战斗开始（队内首次伤害）计时，每秒一条实时秒伤采样
             public readonly List<DpsTimelinePoint> Timeline = new();
@@ -53,6 +93,10 @@ namespace TrustStar.Services.Implementations
             public int SchoolId;
             public bool SchoolInferred;
             public readonly Dictionary<int, int> SchoolHits = new();
+            /// <summary>自己 0x15 槽位 7/8 的精确装备意志（奥义在前）；优先于 ObservedWillIds。</summary>
+            public readonly List<int> EquippedWillIds = new();
+            /// <summary>队友没有直接意志字段，按本局观测到的意志技能释放记录（最近使用在前，最多 2 个）。</summary>
+            public readonly List<int> ObservedWillIds = new();
             public long LastTouchedMs;
 
             /// <summary>清空战斗统计，但保留玩家名字/职业/流派/属性/天赋等身份资料。</summary>
@@ -61,11 +105,20 @@ namespace TrustStar.Services.Implementations
                 DamageNormal = DamageCritical = DamageLucky = DamageCritLucky = DamageHpLessen = TotalDamage = 0;
                 CountNormal = CountCritical = CountLucky = TotalHitCount = 0;
                 HealingNormal = HealingCritical = HealingLucky = HealingCritLucky = TotalHealing = 0;
-                TotalTakenDamage = 0;
+                TeamHealing = SelfHealing = 0;
+                TotalTakenDamage = EffectiveTakenDamage = SelfDamage = 0;
+                MaxHitBeforeDeath = MaxHpLossBeforeDeath = CurrentLifeMaxRawHitTaken = CurrentLifeMaxEffectiveHitTaken = 0;
+                DeathCount = 0;
+                LastDeathMs = -1;
+                Deaths.Clear();
+                TakenSkills.Clear();
                 FirstDamageMs = LastDamageMs = FirstHealingMs = LastHealingMs = -1;
-                RealTimeDps = MaxRealTimeDps = RealTimeHps = MaxRealTimeHps = RealTimeTakenDps = MaxRealTimeTakenDps = 0;
+                FirstTeamHealingMs = LastTeamHealingMs = -1;
+                RealTimeDps = MaxRealTimeDps = RealTimeHps = MaxRealTimeHps = RealTimeTeamHps = 0;
+                RealTimeTakenDps = MaxRealTimeTakenDps = 0;
                 DpsWindow.Clear();
                 HpsWindow.Clear();
+                TeamHpsWindow.Clear();
                 TakenWindow.Clear();
                 Timeline.Clear();
                 LastTimelineSecond = -1;
@@ -109,6 +162,7 @@ namespace TrustStar.Services.Implementations
         private long _dummyStartMs = -1;
         private long _combatEpoch;
         private long _lastCombatActivityMs;
+        private bool _dummyEnabled;
         private bool _dummyCompleted;
         private DpsSnapshot? _frozenSnapshot;
 
@@ -130,6 +184,48 @@ namespace TrustStar.Services.Implementations
         }
 
         public int DummyTimerSeconds { get; set; } = 180;
+
+        /// <summary>打桩模式开关：关闭时不启动打桩倒计时、不冻结结果；开启时若当前已有战斗数据则从开启时刻开始倒计时。</summary>
+        public bool DummyTimerEnabled
+        {
+            get { lock (_lock) return _dummyEnabled; }
+            set
+            {
+                lock (_lock)
+                {
+                    if (_dummyEnabled == value) return;
+                    _dummyEnabled = value;
+                    if (!value)
+                    {
+                        _dummyStartMs = -1;
+                        _dummyCompleted = false;
+                        _frozenSnapshot = null;
+                        return;
+                    }
+
+                    bool hasDamage = false;
+                    foreach (var u in _users.Values)
+                    {
+                        if (u.TotalDamage > 0)
+                        {
+                            hasDamage = true;
+                            break;
+                        }
+                    }
+                    if (!hasDamage) return;
+
+                    _dummyStartMs = Environment.TickCount64;
+                    _dummyCompleted = false;
+                    _frozenSnapshot = null;
+                    foreach (var u in _users.Values)
+                    {
+                        u.Timeline.Clear();
+                        u.LastTimelineSecond = -1;
+                    }
+                }
+            }
+        }
+
         public string? CurrentPlayerUid { get; set; }
 
         public DpsStatistics(ICatalogService catalog, ILogService log, IPlayerInfoCacheService? playerCache = null)
@@ -425,6 +521,60 @@ namespace TrustStar.Services.Implementations
             }
         }
 
+        /// <summary>记录自己从 0x15 槽位 7/8 解析出的装备意志（按槽位顺序、去重，最多 2 个）。</summary>
+        public void SetEquippedWills(long uid, IReadOnlyList<int> willSkillIds)
+        {
+            ArgumentNullException.ThrowIfNull(willSkillIds);
+            if (uid <= 0) return;
+
+            var normalized = new List<int>(2);
+            foreach (int skillId in willSkillIds)
+            {
+                if (normalized.Count >= 2) break;
+                if (skillId <= 0 || normalized.Contains(skillId) || _catalog.GetWillSkill(skillId) == null) continue;
+                normalized.Add(skillId);
+            }
+
+            lock (_lock)
+            {
+                var u = GetOrAdd(uid);
+                if (u.EquippedWillIds.SequenceEqual(normalized)) return;
+                u.EquippedWillIds.Clear();
+                u.EquippedWillIds.AddRange(normalized);
+                var ids = u.EquippedWillIds.ToArray();
+                PatchFrozenPlayerLocked(uid, row => row.WillSkillIds = ids);
+                string names = string.Join(" + ", normalized.Select(id => _catalog.GetWillSkill(id)?.Name ?? $"技能 {id}"));
+                _log.LogPacket($"[DPS] 当前装备意志：{names}（UID {uid}）");
+            }
+        }
+
+        /// <summary>
+        /// 记录玩家释放了某个意志技能。自己已有精确装备槽位时忽略；队友没有直接意志字段，
+        /// 用本局观测到的意志技能推断携带意志（最近使用的 2 个）。
+        /// </summary>
+        public void RecordWillSkillUse(long uid, int skillId)
+        {
+            if (uid <= 0 || skillId <= 0) return;
+            var will = _catalog.GetWillSkill(skillId);
+            if (will == null) return;
+
+            lock (_lock)
+            {
+                var u = GetOrAdd(uid);
+                if (u.EquippedWillIds.Count > 0) return;
+                int existing = u.ObservedWillIds.IndexOf(skillId);
+                if (existing == 0) return;
+                if (existing > 0) u.ObservedWillIds.RemoveAt(existing);
+                u.ObservedWillIds.Insert(0, skillId);
+                if (u.ObservedWillIds.Count > 2)
+                    u.ObservedWillIds.RemoveRange(2, u.ObservedWillIds.Count - 2);
+
+                var ids = u.ObservedWillIds.ToArray();
+                PatchFrozenPlayerLocked(uid, row => row.WillSkillIds = ids);
+                _log.LogPacket($"[DPS] 观测到意志技能：{will.Name}（技能 {skillId}，UID {uid}）");
+            }
+        }
+
         /// <summary>把冻结快照（倒计时结束后的只读结果）里对应玩家的资料字段同步成最新值，不修改伤害数值。</summary>
         private void PatchFrozenPlayerLocked(long uid, Action<PlayerStatData> patch)
         {
@@ -502,11 +652,19 @@ namespace TrustStar.Services.Implementations
         /// <summary>
         /// 处理场景流 BuffEffectSync：1=AddTo、2=Remove、3=Replace、5=StackLayer、6=RemoveLayer。
         /// AddTo 的 RawData 才带 BuffID；同一事件里常有一条带 RawData + 一条空数据，因此按 (Uid, BuffUuid) 合并。
+        /// 返回值为实际解析出的 BuffID（Remove / 末层 RemoveLayer 返回被移除 BuffID；StackLayer / 非末层 RemoveLayer
+        /// 也返回对应 BuffID，供层数变化类监控识别；New AddTo / Replace 返回 0）。
+        /// removed 仅在 Remove 或末层 RemoveLayer 真正移除实例时为 true，用于冷却监控区分掉层与结束。
         /// </summary>
-        public void ApplyBuffEffect(long uid, int type, int buffUuid, int buffId)
+        public int ApplyBuffEffect(long uid, int type, int buffUuid, int buffId)
+            => ApplyBuffEffect(uid, type, buffUuid, buffId, out _);
+
+        public int ApplyBuffEffect(long uid, int type, int buffUuid, int buffId, out bool removed)
         {
-            if (uid == 0 || buffUuid == 0) return;
+            removed = false;
+            if (uid == 0 || buffUuid == 0) return 0;
             long now = Environment.TickCount64;
+            int resolvedBuffId = 0;
 
             lock (_lock)
             {
@@ -520,7 +678,7 @@ namespace TrustStar.Services.Implementations
                         if (buffId <= 0 && _activeBuffs.TryGetValue(key, out var existing))
                             buffId = existing.BuffId;
                         if (buffId <= 0) _buffConfigCache.TryGetValue(key, out buffId);
-                        if (buffId <= 0) return;
+                        if (buffId <= 0) return 0;
 
                         _buffConfigCache[key] = buffId;
                         if (_activeBuffs.TryGetValue(key, out var state))
@@ -550,18 +708,22 @@ namespace TrustStar.Services.Implementations
                         double duration = Math.Max(0, (now - state.StartMs) / 1000.0);
                         RecordBuffEventLocked(uid, state.BuffId, "移除", state.Stacks, duration, now);
                         _activeBuffs.Remove(key);
+                        resolvedBuffId = state.BuffId;
+                        removed = true;
                         break;
                     }
                     case 5: // StackLayer
                     {
                         if (!_activeBuffs.TryGetValue(key, out var state)) break;
                         state.Stacks++;
+                        resolvedBuffId = state.BuffId;
                         RecordBuffEventLocked(uid, state.BuffId, "层数 +1", state.Stacks, 0, now);
                         break;
                     }
                     case 6: // RemoveLayer
                     {
                         if (!_activeBuffs.TryGetValue(key, out var state)) break;
+                        resolvedBuffId = state.BuffId;
                         if (state.Stacks > 1)
                         {
                             state.Stacks--;
@@ -572,11 +734,13 @@ namespace TrustStar.Services.Implementations
                             double duration = Math.Max(0, (now - state.StartMs) / 1000.0);
                             RecordBuffEventLocked(uid, state.BuffId, "移除", state.Stacks, duration, now);
                             _activeBuffs.Remove(key);
+                            removed = true;
                         }
                         break;
                     }
                 }
             }
+            return resolvedBuffId;
         }
 
         private void RecordBuffEventLocked(long uid, int buffId, string action, int stacks, double durationSeconds, long now)
@@ -637,7 +801,7 @@ namespace TrustStar.Services.Implementations
                 if (_dummyCompleted) return;
 
                 _lastCombatActivityMs = now;
-                if (_dummyStartMs < 0)
+                if (_dummyEnabled && _dummyStartMs < 0)
                 {
                     _dummyStartMs = now;
                     timerStarted = true;
@@ -657,16 +821,16 @@ namespace TrustStar.Services.Implementations
 
                 var s = GetOrAddSkill(u, skillId);
                 s.Damage += damage;
-                s.HitCount++;
-                if (isCrit) s.CritCount++;
-                if (damage > s.MaxHit) s.MaxHit = damage;
+                s.DamageHitCount++;
+                if (isCrit) s.DamageCritCount++;
+                if (damage > s.DamageMaxHit) s.DamageMaxHit = damage;
             }
 
             if (timerStarted)
                 _log.LogInfo($"[DPS] 打桩计时开始（首次出现伤害），计时 {DummyTimerSeconds} 秒");
         }
 
-        public void AddHealing(long uid, int skillId, long healing, bool isCrit, bool isLucky)
+        public void AddHealing(long uid, long targetUid, int skillId, long healing, bool isCrit, bool isLucky)
         {
             long now = Environment.TickCount64;
             lock (_lock)
@@ -677,31 +841,113 @@ namespace TrustStar.Services.Implementations
                 if (u.FirstHealingMs < 0) u.FirstHealingMs = now;
                 u.LastHealingMs = now;
                 u.TotalHealing += healing;
-                if (isCrit && isLucky) { u.HealingCritLucky += healing; u.CountCritical++; u.CountLucky++; }
-                else if (isCrit) { u.HealingCritical += healing; u.CountCritical++; }
-                else if (isLucky) { u.HealingLucky += healing; u.CountLucky++; }
+                bool isTeamHealing = uid != targetUid;
+                if (isTeamHealing)
+                {
+                    u.TeamHealing += healing;
+                    if (u.FirstTeamHealingMs < 0) u.FirstTeamHealingMs = now;
+                    u.LastTeamHealingMs = now;
+                    u.TeamHpsWindow.Add((now, healing));
+                }
+                else
+                {
+                    u.SelfHealing += healing;
+                }
+                if (isCrit && isLucky) { u.HealingCritLucky += healing; }
+                else if (isCrit) { u.HealingCritical += healing; }
+                else if (isLucky) { u.HealingLucky += healing; }
                 else { u.HealingNormal += healing; }
                 u.HpsWindow.Add((now, healing));
 
                 var s = GetOrAddSkill(u, skillId);
                 s.Healing += healing;
-                s.HitCount++;
-                if (isCrit) s.CritCount++;
-                if (healing > s.MaxHit) s.MaxHit = healing;
+                if (isTeamHealing) s.TeamHealing += healing;
+                else s.SelfHealing += healing;
+                s.HealingHitCount++;
+                if (isCrit) s.HealingCritCount++;
+                if (healing > s.HealingMaxHit) s.HealingMaxHit = healing;
             }
         }
 
-        public void AddTakenDamage(long uid, long damage)
+        public void AddTakenDamage(long uid, long attackerUid, int skillId, long damage, long hpLessen, bool isCrit, bool isDead)
         {
             if (damage <= 0) return;
             long now = Environment.TickCount64;
+            long effectiveDamage = Math.Max(0, hpLessen);
+            bool isSelfDamage = attackerUid != 0 && attackerUid == uid;
             lock (_lock)
             {
                 if (_dummyCompleted) return;
                 _lastCombatActivityMs = now;
                 var u = GetOrAdd(uid);
-                u.TotalTakenDamage += damage;
-                u.TakenWindow.Add((now, damage));
+                bool withinDeathWindow = u.LastDeathMs >= 0 && now - u.LastDeathMs < DeathDedupWindowMs;
+                if (isSelfDamage)
+                {
+                    // 生命燃烧等自身技能掉血单独记录，不计入承伤排行与阵亡前最大受击；
+                    // 若自伤致死仍进入下方阵亡记录，保证死亡次数与原因不丢。
+                    u.SelfDamage += damage;
+                }
+                else
+                {
+                    u.TotalTakenDamage += damage;
+                    u.EffectiveTakenDamage += effectiveDamage;
+                    if (!withinDeathWindow)
+                    {
+                        if (damage > u.CurrentLifeMaxRawHitTaken)
+                            u.CurrentLifeMaxRawHitTaken = damage;
+                        if (effectiveDamage > u.CurrentLifeMaxEffectiveHitTaken)
+                            u.CurrentLifeMaxEffectiveHitTaken = effectiveDamage;
+                    }
+                    u.TakenWindow.Add((now, damage));
+
+                    if (!u.TakenSkills.TryGetValue(skillId, out var ts))
+                    {
+                        ts = new TakenSkillAgg();
+                        u.TakenSkills[skillId] = ts;
+                    }
+                    ts.RawDamage += damage;
+                    ts.EffectiveDamage += effectiveDamage;
+                    ts.HitCount++;
+                    if (damage > ts.MaxRawHit) ts.MaxRawHit = damage;
+                    if (effectiveDamage > ts.MaxEffectiveHit) ts.MaxEffectiveHit = effectiveDamage;
+                }
+
+                if (!isDead || withinDeathWindow) return;
+
+                u.LastDeathMs = now;
+                u.DeathCount++;
+                long lifeMaxRaw = Math.Max(u.CurrentLifeMaxRawHitTaken, damage);
+                long lifeMaxEffective = Math.Max(u.CurrentLifeMaxEffectiveHitTaken, effectiveDamage);
+                long combatStartMs = _dummyStartMs;
+                if (combatStartMs < 0)
+                {
+                    combatStartMs = long.MaxValue;
+                    foreach (var user in _users.Values)
+                    {
+                        if (user.FirstDamageMs >= 0 && user.FirstDamageMs < combatStartMs)
+                            combatStartMs = user.FirstDamageMs;
+                    }
+                    if (combatStartMs == long.MaxValue) combatStartMs = -1;
+                }
+                int combatSecond = combatStartMs >= 0 ? (int)Math.Max(0, (now - combatStartMs) / 1000) : 0;
+                u.Deaths.Add(new DeathAgg
+                {
+                    Index = u.DeathCount,
+                    CombatSecond = combatSecond,
+                    CauseSkillId = skillId,
+                    CauseName = skillId > 0 ? _catalog.GetSkillName(skillId) : "未知原因",
+                    FatalDamage = damage,
+                    FatalHpLoss = effectiveDamage,
+                    MaxHitBeforeDeath = lifeMaxRaw,
+                    MaxHpLossBeforeDeath = lifeMaxEffective,
+                    IsCrit = isCrit
+                });
+                if (lifeMaxRaw > u.MaxHitBeforeDeath) u.MaxHitBeforeDeath = lifeMaxRaw;
+                if (lifeMaxEffective > u.MaxHpLossBeforeDeath) u.MaxHpLossBeforeDeath = lifeMaxEffective;
+                if (u.Deaths.Count > MaxDeathsPerUser)
+                    u.Deaths.RemoveRange(0, u.Deaths.Count - MaxDeathsPerUser);
+                u.CurrentLifeMaxRawHitTaken = 0;
+                u.CurrentLifeMaxEffectiveHitTaken = 0;
             }
         }
 
@@ -862,6 +1108,8 @@ namespace TrustStar.Services.Implementations
 
                 var players = new List<PlayerStatData>(_users.Count);
                 long teamDamage = 0, teamHealing = 0, teamTakenDamage = 0;
+                int teamDeaths = 0;
+                long teamMaxHitBeforeDeath = 0;
                 double teamRtDps = 0, teamRtHps = 0, teamRtTakenDps = 0, teamMaxRtDps = 0;
                 long teamFirstMs = -1, teamLastMs = -1;
 
@@ -870,16 +1118,20 @@ namespace TrustStar.Services.Implementations
                     var u = kv.Value;
                     Purge(u.DpsWindow, now);
                     Purge(u.HpsWindow, now);
+                    Purge(u.TeamHpsWindow, now);
                     Purge(u.TakenWindow, now);
 
                     long rtDps = 0;
                     foreach (var e in u.DpsWindow) rtDps += e.Value;
                     long rtHps = 0;
                     foreach (var e in u.HpsWindow) rtHps += e.Value;
+                    long rtTeamHps = 0;
+                    foreach (var e in u.TeamHpsWindow) rtTeamHps += e.Value;
                     long rtTakenDps = 0;
                     foreach (var e in u.TakenWindow) rtTakenDps += e.Value;
                     u.RealTimeDps = rtDps;
                     u.RealTimeHps = rtHps;
+                    u.RealTimeTeamHps = rtTeamHps;
                     u.RealTimeTakenDps = rtTakenDps;
                     if (rtDps > u.MaxRealTimeDps) u.MaxRealTimeDps = rtDps;
                     if (rtHps > u.MaxRealTimeHps) u.MaxRealTimeHps = rtHps;
@@ -908,14 +1160,19 @@ namespace TrustStar.Services.Implementations
                     double totalHps = u.FirstHealingMs >= 0 && u.LastHealingMs - u.FirstHealingMs >= 1000
                         ? u.TotalHealing * 1000.0 / (u.LastHealingMs - u.FirstHealingMs)
                         : 0;
+                    double totalTeamHps = u.FirstTeamHealingMs >= 0 && u.LastTeamHealingMs - u.FirstTeamHealingMs >= 1000
+                        ? u.TeamHealing * 1000.0 / (u.LastTeamHealingMs - u.FirstTeamHealingMs)
+                        : 0;
 
                     if (u.TotalDamage == 0 && u.TotalHealing == 0 && u.TotalTakenDamage == 0) continue;
 
                     teamDamage += u.TotalDamage;
-                    teamHealing += u.TotalHealing;
+                    teamHealing += u.TeamHealing;
                     teamTakenDamage += u.TotalTakenDamage;
+                    teamDeaths += u.DeathCount;
+                    if (u.MaxHitBeforeDeath > teamMaxHitBeforeDeath) teamMaxHitBeforeDeath = u.MaxHitBeforeDeath;
                     teamRtDps += rtDps;
-                    teamRtHps += rtHps;
+                    teamRtHps += rtTeamHps;
                     teamRtTakenDps += rtTakenDps;
                     if (u.MaxRealTimeDps > teamMaxRtDps) teamMaxRtDps = u.MaxRealTimeDps;
                     if (u.FirstDamageMs >= 0)
@@ -939,12 +1196,17 @@ namespace TrustStar.Services.Implementations
                         SeasonLevel = u.SeasonLevel,
                         IsCurrentPlayer = CurrentPlayerUid == kv.Key.ToString(),
                         AvatarPath = _catalog.GetAvatarPath(kv.Key.ToString()),
+                        WillSkillIds = u.EquippedWillIds.Count > 0
+                            ? u.EquippedWillIds.ToArray()
+                            : u.ObservedWillIds.ToArray(),
                         RealTimeDps = rtDps,
                         MaxRealTimeDps = u.MaxRealTimeDps,
                         TotalDps = totalDps,
                         RealTimeHps = rtHps,
                         MaxRealTimeHps = u.MaxRealTimeHps,
                         TotalHps = totalHps,
+                        RealTimeTeamHps = rtTeamHps,
+                        TotalTeamHps = totalTeamHps,
                         DamageNormal = u.DamageNormal,
                         DamageCritical = u.DamageCritical,
                         DamageLucky = u.DamageLucky,
@@ -960,9 +1222,44 @@ namespace TrustStar.Services.Implementations
                         HealingLucky = u.HealingLucky,
                         HealingCritLucky = u.HealingCritLucky,
                         TotalHealing = u.TotalHealing,
+                        TeamHealing = u.TeamHealing,
+                        SelfHealing = u.SelfHealing,
                         TotalTakenDamage = u.TotalTakenDamage,
+                        EffectiveTakenDamage = u.EffectiveTakenDamage,
+                        SelfDamage = u.SelfDamage,
                         RealTimeTakenDps = rtTakenDps,
                         MaxRealTimeTakenDps = u.MaxRealTimeTakenDps,
+                        DeathCount = u.DeathCount,
+                        MaxHitBeforeDeath = u.MaxHitBeforeDeath,
+                        MaxHpLossBeforeDeath = u.MaxHpLossBeforeDeath,
+                        Deaths = u.Deaths
+                            .Select(d => new DeathRecordData
+                            {
+                                Index = d.Index,
+                                CombatSecond = d.CombatSecond,
+                                CauseSkillId = d.CauseSkillId,
+                                CauseName = d.CauseName,
+                                FatalDamage = d.FatalDamage,
+                                FatalHpLoss = d.FatalHpLoss,
+                                MaxHitBeforeDeath = d.MaxHitBeforeDeath,
+                                MaxHpLossBeforeDeath = d.MaxHpLossBeforeDeath,
+                                IsCrit = d.IsCrit
+                            })
+                            .ToList(),
+                        TakenSkills = u.TakenSkills
+                            .Select(ts => new TakenSkillStatData
+                            {
+                                SkillId = ts.Key,
+                                Name = _catalog.GetSkillName(ts.Key),
+                                Description = _catalog.GetSkillDescription(ts.Key),
+                                RawDamage = ts.Value.RawDamage,
+                                EffectiveDamage = ts.Value.EffectiveDamage,
+                                HitCount = ts.Value.HitCount,
+                                MaxRawHit = ts.Value.MaxRawHit,
+                                MaxEffectiveHit = ts.Value.MaxEffectiveHit
+                            })
+                            .OrderByDescending(ts => ts.RawDamage)
+                            .ToList(),
                         DamageSharePercent = 0,
                         Skills = u.Skills
                             .Select(sk => new SkillStatData
@@ -972,9 +1269,14 @@ namespace TrustStar.Services.Implementations
                                 Description = _catalog.GetSkillDescription(sk.Key),
                                 Damage = sk.Value.Damage,
                                 Healing = sk.Value.Healing,
-                                HitCount = sk.Value.HitCount,
-                                CritCount = sk.Value.CritCount,
-                                MaxHit = sk.Value.MaxHit
+                                TeamHealing = sk.Value.TeamHealing,
+                                SelfHealing = sk.Value.SelfHealing,
+                                DamageHitCount = sk.Value.DamageHitCount,
+                                DamageCritCount = sk.Value.DamageCritCount,
+                                DamageMaxHit = sk.Value.DamageMaxHit,
+                                HealingHitCount = sk.Value.HealingHitCount,
+                                HealingCritCount = sk.Value.HealingCritCount,
+                                HealingMaxHit = sk.Value.HealingMaxHit
                             })
                             .OrderByDescending(sk => sk.Damage)
                             .ThenByDescending(sk => sk.Healing)
@@ -989,22 +1291,24 @@ namespace TrustStar.Services.Implementations
                 {
                     players[i].Rank = i + 1;
                     if (teamDamage > 0) players[i].DamageSharePercent = players[i].TotalDamage * 100.0 / teamDamage;
-                    if (teamHealing > 0) players[i].HealingSharePercent = players[i].TotalHealing * 100.0 / teamHealing;
+                    if (teamHealing > 0) players[i].HealingSharePercent = players[i].TeamHealing * 100.0 / teamHealing;
                     if (teamTakenDamage > 0) players[i].TakenSharePercent = players[i].TotalTakenDamage * 100.0 / teamTakenDamage;
                 }
 
                 int combatSeconds = teamFirstMs >= 0 && teamLastMs >= teamFirstMs
                     ? (int)((teamLastMs - teamFirstMs) / 1000) : 0;
 
+                bool dummyRunning = _dummyEnabled && _dummyStartMs >= 0;
+                bool dummyCompleted = _dummyEnabled && _dummyCompleted;
                 var timer = new DummyTimerSnapshot
                 {
                     DurationSeconds = DummyTimerSeconds,
-                    IsRunning = _dummyStartMs >= 0 && !_dummyCompleted,
-                    IsCompleted = _dummyCompleted,
-                    ElapsedSeconds = _dummyStartMs >= 0 ? Math.Min(dummyElapsed, DummyTimerSeconds) : 0,
-                    RemainingSeconds = _dummyStartMs >= 0 ? Math.Max(0, DummyTimerSeconds - dummyElapsed) : DummyTimerSeconds,
-                    FrozenTotalDamage = _dummyCompleted ? teamDamage : 0,
-                    FrozenTotalDps = _dummyCompleted && _dummyStartMs >= 0
+                    IsRunning = dummyRunning && !_dummyCompleted,
+                    IsCompleted = dummyCompleted,
+                    ElapsedSeconds = dummyRunning ? Math.Min(dummyElapsed, DummyTimerSeconds) : 0,
+                    RemainingSeconds = dummyRunning ? Math.Max(0, DummyTimerSeconds - dummyElapsed) : DummyTimerSeconds,
+                    FrozenTotalDamage = dummyCompleted ? teamDamage : 0,
+                    FrozenTotalDps = dummyCompleted && _dummyStartMs >= 0
                         ? teamDamage * 1000.0 / Math.Max(1, now - _dummyStartMs) : 0
                 };
 
@@ -1083,6 +1387,8 @@ namespace TrustStar.Services.Implementations
                     TeamRealtimeHps = teamRtHps,
                     TeamRealtimeTakenDps = teamRtTakenDps,
                     TeamMaxRealtimeDps = teamMaxRtDps,
+                    TeamTotalDeaths = teamDeaths,
+                    TeamMaxHitBeforeDeath = teamMaxHitBeforeDeath,
                     CurrentPlayerUid = CurrentPlayerUid,
                     CombatDurationSeconds = combatSeconds,
                     Players = players,

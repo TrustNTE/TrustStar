@@ -1,7 +1,7 @@
 # TrustStar 项目复用指南
 
 > 适用项目：`TrustStar`（《星痕共鸣》伤害统计与队伍辅助工具）  
-> 文档日期：2026-12-28  
+> 文档日期：2026-12-31  
 > 项目类型：Windows x64 / .NET 8 / WPF / MVVM / 原生 C++ 混合方案  
 > 适用对象：首次接手项目、二次开发、抽取模块到其他项目、负责打包发布的开发者
 
@@ -148,10 +148,248 @@ _log.LogError("模板文件缺失，当前自动化流程已停止。");
 
 ---
 
+## UI 线程与窗口拖动硬性规范（开发者和 AI 必须遵守）
+
+> 本节是 UI 响应性与窗口交互的最高优先级约定，优先于历史代码写法。所有代码生成、修改和审查均必须遵守；窗口、页面、ViewModel、服务、定时器和后台任务无一例外。
+
+### 一句话原则
+
+**严禁任何形式的 UI 线程阻塞：耗时 IO、网络、计算和外部等待一律异步化或移出 UI 线程；窗口拖动不得进入同步模态阻塞，拖动期间暂停高频刷新和定时器，松手后恢复并只补一次最新数据。**
+
+### 1. UI 线程通用非阻塞红线
+
+- **UI 线程只负责界面工作**：布局、数据绑定、轻量属性更新与短时 UI 状态切换。任何执行时间可能超过一帧预算（约 16 ms）或取决于外部资源速度的操作，都不得在 UI 线程同步执行。
+- **禁止在 UI 线程（含 ViewModel 命令、属性 setter、窗口事件、`DispatcherTimer.Tick`）使用以下写法**：
+  - 对 `Task` / `ValueTask` 调用 `.Result`、`.Wait()`、`.GetAwaiter().GetResult()`，或用 `Task.WaitAll` / `Task.WhenAll(...).Result` 同步等待异步流程；
+  - `Thread.Sleep` 做延迟、轮询或节流；
+  - 同步大文件/配置/日志读写、同步网络请求或下载、大包解压与全量哈希计算、循环 OCR/模板匹配、原生模组组合计算、`Process.WaitForExit()`；
+  - 持锁等待慢速外部资源（如持锁做 IO 或跨线程调用外部回调），形成锁竞争或锁序倒置。
+- **必须采用的做法**：
+  - `async` / `await` 全链路贯通，命令、服务和生命周期传递 `CancellationToken`（关联窗口关闭、页面离开、任务停止与用户取消），为外部请求设置合理超时；
+  - 文件、流、网络、HTTP 使用真正的异步 API（如 `FileStream` 异步读写、`HttpClient` 异步接口并传 `CancellationToken`），不要“同步方法套 `Task.Run` 假装异步 IO”；
+  - 纯 CPU 密集计算通过 `Task.Run(..., cancellationToken)` 放到线程池，计算内部响应取消；服务层不需要回到 UI 上下文时使用 `ConfigureAwait(false)`，只有更新 UI/绑定属性时才回到 UI 线程（自然 `await` 上下文或 `Dispatcher.BeginInvoke`）；
+  - `DispatcherTimer.Tick` 与 UI 事件处理器必须短平快，并加重入保护（如布尔运行标志或 `SemaphoreSlim.WaitAsync(0)` 非阻塞抢占）；重活先退出 UI 回调，处理完只派发合并后的最新快照；
+  - 后台线程需要刷新 UI 优先用 `Dispatcher.BeginInvoke`；严禁“后台线程 `Dispatcher.Invoke` 同步等 UI、同时 UI 线程又在同步等该后台任务”的死锁组合；
+  - `async void` 只允许用于 XAML/控件事件处理器，且方法体必须自行用 `try-catch` 兜底具体异常并记录，不得把异常直接抛到 Dispatcher 导致进程崩溃。禁止在 `Task.Run` 中直接创建或操作依赖 UI 线程的 WPF `DispatcherObject`；跨线程共享仅限已冻结（如冻结的 `Freezable`）或文档明确允许跨线程访问的对象。
+- **模态对话框不等于可以夹杂阻塞调用**：WPF `ShowDialog()` 会运行嵌套消息循环，本身不同于 `DragMove()` 造成的 UI 冻结；但它只能展示已经加载完成的内容并等待用户交互，调用前后不得同步执行文件/网络 IO 或重计算，后台自动化状态机也不得依赖模态对话框等待来推进。
+- **验收视角**：慢磁盘/文件占用、网络超时、大图 OCR、模组批量计算、连续切页、拖动窗口、取消任务和关闭窗口时，界面都必须能继续响应鼠标键盘、重绘和关闭。
+
+### 2. 窗口拖动禁止的写法
+
+- 禁止在窗口标题栏/顶栏 `MouseLeftButtonDown` 里调用 WPF `Window.DragMove()`。
+- 禁止使用 `SendMessage(WM_NCLBUTTONDOWN, HTCAPTION)` 等会阻塞调用线程直到鼠标松开的同步拖动循环。
+- 禁止拖动期间持续向 Dispatcher 派发排行/列表刷新任务，再在 UI 回调里才判断是否暂停；这样任务仍会在队列中积压，松手后集中爆发。
+
+### 3. 窗口拖动标准做法（参考 `Views/Windows/RankingWindow.xaml.cs`）
+
+1. `MouseLeftButtonDown`：过滤掉按钮点击和双击最大化后，`CaptureMouse()` 捕获鼠标，记录 `GetCursorPos` 与 `GetWindowRect` 的起始位置。
+2. `MouseMove`：直接把光标位移加到起始窗口坐标，用 `SetWindowPos(hwnd, IntPtr.Zero, x, y, 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE)` 移动窗口；全程不进入阻塞式拖动循环。
+3. `MouseLeftButtonUp` / `LostMouseCapture`：统一调用结束拖动逻辑，释放鼠标捕获。
+4. 拖动开始前暂停高频任务：暂停数据刷新（例如 `RankingViewModel.SetRefreshPaused(true)`）和点击穿透/命中测试定时器；暂停标志要在数据源派发前拦截（`volatile` 字段），不能让 `Dispatcher.BeginInvoke` 继续堆任务。
+5. 拖动结束后恢复：解除暂停、按当前光标位置恢复点击穿透检测、重新启动定时器，并只补一次最新快照；拖动中即使窗口关闭或异常中断（用 `finally` 保证）也要恢复暂停状态，避免刷新永久停住。
+
+### 4. 透明窗口注意事项
+
+- `AllowsTransparency="True"` + `WindowStyle="None"` 的 WPF 透明分层窗口合成成本明显高于普通窗口；拖动/调整大小期间不要做逐帧全量重排（例如逐帧重算字体缩放、列宽、重建 DataGrid 行）。
+- 可拖动透明窗口禁止把拖动处理写成同步模态循环；否则数据更新和穿透检测全部被堵到松手后，表现为拖动卡顿、延迟和“松手才刷新”。
+
+---
+
+## 代码健壮性、异常处理与零警告硬性规范（开发者和 AI 必须遵守）
+
+> 本节是新增与修改代码的交付底线，优先于历史代码写法和上游示例。历史代码中的吞异常、忽略空值或未处理越界写法，不构成新代码照搬的理由。
+
+### 一句话原则
+
+**所有生成或修改的代码必须覆盖空值、参数越界、IO 异常三类边界；用 `try-catch` 做明确、可追踪的异常处理而非吞错；.NET 8 环境下编译必须零警告。**
+
+### 1. 三类边界必须显式覆盖
+
+1. **空值（Null）**：
+   - 覆盖可空引用、可空入参、反序列化返回空对象/缺字段、集合本身为 `null`、集合内部元素为 `null`、字典键缺失、`Span`/`Memory` 为空，以及 Win32 句柄/指针为 `IntPtr.Zero` 等情况。
+   - 保持 `<Nullable>enable</Nullable>` 语义真实：该可空的类型标 `?`，调用方负责收窄；公共入口用 `ArgumentNullException.ThrowIfNull`、`ArgumentException.ThrowIfNullOrWhiteSpace` 或明确的参数校验失败结果做 fail-fast。
+   - **禁止**为消除 CS86xx 警告而滥用 `!`（null-forgiving）或 `default!` 掩盖潜在空引用。对空集合与 `null` 入参是“返回空快照/跳过”还是“抛参数异常”，必须按接口契约统一，不能时而崩溃时而静默返回。
+2. **参数越界（Out of range / out of bounds）**：
+   - 覆盖数组与列表索引、切片起点/长度/偏移、数量与容量上限、百分比/阈值/超时/间隔上下限、枚举未定义值、ROI 负坐标或超出帧宽高、P/Invoke 缓冲区长度与原生接口约束。
+   - 入口显式做范围检查（如 `ArgumentOutOfRangeException.ThrowIfNegative` / `ThrowIfNegativeOrZero` / `ThrowIfGreaterThan` 或等价 `if` 检查并抛 `ArgumentOutOfRangeException`），不得让越界参数流入原生 C++ 层、非托管缓冲区、数组拷贝或真实鼠标键盘坐标。
+   - 区分两类来源：**调用方代码传错参数**默认抛参数异常 fail-fast；**用户配置文件/外部数据的非法值**按 `ConfigService` 既有规则夹取（Clamp）、迁移或回退默认值，不能让整个进程启动即崩。读取/迁移异常按事实记录 WARN/ERROR；单字段常规夹取沿用现有日志策略，避免逐字段刷告警。
+   - 参考既有契约：`native/ModuleOptimizer` 限制组合数 1～6、模组最多 4095、结果最多 1000、工作线程 1～64，业务层当前只接受 4、5、6 模组组合；改动相关逻辑必须同步校验两侧边界。
+3. **IO 异常（I/O）**：
+   - 必须考虑文件/目录不存在（`FileNotFoundException`、`DirectoryNotFoundException`）、权限不足或被拒绝（`UnauthorizedAccessException`）、文件被占用/磁盘满/读写失败/流提前结束（`IOException` 及其子类）、路径过长或非法（`PathTooLongException` 等），以及配置文件损坏（如 `JsonException`）。
+   - 流、句柄、Reader/Writer 必须用 `using` / `await using` 释放；异步读写传递 `CancellationToken`；覆盖保存沿用项目现有“写临时文件成功后原子替换”的模式，避免留下半写文件。
+   - 读取失败时按业务契约明确降级或中止：保留旧有效配置、返回明确失败结果或向上抛出，不得把损坏/空文件悄悄当成合法默认配置覆盖回磁盘。
+
+### 2. 用 try-catch 明确处理，严禁吞错
+
+- **在有能力处理异常的边界捕获具体异常类型**，按“最具体在前、最宽泛在后”排列；能用参数校验在入口消除的错误，不要靠大范围 `try-catch` 事后补救。
+- **严禁吞错**，包括但不限于：
+  - 空块 `catch { }` 或仅 `catch { return null; }` / `return false;` / `return default;` 而不留下任何 WARN/ERROR 事实记录或明确契约说明；
+  - 捕获异常后照常写“操作成功”的 INFO、照常推进状态机或把失败结果标记为成功；
+  - 捕获后只写 DEBUG 就丢弃会影响业务继续执行的故障，或者把 `OperationCanceledException` 当作普通错误无限重试。
+- 捕获后的处理必须清晰落在以下一种或多种语义上，且**调用方契约可预期**：
+  1. **恢复并降级**：记录 WARN/ERROR（含模块与操作上下文），返回文档化的安全结果，保证状态一致；
+  2. **语义转换**：抛出携带业务上下文的异常（`throw new XxxException("上下文说明", ex);`），保留 `InnerException`；
+  3. **向上传递**：`throw;` 原样抛出以保留原始堆栈（禁止 `throw ex;` 重置堆栈）。
+- `catch (Exception ex)` 宽泛捕获只允许出现在**最外层进程、独立后台任务宿主、UI 命令/事件兜底边界**，且必须满足：不吞错（记录 ERROR）、不伪造成功、清理或隔离受影响状态、不让进程/任务无声挂死。普通业务方法不得用宽泛捕获替代具体异常处理。
+- **取消与清理**：
+  - 先单独处理 `catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)`（清理后原样 `throw;` 或由任务入口按正常取消流程收尾），不记 ERROR、不触发失败重试；
+  - 释放按住的键、撤销临时置顶、释放帧/`Mat`/原生内存/租约、恢复 UI 暂停标志等清理动作必须放进 `finally` 或 `using` / `await using`，不能只写在 `try` 末尾；
+  - 后台任务（含 fire-and-forget 包装）必须内部自捕获并观察异常，禁止裸 `_ = SomeAsync()` 让异常逃逸后无人知晓；若确需 fire-and-forget，封装专门的托管方法并在内部记录异常。
+
+示例（仅示范异常边界与写法，日志文案与级别仍需符合本文日志硬性规范）：
+
+```csharp
+public async Task<string> ReadTextFileAsync(
+    string path,
+    ILogService log,
+    CancellationToken cancellationToken = default)
+{
+    ArgumentException.ThrowIfNullOrWhiteSpace(path);
+    ArgumentNullException.ThrowIfNull(log);
+
+    try
+    {
+        // 路径规范化也放入 try：PathTooLongException 等 IO 相关异常同样明确记录。
+        string fullPath = Path.GetFullPath(path);
+        await using var stream = new FileStream(
+            fullPath, FileMode.Open, FileAccess.Read, FileShare.Read,
+            bufferSize: 8192, useAsync: true);
+        using var reader = new StreamReader(stream);
+        return await reader.ReadToEndAsync(cancellationToken).ConfigureAwait(false);
+    }
+    catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+    {
+        throw; // 取消不是故障：保留取消语义，不记 ERROR，由上层按取消流程处理
+    }
+    catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+    {
+        // 明确记录失败事实与级别，保留异常信息，不吞错、不伪造成功；堆栈放 DEBUG。
+        log.LogError($"[文件] 读取失败：{ex.GetType().Name}: {ex.Message}");
+        log.LogDebug($"[文件] 读取异常详情：{ex}");
+        throw;
+    }
+}
+```
+
+> 示例不授权新增任何 INFO：作者未定义的 INFO 仍须先确认输出位置、具体文案和触发时机。WARN / ERROR 只记录真实发生的异常与状态，不虚构动作结果。
+
+### 3. .NET 8 环境编译零警告
+
+- 主程序、共享库、更新器与新增测试项目均保持 `<Nullable>enable</Nullable>`，在 .NET 8 SDK 下执行：
+  - `dotnet build .\TrustStar.sln -c Debug`：**0 Warning(s)，0 Error(s)**；
+  - `dotnet build .\TrustStar.sln -c Release`：**0 Warning(s)，0 Error(s)**。
+- 必须清理本次改动引入（或交付范围内）的全部编译器与代码分析警告：可空警告（CS86xx）、未等待异步调用（CS4014）、没有 `await` 的 `async` 方法（CS1998）、未使用字段/变量、过时 API（`Obsolete`）及 P/Invoke 平台兼容警告；缺少返回路径（CS0161）等编译错误同样必须清零。
+- **不得靠压制手段伪造零警告**：不得擅自扩大 `<NoWarn>`（项目现有 `CA1416;WFAC010` 基线保持不动，不得以此豁免新代码）、新增 `#pragma warning disable`、滥用 `!` / `default!` 或随意丢弃返回值 `_ =` 来掩盖问题。
+- 测试代码同样适用零警告标准；禁止出现编译警告后声称“能跑就行”。
+- 若遇到第三方包或存量范围外代码导致的告警、或清零警告需要变更公共接口契约，**必须主动询问作者**，不得自行降低标准或大范围关闭规则。
+
+---
+
+## 单元测试与异常分支验证硬性规范（开发者和 AI 必须遵守）
+
+> 本节定义核心逻辑的自动化测试交付要求。“仓库当前没有测试工程”只是现状描述，不是免写测试的理由。
+
+### 一句话原则
+
+**每段新增或修改的核心逻辑，都必须有对应的自动化单元测试，覆盖正常路径以及空值、参数越界、IO 异常和其余异常分支；未运行测试不得声称测试通过。**
+
+### 1. 必须补测试的范围
+
+核心逻辑包括但不限于：协议解码与流重组边界、DPS/HPS 与统计计算、配置校验/迁移/损坏恢复、路径安全与文件读写、模组筛选/评分参数与原生封送映射、更新清单/哈希/令牌/版本比较、自动化状态机的状态转移/超时/重试/取消与兜底逻辑。
+
+纯逻辑应优先抽成不依赖 WPF `Dispatcher`、静态服务定位器、真实游戏窗口或原生 DLL 的纯函数或可注入接口服务，再编写单元测试；不要为了方便测试把 UI 控件逻辑复制一遍测试“假逻辑”。
+
+### 2. 覆盖矩阵与断言要求
+
+每段核心逻辑至少具备以下测试用例（不适用的项须能说明理由，不能无理由省略）：
+
+| 分支类别 | 必须验证的内容示例 |
+|---|---|
+| 正常主路径 | 合法典型输入、边界内的最小/最大值，输出和状态变更符合契约 |
+| 空值边界 | `null` 入参、`null`/空集合、集合含 `null` 元素、反序列化缺失字段、空缓冲区/空帧 |
+| 参数越界 | 负索引、`Index == Length`、超大长度、非法枚举值、超上限/低于下限参数、ROI 超出图像宽高、原生参数越界（不崩溃且不进入原生层） |
+| IO 异常 | 文件不存在、目录不存在、文件被占用/无权限、损坏的 JSON/数据流、磁盘写入失败（可用受控模拟或受限临时路径构造） |
+| 其余异常与取消 | 业务自定义异常转换、`InnerException` 与 `throw;` 堆栈保留、`OperationCanceledException` 取消不记故障且执行清理 |
+| 异常副作用 | 失败后无半写文件/半提交状态、锁与信号量已释放、按键抬起或租约释放、UI 暂停标志恢复、日志级别符合事实 |
+
+- 断言要检查**具体异常类型与关键副作用**（如 `Assert.Throws<T>` / `await Assert.ThrowsAsync<T>`、返回结果、文件内容未损坏、fake 调用次数），禁止只写空断言、恒真断言（`Assert.True(true)`）或仅判断“没抛异常”。
+- 修复缺陷时，优先先补一条能复现原缺陷的失败测试，再实施修复并确认测试转绿。
+
+### 3. 测试工程与目录约定
+
+仓库当前未内置测试项目。首次为核心逻辑补测试时，按以下方式建立测试基座：
+
+1. 新建 `tests/TrustStar.Tests/TrustStar.Tests.csproj`，推荐 **xUnit**（`xunit` + `xunit.runner.visualstudio` + `Microsoft.NET.Test.Sdk`），并执行 `dotnet sln .\TrustStar.sln add .\tests\TrustStar.Tests\TrustStar.Tests.csproj` 纳入解决方案。
+2. 目标框架：纯托管逻辑（如 `TrustStar.Shared` 或抽离出的纯业务类）优先 `net8.0`；确需引用 WPF 类型时使用 `net8.0-windows10.0.22621.0`（必要时 `<UseWPF>true</UseWPF>`），且测试本身避免依赖 UI 消息泵。`<Nullable>enable</Nullable>` 必须开启并保持零警告。
+3. 被测项目若引用主程序 `TrustStar.csproj` 会触发原生 DLL 构建目标，应优先通过抽取可测试纯逻辑降低对重型项目依赖；确需直接引用主项目或触发原生构建，先确认环境具备 MSVC 工具链，不可用时报给作者。
+4. 外部依赖通过构造函数接口注入 fake/stub；IO 测试使用每次运行独立的临时目录（例如 `Path.Combine(Path.GetTempPath(), "TrustStar.Tests", Guid.NewGuid().ToString("N"))`），并在 `finally` / `Dispose` 中清理，严禁读写真实用户 `config.json`、`Logs/`、`UserData/` 或本机抓包。
+5. 测试必须可重复、无外部副作用：不依赖管理员权限、在线游戏、真实抓包网卡或固定时长的 `Thread.Sleep` 竞态；用可取消令牌、受控时钟或可控信号同步异步流程。
+
+### 4. 执行与如实汇报
+
+```powershell
+# 零警告编译检查
+dotnet build .\TrustStar.sln -c Debug
+dotnet build .\TrustStar.sln -c Release
+
+# 执行自动化单元测试
+dotnet test .\TrustStar.sln -c Debug
+# 也可单独指定测试项目
+dotnet test .\tests\TrustStar.Tests\TrustStar.Tests.csproj -c Debug
+```
+
+- 未实际执行测试，或执行失败、被跳过，**不得汇报“测试已通过”**。汇报时给出实际运行的命令、通过/失败/跳过数量和关键失败摘要。
+- 因本机缺少工具链、原生依赖、SDK 版本或权限导致测试无法运行时：如实说明阻塞命令、错误原文和已排查内容，并**主动询问作者**如何处理；不得通过删除测试、`[Fact(Skip = ...)]` 无理由跳过或弱化断言来伪造绿灯。
+
+---
+
+## 主动沟通与作者确认硬性规范（开发者和 AI 必须遵守）
+
+### 一句话原则
+
+**能从仓库核实的事实先自己查证；一旦遇到问题、信息不足、规则冲突或意图不明，必须主动问作者，禁止靠猜测实现、隐瞒故障或反复盲改。**
+
+### 1. 必须先自查再提问
+
+提问前先阅读相关源码、接口定义、项目文档和已有测试，能直接从代码或配置确认的事实（如方法签名、注册生命周期、现有字段名）自行查清，不要把查证成本转嫁给作者。
+
+### 2. 必须主动问作者的场景（不得自行拍板）
+
+- **需求或行为边界不清**：异常的兜底策略（重试 / 降级 / 回退默认值 / 中止流程）、合法参数范围、超时与重试次数、并发互斥粒度、用户提示方式没有明确依据。
+- **规范或实现冲突**：本文、`AGENTS.md`、内置文档与当前代码互相矛盾，或修复一个问题必须突破另一条硬性规范（含截图引擎门槛、日志级别等）。
+- **扩大改动范围或破坏兼容**：需要修改公共接口/事件契约、配置 JSON 结构且不兼容旧文件、C ABI（结构体/函数签名）、更新器令牌或哈希校验规则、DI 全局生命周期。
+- **降低质量底线**：需要压制编译警告（改 `<NoWarn>` / `#pragma`）、因历史耦合无法为核心逻辑写单元测试而需要大范围重构、需要删除/跳过既有校验或测试。
+- **INFO 日志新增**：继续严格执行日志规范——新增作者未定义的 INFO，必须先确认**输出位置、具体文案、动作成功后还是调用后输出**。
+- **问题无法解决或环境受阻**：编译错误、单测失败、原生 DLL 构建失败、UI 死锁/卡顿根因不明，经过针对性排查后仍不能定位；**同一个问题连续尝试 2 次仍无实质进展**时必须停下来问作者，禁止无限换写法试错。
+- **高风险或外部副作用操作**：删除/覆盖用户配置与数据、上传抓包或日志、执行不可信 Shell 脚本、绕过签名或安全校验、修改签名密钥等。
+- **验证条件缺失**：需要游戏实机、特定分辨率/场景、管理员环境、Npcap/MSVC 工具链或隐私样本才能完成的验收，而当前环境不具备时。
+
+### 3. 提问的质量标准
+
+一次合格的提问应包含以下四要素，让作者能直接做决策：
+
+1. **问题定位**：涉及的功能与文件位置（`路径:行号`）、期望行为 vs 实际行为；
+2. **事实与证据**：关键报错原文（去除密钥和隐私）、最小复现条件或测试结果摘要；
+3. **已尝试与结论**：自己查过什么、试过哪 1～2 种方案、为什么未解决（避免作者给出已排除的方案）；
+4. **可选方案与明确问题**：给出 2～3 个可行选项、各自代价/影响并标明推荐项，最后列出需要作者确认的具体问题。
+
+禁止行为：只丢一句“跑不起来怎么办”；伪造“作者之前同意过”；未经确认把未决决策按自己的猜测写进主分支代码；擅自降低验收标准后宣称完成。
+
+### 4. 等待回复与确认后的落地
+
+- 等待作者回复期间，与未决决策无依赖、不会产生返工或破坏现有行为的安全工作可以继续；**依赖该决策的实现不得擅自落地**。
+- 作者明确答复后，严格按答复执行，并将关键契约、范围限制和异常策略同步落实到代码注释、单元测试和相关文档中，避免下次重复歧义。
+
+---
+
 ## 目录
 
 - [日志功能硬性规范（开发者和 AI 必须遵守）](#日志功能硬性规范开发者和-ai-必须遵守)
 - [功能入口与启停判断硬性规范（开发者和 AI 必须遵守）](#功能入口与启停判断硬性规范开发者和-ai-必须遵守)
+- [UI 线程与窗口拖动硬性规范（开发者和 AI 必须遵守）](#ui-线程与窗口拖动硬性规范开发者和-ai-必须遵守)
+- [代码健壮性、异常处理与零警告硬性规范（开发者和 AI 必须遵守）](#代码健壮性异常处理与零警告硬性规范开发者和-ai-必须遵守)
+- [单元测试与异常分支验证硬性规范（开发者和 AI 必须遵守）](#单元测试与异常分支验证硬性规范开发者和-ai-必须遵守)
+- [主动沟通与作者确认硬性规范（开发者和 AI 必须遵守）](#主动沟通与作者确认硬性规范开发者和-ai-必须遵守)
 - [1. 项目能力与复用边界](#1-项目能力与复用边界)
 - [2. 技术栈与工程结构](#2-技术栈与工程结构)
 - [3. 新机器快速启动](#3-新机器快速启动)
@@ -207,7 +445,7 @@ _log.LogError("模板文件缺失，当前自动化流程已停止。");
 - 这不是通用的明文 Protobuf 工程；`GameProto.cs` 是针对当前协议字段的手工解码实现。
 - JS 脚本不是 Node.js 脚本，不能直接使用 npm、`require`、任意文件系统或网络 API。
 - 截图、OCR、模板、协议常量都可能随游戏版本变化，不能把“编译成功”当成“游戏内功能有效”。
-- 仓库当前没有独立自动化测试项目，核心协议和业务需要构建验证加实机回归。
+- 仓库基线当前未内置独立自动化测试项目；但按本文「单元测试与异常分支验证硬性规范」，新增或修改核心逻辑必须补自动化单元测试（必要时新建测试工程），核心协议和业务在单测之外仍需实机回归。
 
 ---
 
@@ -343,9 +581,11 @@ config.childsession.json
 Set-Location 'D:\星痕共鸣\TrustStar'
 dotnet --list-sdks
 dotnet restore .\TrustStar.sln
-dotnet build .\TrustStar.sln -c Debug
+dotnet build .\TrustStar.sln -c Debug   # 必须 0 Warning(s)、0 Error(s)
 dotnet run --project .\src\TrustStar\TrustStar.csproj
 ```
+
+新增或修改核心逻辑后，还须按「单元测试与异常分支验证硬性规范」运行 `dotnet test` 验证单元测试与异常分支。
 
 若从其他目录执行，将路径替换为实际仓库路径。主程序会请求 UAC；如果网卡枚举或桌面分身失败，优先确认终端和程序是否具备管理员权限。
 
@@ -731,7 +971,7 @@ Assets/Data/DungeonMonitor/Dungeons/<副本名>/
 
 旧配置值「暂停并等待 / 自动切回游戏并继续」以及其它非法值由 `ConfigService.Load` 统一升级为默认「临时置顶」；策略实时读取配置，运行中切换立即生效。
 
-接口用法（cv2 模板识别后点击/按键的典型业务）：
+接口用法（cv2 模板识别后点击/按键的典型业务）。`Acquire`、`TryPressKey`、`TryClickWindow` 等调用可能等待前台或输入租约，**只能在自动化后台流程中执行**；UI 命令必须通过异步流程卸载并传递取消令牌，不得在 UI 线程直接调用：
 
 ```csharp
 public class MyAutomation
@@ -751,11 +991,24 @@ public class MyAutomation
 需要连续动作（按住→延迟→抬起、拖拽）时用租约把整段包住，结束自动释放：
 
 ```csharp
+// 调用方已确保这里是 async 后台方法；holdMs 的合法范围沿用配置契约。
+if (holdMs is < 5 or > 500)
+    throw new ArgumentOutOfRangeException(nameof(holdMs));
+
 using ForegroundInputLease? lease = _guard.Acquire(hwnd, ct);
 if (lease == null) return; // 本次不执行
-Win32Input.KeyDown(vk);
-Thread.Sleep(holdMs);
-Win32Input.KeyUp(vk);
+
+try
+{
+    Win32Input.KeyDown(vk);
+    // 可取消异步等待，禁止用 Thread.Sleep 阻塞当前线程。
+    await Task.Delay(holdMs, ct).ConfigureAwait(false);
+}
+finally
+{
+    // 取消、延迟异常或按下结果未知时也必须抬起；抬起失败继续走输入故障锁。
+    Win32Input.KeyUp(vk);
+}
 // using 结束：自动释放临时置顶（不归还焦点）
 ```
 
@@ -858,7 +1111,7 @@ Win32Input.KeyUp(vk);
 - 玩家头像：放入运行目录 `Assets/Avatars/`，命名为 `{UID}.png`、`jpg`、`jpeg`、`webp` 或 `bmp`。
 - 问答语音：`Assets/Data/softball/voice/` 下放 `correct.*` 和 `wrong.*`；缺失时可回退系统 TTS。
 - 副本语音：优先放各副本自己的 `voice/` 目录。
-- 软件内文档：放 `Assets/Docs/*.md`（csproj 通配复制，新增 md 不用改 csproj），由内置文档阅读器打开。**写作样式与「文档」按钮的调用接线方法见根目录 `AGENTS.md` 第 7 章**：完整指南用 `DocViewerWindow.ShowDoc(标题, 文件名, 兜底提示)` 或 `IWindowService.ShowDocViewerDialog`，简短说明用 `_dialog.ShowInfo`；样式以 `mouse-drive.md`、`hotkey-guide.md` 为样板。
+- 软件内文档：放 `Assets/Docs/*.md`（csproj 通配复制，新增 md 不用改 csproj），由内置文档阅读器打开。**写作样式与「文档」按钮的调用接线方法见根目录 `AGENTS.md` 第 7 章**：新增/修改代码采用异步读取文件后经 `IWindowService.ShowDocViewerDialog` 展示；`DocViewerWindow.ShowDoc` 是含同步磁盘读取的存量便捷入口，不得作为非阻塞范例直接照搬；简短说明用 `_dialog.ShowInfo`；样式以 `mouse-drive.md`、`hotkey-guide.md` 为样板。
 - 活动、主界面、自救模板：放 `Assets/RealtimeTriggers/` 对应子目录，并同步代码中的模板目录和 ROI 约定。
 
 第三方游戏图标、字体、语音和素材的版权不因仓库代码采用 MIT 就自动转为 MIT。公开复用或再分发前应单独确认授权。
@@ -879,8 +1132,8 @@ Win32Input.KeyUp(vk);
 6. 在 `ServiceCollectionExtensions.AddStarTrustServices()` 注册服务、ViewModel 和 View。
 7. 在 `Views/MainWindow.xaml` 添加导航项；独立弹窗则参考伤害排行，不必设置 `TargetPageType`。
 8. 如需启动即运行，在 `App.xaml.cs` 显式解析服务；不要依赖“用户打开过页面”作为初始化条件。
-9. 添加日志、配置默认值和异常处理。
-10. 构建并做页面切换、重复打开、退出和配置恢复验证。
+9. 添加日志、配置默认值和异常处理：显式覆盖空值、参数越界、IO 异常，`try-catch` 不得吞错（见顶部「代码健壮性、异常处理与零警告硬性规范」）。
+10. 页面命令与 ViewModel 耗时操作全异步并支持取消，严禁 UI 阻塞；为核心逻辑补覆盖异常分支的单元测试，做零警告构建并执行 `dotnet test`，再做页面切换、重复打开、退出和配置恢复验证。
 
 DI 示例：
 
@@ -901,7 +1154,8 @@ services.AddTransient<MyFeaturePage>();
 5. 明确事件所在线程，并由订阅方负责 UI 调度。
 6. 在换场景、停止抓包和 `Clear()` 时清理旧状态。
 7. 对实体增量维护有界缓存和过期清理，避免字典无限增长。
-8. 使用实机样本验证粘包、拆包、乱序、Zstd 和场景切换。
+8. 按顶部单测规范为解码、流重组和增量处理补单元测试，覆盖空缓冲区、截断/非法长度、乱序边界、解压/解码异常及失败后状态清理。
+9. 使用实机样本验证粘包、拆包、乱序、Zstd 和场景切换；实机回归不能替代异常分支单测。
 
 不要只用一个“理想完整包”验证解析器。现有实现大量处理的是分片、乱序、连接切换和字段增量，这些才是稳定性的关键。
 
@@ -915,6 +1169,7 @@ services.AddTransient<MyFeaturePage>();
 - 1080P 标准帧与实际点击坐标转换。
 - `ICaptureBusinessModule.StopForCaptureEngineStopped()`。
 - 自动化任务互斥、取消令牌、停止时释放按键。
+- 核心状态机、重试/取消和兜底逻辑必须按顶部单测规范补单元测试，覆盖空帧/空模板、ROI 越界、IO/识别异常、取消与资源释放；实机回归不替代异常分支单测。
 - 游戏不在前台时的策略：统一走 `IForegroundInputGuard`（见 6.8）。
 - 点击后若需确认按钮生效：按 6.9 用 `IClickEffectVerifier` / `ClickEffectWatch` 以点击后的新帧做效果校验，不要靠固定 `Thread.Sleep` 或单次旧帧判断。
 - 模板缺失、ROI 越界、OCR 失败和识别超时。
@@ -925,6 +1180,7 @@ services.AddTransient<MyFeaturePage>();
 ### 8.4 新增配置和日志
 
 - 配置写入 `AppConfig`，非法值处理写入 `ConfigService`。
+- 配置校验、迁移和保存恢复等核心逻辑必须补单元测试：覆盖 `null`/缺字段、非法范围、文件缺失/占用/损坏 JSON、写入失败不破坏旧文件及取消清理；IO 测试使用独立临时目录，不触碰真实用户配置。
 - 业务前缀保持统一，例如 `[DPS]`、`[UPDATE]`、`[模组计算]`，便于检索。
 - 高频抓包用 PKT，高频副本用 DUNGEON，逐帧诊断不要默认写 INFO。
 - 模板名称、命中情况、相似度、阈值、ROI、目标详情和所有坐标统一进入 DEBUG。
@@ -1174,17 +1430,18 @@ Release 更新器必须走签名令牌。线上只允许白名单中的 HTTPS �
 
 ## 11. 测试与验收清单
 
-### 11.1 构建级检查
+### 11.1 构建与单元测试检查
 
 ```powershell
 dotnet restore .\TrustStar.sln
-dotnet build .\TrustStar.sln -c Debug
-dotnet build .\TrustStar.sln -c Release
+dotnet build .\TrustStar.sln -c Debug    # 必须 0 Warning(s)、0 Error(s)
+dotnet build .\TrustStar.sln -c Release  # 必须 0 Warning(s)、0 Error(s)
+dotnet test .\TrustStar.sln -c Debug     # 新增/修改核心逻辑后必须执行并通过
 ```
 
-本文编写时已在当前工作区实测 `dotnet build TrustStar.sln -c Debug`：构建成功，0 个警告、0 个错误，三个项目均正常产出；该结果只证明当时源码可构建，不替代游戏内功能回归。
+历史记录中曾实测 Debug 构建 0 警告、0 错误、三个项目正常产出；每次交付仍须以本次修改后实际运行的构建结果为准，不得引用历史结果代替本次验证，也不得用历史结果替代游戏内功能回归。
 
-当前没有独立测试项目，不能把 `dotnet test` 当作已有测试套件。修改关键逻辑后至少补充可重复的手工样本或新增测试工程。
+仓库基线当前没有内置测试项目；首次为核心逻辑补测试时须按顶部「单元测试与异常分支验证硬性规范」创建 `tests/TrustStar.Tests` 并纳入 `TrustStar.sln`，使 `dotnet test` 成为真实有效的测试入口。构建与单测通过之外，协议与游戏耦合逻辑仍需实机回归。
 
 ### 11.2 基础回归
 
@@ -1240,6 +1497,25 @@ dotnet build .\TrustStar.sln -c Release
 - [ ] 至少各构造一条 INFO、WARN、ERROR，确认三者都被收集、保存并可查看。
 - [ ] WARN 和 ERROR 保留原级别，没有被降级为 INFO，也没有只写进 DEBUG。
 - [ ] 模板缺失、识别超时和执行失败有适当 WARN / ERROR，但每帧未命中不会刷爆告警日志。
+
+### 11.7 异常边界、零警告与单元测试专项验收
+
+- [ ] 新增/修改代码已覆盖空值（含集合元素与反序列化空值）、参数越界（索引/范围/ROI/原生限制）、IO 异常三类边界。
+- [ ] `try-catch` 捕获具体异常类型，无空 `catch`、无静默返回默认值吞错、无 `throw ex;` 重置堆栈、无失败后伪造成功 INFO。
+- [ ] 取消（`OperationCanceledException`）单独处理且不记 ERROR；流/句柄/租约/按键在 `finally` 或 `using` 中释放。
+- [ ] 未滥用 `!` / `default!` 掩盖可空问题；未擅自扩大 `<NoWarn>` 或添加 `#pragma warning disable`。
+- [ ] Debug 与 Release 在 .NET 8 下均为 0 警告、0 错误，测试工程本身同样零警告。
+- [ ] 每段新增/修改的核心逻辑都有对应单元测试，覆盖正常路径、三类边界和异常分支，断言具体异常类型与关键副作用。
+- [ ] IO 单测使用独立临时目录并清理，未触碰真实用户配置、日志或抓包数据。
+- [ ] 已实际运行 `dotnet test`，结果（通过/失败/跳过数）如实汇报，未删测试或放宽断言伪造通过。
+
+### 11.8 UI 响应与主动沟通验收
+
+- [ ] UI 线程无 `.Result` / `.Wait()` / `GetAwaiter().GetResult()` / `Thread.Sleep` / 同步大 IO / 同步网络 / `Process.WaitForExit()`。
+- [ ] 耗时 CPU 任务已 `Task.Run` 移出 UI 线程并支持取消；异步全链路传 `CancellationToken`；`async void` 仅限事件处理器且有异常兜底。
+- [ ] 慢 IO、文件占用、大图 OCR/计算、连续切页、窗口拖动、取消任务和关闭窗口时 UI 不卡死，异常后状态与资源可恢复。
+- [ ] 需求不明、规范冲突、契约/安全变更、INFO 文案、警告压制及排查未解的问题，均已主动询问作者并获得明确答复，未靠猜测落地。
+- [ ] 向作者提问时附带了问题位置、报错证据、已尝试结论和 2～3 个可选方案，未反复盲改或隐瞒失败。
 
 ---
 
@@ -1316,7 +1592,7 @@ dotnet build .\TrustStar.sln -c Release
 1. **游戏版本耦合**：服务 UUID、方法 ID、属性 ID、Buff ID、技能 ID、模板和 ROI 都可能失效，更新游戏后必须回归。
 2. **隐私风险**：抓包样本、玩家 UID、角色名和日志都可能含隐私，公开仓库和 issue 中不要直接上传原文。
 3. **管理员权限**：这是抓包和桌面分身的现实需求，也意味着代码缺陷的影响范围更大，外部输入和更新包必须严格校验。
-4. **UI 线程**：抓包、截图、脚本和原生计算多位于后台线程；WPF 对象更新要回 UI 线程。
+4. **UI 线程严禁阻塞**：抓包、截图、脚本和原生计算多位于后台线程；WPF 对象更新要回 UI 线程。严格遵守顶部「UI 线程与窗口拖动硬性规范」：UI 线程禁止 `.Result`/`.Wait()`/`Thread.Sleep`/同步耗时 IO 与计算；窗口拖动禁止 `DragMove()` 等同步模态拖动，拖动期间暂停高频刷新/定时器，松手恢复并只补一次最新数据。
 5. **帧与句柄生命周期**：截图帧、Mat、原生指针、窗口句柄和设备会话都不能无限缓存或跨生命周期使用。
 6. **状态清理**：换场景、停止抓包、停止截图、退出程序和分身注销是不同边界，分别检查需要清理的状态。
 7. **原生可移植性**：当前 DLL 为 Windows x64、MSVC、AVX2；改 C ABI 时必须同步 C#。
@@ -1324,7 +1600,7 @@ dotnet build .\TrustStar.sln -c Release
 9. **当前 GPU 默认未启用**：保留源码不等于默认可用，不应在发布说明中夸大。
 10. **异次元活动与点击校验仍有未完事项**：`Assets/Docs/yiciyuan-guide.md` 记录当前点击效果校验仅接入「导航」一个点击点，其余导航点击点（前往嘉年华 / 切换到异次元 / 立即前往）和 P2（实时触发、自救、JS 脚本）待扩展；扩展前先读该文档与 6.9。
 11. **内置文档可能含上游历史描述**：特别是输入驱动、其他游戏能力或 TrustNTE 命名；当前 TrustStar 行为以代码和实际界面为准。
-12. **没有完整自动化测试安全网**：修改协议、更新器、桌面分身和输入系统后必须扩大回归范围。
+12. **自动化测试安全网需持续补齐**：仓库基线无内置测试项目，但核心逻辑新增/修改必须按顶部单测规范补测异常分支；修改协议、更新器、桌面分身和输入系统后，除单元测试外还必须扩大实机/集成回归范围。
 
 ---
 
@@ -1335,7 +1611,7 @@ dotnet build .\TrustStar.sln -c Release
 按以下顺序阅读，能最快建立完整上下文：
 
 1. `README.md`：产品能力和发布方式。
-2. 本文：先读顶部“日志功能硬性规范”，再读结构、约束和复用路径。
+2. 本文：先读完目录前列出的全部顶部硬性规范（日志、功能入口、UI 非阻塞、代码健壮性与零警告、单元测试异常分支、主动问作者），再读结构、约束和复用路径。
 3. `src/TrustStar/TrustStar.csproj`：真实依赖、资源复制和构建目标。
 4. `App.xaml.cs`：启动、常驻服务、命令行和退出。
 5. `ServiceCollectionExtensions.cs`：当前实际模块总表。
@@ -1362,11 +1638,15 @@ dotnet build .\TrustStar.sln -c Release
 
 - [ ] 修改涉及的服务已注册，生命周期选择有理由。
 - [ ] 后台事件没有直接操作 UI。
+- [ ] **严禁 UI 阻塞**：UI 线程无同步等待 Task、`Thread.Sleep`、耗时 IO/网络/计算；窗口拖动未使用 `DragMove()` 等同步模态拖动，拖动期间已暂停高频刷新和定时器，松手能恢复并补刷最新数据。
+- [ ] **三类边界与异常处理**：已覆盖空值、参数越界、IO 异常；`try-catch` 明确捕获且未吞错，取消路径独立处理，资源/租约/按键在 `finally` 或 `using` 中可靠释放。
+- [ ] **.NET 8 零警告**：Debug 与 Release 构建均 0 警告、0 错误，未擅自扩大 `<NoWarn>` 或使用 `#pragma`/`!` 掩盖问题。
+- [ ] **单元测试**：核心逻辑已补单元测试覆盖正常路径与异常分支并实际运行通过；测试隔离真实用户数据，结果如实汇报。
+- [ ] **主动沟通**：遇到的问题、规则冲突、模糊意图及 INFO 文案需求均已主动问作者确认，未猜测补全或反复盲改。
 - [ ] 截图、抓包、脚本和原生资源均能停止并释放。
 - [ ] 配置兼容旧文件，非法值有兜底。
 - [ ] 新数据文件已加入正确的复制规则。
 - [ ] 没有把运行时输出、本机配置、抓包或密钥加入 Git。
-- [ ] Debug 构建通过，必要时 Release 和发布流程也通过。
 - [ ] 实机验证覆盖游戏版本、分辨率和场景切换。
 - [ ] 若改变 exe 名、更新地址或更新器，相关耦合点已全部同步。
 - [ ] README、本文和 `Assets/Docs/` 中受影响的说明已同步更新。

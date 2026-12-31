@@ -1,5 +1,6 @@
 using Google.Protobuf;
 using TrustStar.Models;
+using TrustStar.Models.PlayerState;
 
 namespace TrustStar.Services.Protocol
 {
@@ -90,6 +91,8 @@ namespace TrustStar.Services.Protocol
             public long TriggerTime;
             /// <summary>AddTo 的 LogicEffect RawData 里携带的 BuffTable BuffID；Remove 事件为 0，由统计层按 BuffUuid 关联。</summary>
             public int BuffId;
+            /// <summary>LogicEffect RawData field7 记录的释放者/来源实体 UUID（0 表示该事件未携带，用宿主兜底）。</summary>
+            public long SourceUuid;
         }
 
         public sealed class AoiSyncDelta
@@ -109,9 +112,8 @@ namespace TrustStar.Services.Protocol
 
         /// <summary>
         /// 场景服 Notify method 0x03（场景全量同步，切图/回到大世界/场景重载时下发）：
-        /// field1 = 场景属性集合（attr 340 场景名 / 341 场景基础 ID / 342 场景实例 UUID / 343 分线），
-        /// field2 = 自身实体（f1 uuid、f2 实体类型、f3 全量属性集合，含 attr 52/53 坐标与朝向）。
-        /// 抓包实测：method 0x03 载荷 f1(47B) + f2(7143B 自身 203 条属性) + f7/f8(实例 uuid 字符串) + f9。
+        /// 旧格式顶层直接是 f1 场景属性集合（attr 340~343）+ f2 自身实体；
+        /// 2026-12-30 起外层多包一层 f1，内层才是 f1 场景属性 + f2 自身实体（f1 uuid、f2 实体类型、f3 全量属性含 attr 52/53 坐标/朝向）+ f7/f8/f9。
         /// </summary>
         public sealed class SceneSyncInfo
         {
@@ -147,6 +149,8 @@ namespace TrustStar.Services.Protocol
             public int CurProfessionId;
             public int StageCfgId;
             public bool HasStageCfgId;
+            /// <summary>0x15 解码出的角色配置：意志 / 技能栏 / 天赋 / 心相仪 / 映痕。</summary>
+            public CharacterLoadoutSnapshot Loadout { get; set; } = CharacterLoadoutSnapshot.Empty;
         }
 
         public sealed class SocialDataInfo
@@ -237,10 +241,62 @@ namespace TrustStar.Services.Protocol
         /// <summary>
         /// 场景服 Notify method 0x03 载荷解码：field1 → AttrCollection（场景属性），field2 → Entity（自身实体 + 全量属性）。
         /// 其他字段（f7/f8 实例 uuid 字符串、f9 空）本方法直接跳过。
+        /// 2026-12-30 起服务端把整个 SyncSceneInfo 又包了一层外层 field1：
+        /// 外层 f1 → 内层 { f1 场景属性, f2 自身实体, f7/f8/f9 }；旧格式仍是顶层直接 f1/f2，两种都兼容。
         /// </summary>
         public static SceneSyncInfo? DecodeSceneSyncInfo(byte[] data)
         {
             if (data == null || data.Length == 0) return null;
+            if (TryUnwrapSceneSyncInfoEnvelope(data, out byte[]? innerData))
+                return DecodeSceneSyncInfoBody(innerData!);
+            return DecodeSceneSyncInfoBody(data);
+        }
+
+        /// <summary>
+        /// 判断并拆掉 0x03 新格式的外层 field1 包裹：顶层只有 field1 长度字段，且 field1 内容本身以 field1 长度字段开头。
+        /// 旧格式顶层 field1 是 AttrCollection（内部是 f1 varint uuid 或 f2 attrs），不会命中该条件。
+        /// </summary>
+        private static bool TryUnwrapSceneSyncInfoEnvelope(byte[] data, out byte[]? innerData)
+        {
+            innerData = null;
+            try
+            {
+                var input = new CodedInputStream(data);
+                uint tag;
+                byte[]? outerField1 = null;
+                bool onlyField1 = true;
+                while ((tag = input.ReadTag()) != 0)
+                {
+                    int field = WireFormat.GetTagFieldNumber(tag);
+                    var wireType = WireFormat.GetTagWireType(tag);
+                    if (field == 1 && wireType == WireFormat.WireType.LengthDelimited && outerField1 == null)
+                        outerField1 = input.ReadBytes().ToByteArray();
+                    else
+                    {
+                        onlyField1 = false;
+                        input.SkipLastField();
+                    }
+                }
+                if (!onlyField1 || outerField1 == null || outerField1.Length == 0) return false;
+
+                var innerInput = new CodedInputStream(outerField1);
+                uint innerTag = innerInput.ReadTag();
+                if (innerTag == 0
+                    || WireFormat.GetTagFieldNumber(innerTag) != 1
+                    || WireFormat.GetTagWireType(innerTag) != WireFormat.WireType.LengthDelimited)
+                    return false;
+
+                innerData = outerField1;
+                return true;
+            }
+            catch
+            {
+                return false;
+            }
+        }
+
+        private static SceneSyncInfo? DecodeSceneSyncInfoBody(byte[] data)
+        {
             var result = new SceneSyncInfo();
             var input = new CodedInputStream(data);
             uint tag;
@@ -706,8 +762,9 @@ namespace TrustStar.Services.Protocol
                         entry.TriggerTime = input.ReadInt64();
                         break;
                     case 5 when wireType == WireFormat.WireType.LengthDelimited:
-                        int buffId = DecodeBuffLogicEffect(input.ReadBytes().ToByteArray());
-                        if (buffId > 0) entry.BuffId = buffId;
+                        var (decodedBuffId, sourceUuid) = DecodeBuffLogicEffect(input.ReadBytes().ToByteArray());
+                        if (decodedBuffId > 0) entry.BuffId = decodedBuffId;
+                        if (sourceUuid > 0) entry.SourceUuid = sourceUuid;
                         break;
                     default:
                         input.SkipLastField();
@@ -717,40 +774,46 @@ namespace TrustStar.Services.Protocol
             return entry;
         }
 
-        /// <summary>BuffEffectLogicInfo{1 EffectType, 2 RawData}；RawData 内 field2/5 是 BuffTable 的 BuffID。</summary>
-        private static int DecodeBuffLogicEffect(byte[] data)
+        /// <summary>BuffEffectLogicInfo{1 EffectType, 2 RawData}；RawData 内 field2/5 是 BuffTable 的 BuffID，field7 是释放者/来源 UUID。</summary>
+        private static (int BuffId, long SourceUuid) DecodeBuffLogicEffect(byte[] data)
         {
             var input = new CodedInputStream(data);
             uint tag;
             int buffId = 0;
+            long sourceUuid = 0;
             while ((tag = input.ReadTag()) != 0)
             {
                 if (WireFormat.GetTagFieldNumber(tag) == 2 && WireFormat.GetTagWireType(tag) == WireFormat.WireType.LengthDelimited)
                 {
-                    int fromRaw = DecodeBuffRawData(input.ReadBytes().ToByteArray());
-                    if (fromRaw > 0) buffId = fromRaw;
+                    var (fromRawId, fromRawSource) = DecodeBuffRawData(input.ReadBytes().ToByteArray());
+                    if (fromRawId > 0) buffId = fromRawId;
+                    if (fromRawSource > 0) sourceUuid = fromRawSource;
                 }
                 else input.SkipLastField();
             }
-            return buffId;
+            return (buffId, sourceUuid);
         }
 
-        private static int DecodeBuffRawData(byte[] data)
+        private static (int BuffId, long SourceUuid) DecodeBuffRawData(byte[] data)
         {
             var input = new CodedInputStream(data);
             uint tag;
             int fromField2 = 0, fromField5 = 0;
+            long sourceUuid = 0;
             while ((tag = input.ReadTag()) != 0)
             {
                 int field = WireFormat.GetTagFieldNumber(tag);
-                if (field == 2 && WireFormat.GetTagWireType(tag) == WireFormat.WireType.Varint)
+                var wireType = WireFormat.GetTagWireType(tag);
+                if (field == 2 && wireType == WireFormat.WireType.Varint)
                     fromField2 = input.ReadInt32();
-                else if (field == 5 && WireFormat.GetTagWireType(tag) == WireFormat.WireType.Varint)
+                else if (field == 5 && wireType == WireFormat.WireType.Varint)
                     fromField5 = input.ReadInt32();
+                else if (field == 7 && wireType == WireFormat.WireType.Varint)
+                    sourceUuid = input.ReadInt64();
                 else
                     input.SkipLastField();
             }
-            return fromField2 > 0 ? fromField2 : fromField5;
+            return (fromField2 > 0 ? fromField2 : fromField5, sourceUuid);
         }
 
         private static SkillEffect DecodeSkillEffect(byte[] data)
@@ -947,7 +1010,10 @@ namespace TrustStar.Services.Protocol
             catch { return 0; }
         }
 
-        /// <summary>SyncContainerData（pb2，google-protobuf 生成的同名消息）：1 VData → CharSerialize。</summary>
+        /// <summary>
+        /// SyncContainerData（pb2，google-protobuf 生成的同名消息）：1 VData → CharSerialize。
+        /// 同步解码角色身份（职业 / 天赋阶段）与角色配置（意志 / 技能栏 / 天赋 / 心相仪 / 映痕）。
+        /// </summary>
         public static SyncContainerDataInfo? DecodeSyncContainerData(byte[] data)
         {
             try
@@ -970,68 +1036,613 @@ namespace TrustStar.Services.Protocol
             catch { return null; }
         }
 
-        private static void ParseCharSerialize(byte[] data, SyncContainerDataInfo info)
+        private sealed class LoadoutParseState
         {
-            var input = new CodedInputStream(data);
-            uint tag;
-            while ((tag = input.ReadTag()) != 0)
+            public readonly List<LoadoutSkillSlot> Slots = new();
+            public readonly Dictionary<int, LoadoutSkillProgress> SkillProgress = new();
+            public readonly List<LoadoutWillSkill> OwnedWills = new();
+            public readonly Dictionary<int, Dictionary<int, LoadoutSkillProgress>> ProfessionSkills = new();
+            public readonly Dictionary<int, (int Used, List<int> Nodes, int Stage)> TalentsByProfession = new();
+            public readonly List<LoadoutSeason> Seasons = new();
+            public readonly List<LoadoutEquipTalentEntry> EquipTalentEntries = new();
+            public int CurProfessionId;
+            public int TotalTalentPoints;
+            public bool HasEquipTalentEntryField;
+
+            public CharacterLoadoutSnapshot Build(long charId, int stageCfgId, bool hasStage)
             {
-                switch (WireFormat.GetTagFieldNumber(tag))
+                Dictionary<int, LoadoutSkillProgress>? professionSkills = null;
+                if (ProfessionSkills.TryGetValue(CurProfessionId, out var matched)) professionSkills = matched;
+                else if (ProfessionSkills.Count == 1) professionSkills = ProfessionSkills.Values.First();
+
+                var progress = new Dictionary<int, LoadoutSkillProgress>();
+                if (professionSkills != null)
                 {
-                    case 1: info.CharId = input.ReadInt64(); break;
-                    case 2: ParseCharBaseInfo(input.ReadBytes().ToByteArray(), info); break;
-                    case 61: ParseProfessionList(input.ReadBytes().ToByteArray(), info); break;
-                    default: input.SkipLastField(); break;
+                    foreach (var pair in professionSkills) progress[pair.Key] = pair.Value;
                 }
+                foreach (var will in OwnedWills)
+                {
+                    if (will.SkillId != 0 && !progress.ContainsKey(will.SkillId))
+                    {
+                        progress[will.SkillId] = new LoadoutSkillProgress
+                        {
+                            SkillId = will.SkillId,
+                            Level = will.Level,
+                            RemodelLevel = will.RemodelLevel,
+                        };
+                    }
+                }
+
+                int usedTalentPoints = 0;
+                int talentStage = hasStage ? stageCfgId : 0;
+                IReadOnlyList<int> talentNodes = Array.Empty<int>();
+                if (TalentsByProfession.TryGetValue(CurProfessionId, out var talent))
+                {
+                    usedTalentPoints = talent.Used;
+                    talentNodes = talent.Nodes;
+                    if (!hasStage && talent.Stage != 0) talentStage = talent.Stage;
+                }
+                else if (TalentsByProfession.Count == 1)
+                {
+                    var only = TalentsByProfession.Values.First();
+                    usedTalentPoints = only.Used;
+                    talentNodes = only.Nodes;
+                    if (!hasStage && only.Stage != 0) talentStage = only.Stage;
+                }
+
+                return new CharacterLoadoutSnapshot
+                {
+                    CharId = charId,
+                    ProfessionId = CurProfessionId,
+                    TotalTalentPoints = TotalTalentPoints,
+                    UsedTalentPoints = usedTalentPoints,
+                    TalentStageCfgId = talentStage,
+                    SkillProgress = progress,
+                    OwnedWills = OwnedWills,
+                    Slots = Slots.OrderBy(s => s.SlotId).ToList(),
+                    TalentNodeIds = talentNodes,
+                    Seasons = Seasons,
+                    EquipTalentEntries = EquipTalentEntries,
+                    HasEquipTalentEntryField = HasEquipTalentEntryField,
+                    UpdatedAt = DateTimeOffset.Now,
+                };
             }
         }
 
-        /// <summary>CharSerialize field 61 ProfessionList：1 cur_profession_id，10 map&lt;professionId, ProfessionTalentInfo{4 talent_stage_cfg_id}&gt;。</summary>
-        private static void ParseProfessionList(byte[] data, SyncContainerDataInfo info)
+        private static void ParseCharSerialize(byte[] data, SyncContainerDataInfo info)
         {
-            int curProfession = 0;
-            var stages = new List<(int ProfessionId, int StageCfgId)>();
+            var state = new LoadoutParseState();
             var input = new CodedInputStream(data);
             uint tag;
             while ((tag = input.ReadTag()) != 0)
             {
                 int field = WireFormat.GetTagFieldNumber(tag);
-                if (field == 1) curProfession = input.ReadInt32();
-                else if (field == 10)
+                switch (field)
                 {
-                    int key = 0, stage = 0;
-                    var entry = new CodedInputStream(input.ReadBytes().ToByteArray());
-                    uint t2;
-                    while ((t2 = entry.ReadTag()) != 0)
+                    case 1: info.CharId = input.ReadInt64(); break;
+                    case 2: ParseCharBaseInfo(input.ReadBytes().ToByteArray(), info); break;
+                    case 12: TryParseEquipList(input.ReadBytes().ToByteArray(), state); break;
+                    case 55: TryParseSlotContainer(input.ReadBytes().ToByteArray(), state); break;
+                    case 61: ParseProfessionList(input.ReadBytes().ToByteArray(), info, state); break;
+                    case 101: TryParseSeasonCultivateLineData(input.ReadBytes().ToByteArray(), state); break;
+                    default: input.SkipLastField(); break;
+                }
+            }
+            info.Loadout = state.Build(info.CharId, info.StageCfgId, info.HasStageCfgId);
+        }
+
+        /// <summary>
+        /// CharSerialize field 55 Slot：容器 message，field1 repeated 条目 {1: slotId, 2: {1: slotId, 2: skillId}}；
+        /// 同时兼容直接下发单条 {1: slotId, 2: {...}} 的结构。
+        /// </summary>
+        private static void TryParseSlotContainer(byte[] data, LoadoutParseState state)
+        {
+            try
+            {
+                var input = new CodedInputStream(data);
+                uint tag;
+                int directSlotId = 0;
+                while ((tag = input.ReadTag()) != 0)
+                {
+                    int field = WireFormat.GetTagFieldNumber(tag);
+                    var wt = WireFormat.GetTagWireType(tag);
+                    if (field == 1 && wt == WireFormat.WireType.LengthDelimited)
                     {
-                        int f2 = WireFormat.GetTagFieldNumber(t2);
-                        if (f2 == 1) key = entry.ReadInt32();
-                        else if (f2 == 2)
-                        {
-                            var val = new CodedInputStream(entry.ReadBytes().ToByteArray());
-                            uint t3;
-                            while ((t3 = val.ReadTag()) != 0)
-                            {
-                                if (WireFormat.GetTagFieldNumber(t3) == 4) stage = val.ReadInt32();
-                                else val.SkipLastField();
-                            }
-                        }
-                        else entry.SkipLastField();
+                        TryParseSlotEntry(input.ReadBytes().ToByteArray(), state);
                     }
-                    if (stage != 0) stages.Add((key, stage));
+                    else if (field == 1 && wt == WireFormat.WireType.Varint)
+                    {
+                        directSlotId = input.ReadInt32();
+                    }
+                    else if (field == 2 && wt == WireFormat.WireType.LengthDelimited)
+                    {
+                        int skillId = 0, innerSlotId = 0;
+                        var inner = new CodedInputStream(input.ReadBytes().ToByteArray());
+                        uint t2;
+                        while ((t2 = inner.ReadTag()) != 0)
+                        {
+                            int f2 = WireFormat.GetTagFieldNumber(t2);
+                            var w2 = WireFormat.GetTagWireType(t2);
+                            if (f2 == 1 && w2 == WireFormat.WireType.Varint) innerSlotId = inner.ReadInt32();
+                            else if (f2 == 2 && w2 == WireFormat.WireType.Varint) skillId = inner.ReadInt32();
+                            else inner.SkipLastField();
+                        }
+                        if (directSlotId == 0) directSlotId = innerSlotId;
+                        if (skillId != 0)
+                            state.Slots.Add(new LoadoutSkillSlot { SlotId = directSlotId, SkillId = skillId });
+                    }
+                    else input.SkipLastField();
+                }
+            }
+            catch { }
+        }
+
+        private static void TryParseSlotEntry(byte[] data, LoadoutParseState state)
+        {
+            try
+            {
+                int slotId = 0, skillId = 0;
+                var input = new CodedInputStream(data);
+                uint tag;
+                while ((tag = input.ReadTag()) != 0)
+                {
+                    int field = WireFormat.GetTagFieldNumber(tag);
+                    var wt = WireFormat.GetTagWireType(tag);
+                    if (field == 1 && wt == WireFormat.WireType.Varint) slotId = input.ReadInt32();
+                    else if (field == 2 && wt == WireFormat.WireType.LengthDelimited)
+                    {
+                        var inner = new CodedInputStream(input.ReadBytes().ToByteArray());
+                        uint t2;
+                        while ((t2 = inner.ReadTag()) != 0)
+                        {
+                            int f2 = WireFormat.GetTagFieldNumber(t2);
+                            if (f2 == 1 && WireFormat.GetTagWireType(t2) == WireFormat.WireType.Varint)
+                            {
+                                int innerSlot = inner.ReadInt32();
+                                if (slotId == 0) slotId = innerSlot;
+                            }
+                            else if (f2 == 2 && WireFormat.GetTagWireType(t2) == WireFormat.WireType.Varint)
+                                skillId = inner.ReadInt32();
+                            else inner.SkipLastField();
+                        }
+                    }
+                    else input.SkipLastField();
+                }
+                if (skillId != 0) state.Slots.Add(new LoadoutSkillSlot { SlotId = slotId, SkillId = skillId });
+            }
+            catch { }
+        }
+
+        /// <summary>ProfessionList：1 cur_profession_id，4 职业资料，7 奥义/绝技意志池，8 总天赋点，10 天赋节点。</summary>
+        private static void ParseProfessionList(byte[] data, SyncContainerDataInfo info, LoadoutParseState state)
+        {
+            int curProfession = 0;
+            var input = new CodedInputStream(data);
+            uint tag;
+            while ((tag = input.ReadTag()) != 0)
+            {
+                int field = WireFormat.GetTagFieldNumber(tag);
+                var wt = WireFormat.GetTagWireType(tag);
+                if (field == 1 && wt == WireFormat.WireType.Varint)
+                {
+                    curProfession = input.ReadInt32();
+                    state.CurProfessionId = curProfession;
+                }
+                else if (field == 4 && wt == WireFormat.WireType.LengthDelimited)
+                {
+                    var entry = ReadIntMapEntry(input.ReadBytes().ToByteArray());
+                    if (entry.Key != 0 && entry.BytesValue != null)
+                        TryParseProfessionInfo(entry.Key, entry.BytesValue, state);
+                }
+                else if (field == 7 && wt == WireFormat.WireType.LengthDelimited)
+                {
+                    var entry = ReadIntMapEntry(input.ReadBytes().ToByteArray());
+                    if (entry.BytesValue != null)
+                    {
+                        var progress = ParseProfessionSkillInfo(entry.BytesValue, entry.Key);
+                        if (progress.SkillId != 0)
+                        {
+                            state.OwnedWills.Add(new LoadoutWillSkill
+                            {
+                                SkillId = progress.SkillId,
+                                Level = progress.Level,
+                                RemodelLevel = progress.RemodelLevel,
+                            });
+                        }
+                    }
+                }
+                else if (field == 8 && wt == WireFormat.WireType.Varint)
+                    state.TotalTalentPoints = input.ReadInt32();
+                else if (field == 10 && wt == WireFormat.WireType.LengthDelimited)
+                {
+                    var entry = ReadIntMapEntry(input.ReadBytes().ToByteArray());
+                    if (entry.Key != 0 && entry.BytesValue != null)
+                        TryParseProfessionTalentInfo(entry.Key, entry.BytesValue, state);
                 }
                 else input.SkipLastField();
             }
 
+            state.CurProfessionId = curProfession;
             info.CurProfessionId = curProfession;
-            // 优先取 cur_profession_id 对应的阶段；缺失时退回第一个非零阶段
-            var match = stages.FirstOrDefault(s => s.ProfessionId == curProfession && s.StageCfgId != 0);
-            if (match.StageCfgId == 0 && stages.Count > 0) match = stages[0];
-            if (match.StageCfgId != 0)
+            // 天赋阶段取当前职业 ProfessionTalentInfo.field4；缺失时退回第一个非零阶段
+            if (state.TalentsByProfession.Count > 0)
             {
-                info.StageCfgId = match.StageCfgId;
-                info.HasStageCfgId = true;
+                int stage = state.TalentsByProfession.TryGetValue(curProfession, out var matched) && matched.Stage != 0
+                    ? matched.Stage
+                    : state.TalentsByProfession.Values.First().Stage;
+                if (stage != 0)
+                {
+                    info.StageCfgId = stage;
+                    info.HasStageCfgId = true;
+                }
             }
+        }
+
+        private static void TryParseProfessionInfo(int professionId, byte[] data, LoadoutParseState state)
+        {
+            try
+            {
+                var skills = new Dictionary<int, LoadoutSkillProgress>();
+                var input = new CodedInputStream(data);
+                uint tag;
+                while ((tag = input.ReadTag()) != 0)
+                {
+                    int field = WireFormat.GetTagFieldNumber(tag);
+                    if (field == 4 && WireFormat.GetTagWireType(tag) == WireFormat.WireType.LengthDelimited)
+                    {
+                        var entry = ReadIntMapEntry(input.ReadBytes().ToByteArray());
+                        if (entry.BytesValue == null) continue;
+                        var progress = ParseProfessionSkillInfo(entry.BytesValue, entry.Key);
+                        if (progress.SkillId != 0) skills[progress.SkillId] = progress;
+                    }
+                    else input.SkipLastField();
+                }
+                state.ProfessionSkills[professionId] = skills;
+            }
+            catch { }
+        }
+
+        private static void TryParseProfessionTalentInfo(int professionId, byte[] data, LoadoutParseState state)
+        {
+            try
+            {
+                int used = 0, stage = 0;
+                var nodes = new List<int>();
+                var input = new CodedInputStream(data);
+                uint tag;
+                while ((tag = input.ReadTag()) != 0)
+                {
+                    int field = WireFormat.GetTagFieldNumber(tag);
+                    if (field == 1 && WireFormat.GetTagWireType(tag) == WireFormat.WireType.Varint) used = input.ReadInt32();
+                    else if (field == 2) ReadRepeatedInt32(input, tag, nodes);
+                    else if (field == 4 && WireFormat.GetTagWireType(tag) == WireFormat.WireType.Varint) stage = input.ReadInt32();
+                    else input.SkipLastField();
+                }
+                state.TalentsByProfession[professionId] = (used, nodes, stage);
+            }
+            catch { }
+        }
+
+        private static LoadoutSkillProgress ParseProfessionSkillInfo(byte[] data, int fallbackSkillId)
+        {
+            int skillId = fallbackSkillId, level = 0, remodel = 0, skin = 0;
+            var input = new CodedInputStream(data);
+            uint tag;
+            while ((tag = input.ReadTag()) != 0)
+            {
+                int field = WireFormat.GetTagFieldNumber(tag);
+                var wt = WireFormat.GetTagWireType(tag);
+                if (wt != WireFormat.WireType.Varint)
+                {
+                    input.SkipLastField();
+                    continue;
+                }
+                switch (field)
+                {
+                    case 1: skillId = input.ReadInt32(); break;
+                    case 2: level = input.ReadInt32(); break;
+                    case 4: remodel = input.ReadInt32(); break;
+                    case 5: skin = input.ReadInt32(); break;
+                    default: input.SkipLastField(); break;
+                }
+            }
+            return new LoadoutSkillProgress
+            {
+                SkillId = skillId,
+                Level = level,
+                RemodelLevel = remodel,
+                CurSkinId = skin,
+            };
+        }
+
+        private static (int Key, int IntValue, byte[]? BytesValue) ReadIntMapEntry(byte[] data)
+        {
+            int key = 0, intValue = 0;
+            byte[]? bytesValue = null;
+            var input = new CodedInputStream(data);
+            uint tag;
+            while ((tag = input.ReadTag()) != 0)
+            {
+                int field = WireFormat.GetTagFieldNumber(tag);
+                var wt = WireFormat.GetTagWireType(tag);
+                if (field == 1)
+                {
+                    if (wt == WireFormat.WireType.Varint) key = input.ReadInt32();
+                    else input.SkipLastField();
+                }
+                else if (field == 2)
+                {
+                    if (wt == WireFormat.WireType.Varint) intValue = input.ReadInt32();
+                    else if (wt == WireFormat.WireType.LengthDelimited) bytesValue = input.ReadBytes().ToByteArray();
+                    else input.SkipLastField();
+                }
+                else input.SkipLastField();
+            }
+            return (key, intValue, bytesValue);
+        }
+
+        private static void ReadRepeatedInt32(CodedInputStream input, uint tag, List<int> target)
+        {
+            var wt = WireFormat.GetTagWireType(tag);
+            if (wt == WireFormat.WireType.Varint)
+            {
+                target.Add(input.ReadInt32());
+            }
+            else if (wt == WireFormat.WireType.LengthDelimited)
+            {
+                ReadPackedInt32(input.ReadBytes().ToByteArray(), target);
+            }
+            else input.SkipLastField();
+        }
+
+        private static void ReadPackedInt32(byte[] bytes, List<int> target)
+        {
+            var sub = new CodedInputStream(bytes);
+            while (!sub.IsAtEnd) target.Add(sub.ReadInt32());
+        }
+
+        /// <summary>
+        /// SeasonCultivateLineData：field1 repeated map {1: seasonId, 2: CultivateLineData}。
+        /// CultivateLineData：field1 map {lineId → CultivateLineSubTypeData}，field2 currentCultivateLineSchemeId（未下发时为 0）。
+        /// </summary>
+        private static void TryParseSeasonCultivateLineData(byte[] data, LoadoutParseState state)
+        {
+            try
+            {
+                var input = new CodedInputStream(data);
+                uint tag;
+                while ((tag = input.ReadTag()) != 0)
+                {
+                    int field = WireFormat.GetTagFieldNumber(tag);
+                    if (field == 1 && WireFormat.GetTagWireType(tag) == WireFormat.WireType.LengthDelimited)
+                    {
+                        var entry = ReadIntMapEntry(input.ReadBytes().ToByteArray());
+                        if (entry.Key == 0 || entry.BytesValue == null) continue;
+                        state.Seasons.Add(new LoadoutSeason
+                        {
+                            SeasonId = entry.Key,
+                            Lines = ParseCultivateLineData(entry.BytesValue),
+                        });
+                    }
+                    else input.SkipLastField();
+                }
+            }
+            catch { }
+        }
+
+        private static List<LoadoutHeartLine> ParseCultivateLineData(byte[] data)
+        {
+            var rawLines = new List<(int LineId, List<LoadoutHeartTemplate> Templates)>();
+            int schemeId = 0;
+            var input = new CodedInputStream(data);
+            uint tag;
+            while ((tag = input.ReadTag()) != 0)
+            {
+                int field = WireFormat.GetTagFieldNumber(tag);
+                var wt = WireFormat.GetTagWireType(tag);
+                if (field == 1 && wt == WireFormat.WireType.LengthDelimited)
+                {
+                    var entry = ReadIntMapEntry(input.ReadBytes().ToByteArray());
+                    if (entry.Key == 0 || entry.BytesValue == null) continue;
+                    rawLines.Add((entry.Key, ParseCultivateLineSubTypeData(entry.BytesValue)));
+                }
+                else if (field == 2 && wt == WireFormat.WireType.Varint)
+                {
+                    int value = input.ReadInt32();
+                    if (value != 0) schemeId = value;
+                }
+                else input.SkipLastField();
+            }
+            return rawLines.Select(line => new LoadoutHeartLine
+            {
+                LineId = line.LineId,
+                CurrentSchemeId = schemeId,
+                Templates = line.Templates,
+            }).ToList();
+        }
+
+        private static List<LoadoutHeartTemplate> ParseCultivateLineSubTypeData(byte[] data)
+        {
+            var parsed = new List<(int TemplateId, byte[] AreaBytes)>();
+            var areaList = new List<int>();
+            var input = new CodedInputStream(data);
+            uint tag;
+            while ((tag = input.ReadTag()) != 0)
+            {
+                int field = WireFormat.GetTagFieldNumber(tag);
+                var wt = WireFormat.GetTagWireType(tag);
+                if (field == 1 && wt == WireFormat.WireType.LengthDelimited)
+                {
+                    var entry = ReadIntMapEntry(input.ReadBytes().ToByteArray());
+                    if (entry.Key != 0 && entry.BytesValue != null) parsed.Add((entry.Key, entry.BytesValue));
+                }
+                else if (field == 2) ReadRepeatedInt32(input, tag, areaList);
+                else input.SkipLastField();
+            }
+            return parsed.Select(p => ParseCultivateAreaData(p.TemplateId, p.AreaBytes, areaList)).ToList();
+        }
+
+        private static LoadoutHeartTemplate ParseCultivateAreaData(int templateId, byte[] data, List<int> areaList)
+        {
+            var normal = new List<LoadoutHeartNormalNode>();
+            var middle = new List<LoadoutHeartMiddleNode>();
+            var big = new List<LoadoutHeartBigNode>();
+            int score = 0;
+            bool isActive = false;
+            var input = new CodedInputStream(data);
+            uint tag;
+            while ((tag = input.ReadTag()) != 0)
+            {
+                int field = WireFormat.GetTagFieldNumber(tag);
+                var wt = WireFormat.GetTagWireType(tag);
+                if (field == 1 && wt == WireFormat.WireType.LengthDelimited)
+                {
+                    var entry = ReadIntMapEntry(input.ReadBytes().ToByteArray());
+                    if (entry.Key == 0 || entry.BytesValue == null) continue;
+                    int level = ReadFirstVarintField(entry.BytesValue, 1);
+                    normal.Add(new LoadoutHeartNormalNode { NodeId = entry.Key, ActiveLevel = level });
+                }
+                else if (field == 2 && wt == WireFormat.WireType.LengthDelimited)
+                {
+                    var entry = ReadIntMapEntry(input.ReadBytes().ToByteArray());
+                    if (entry.Key == 0 || entry.BytesValue == null) continue;
+                    int itemId = 0;
+                    long uuid = 0;
+                    var sub = new CodedInputStream(entry.BytesValue);
+                    uint t2;
+                    while ((t2 = sub.ReadTag()) != 0)
+                    {
+                        int f2 = WireFormat.GetTagFieldNumber(t2);
+                        var w2 = WireFormat.GetTagWireType(t2);
+                        if (f2 == 1 && w2 == WireFormat.WireType.Varint) itemId = sub.ReadInt32();
+                        else if (f2 == 2 && w2 == WireFormat.WireType.Varint) uuid = (long)sub.ReadUInt64();
+                        else sub.SkipLastField();
+                    }
+                    middle.Add(new LoadoutHeartMiddleNode { NodeId = entry.Key, ItemId = itemId, FactorUuid = uuid });
+                }
+                else if (field == 3 && wt == WireFormat.WireType.LengthDelimited)
+                {
+                    var entry = ReadIntMapEntry(input.ReadBytes().ToByteArray());
+                    if (entry.Key == 0 || entry.BytesValue == null) continue;
+                    int fantasyId = ReadFirstVarintField(entry.BytesValue, 1);
+                    big.Add(new LoadoutHeartBigNode { Slot = entry.Key, FantasyId = fantasyId });
+                }
+                else if (field == 4 && wt == WireFormat.WireType.Varint) score = input.ReadInt32();
+                else if (field == 5 && wt == WireFormat.WireType.Varint) isActive = input.ReadInt32() != 0;
+                else input.SkipLastField();
+            }
+            return new LoadoutHeartTemplate
+            {
+                TemplateId = templateId,
+                IsActive = isActive,
+                ActivateEffectScore = score,
+                AreaList = areaList.ToList(),
+                NormalNodes = normal,
+                MiddleNodes = middle,
+                BigNodes = big,
+            };
+        }
+
+        private static int ReadFirstVarintField(byte[] data, int wantedField)
+        {
+            var input = new CodedInputStream(data);
+            uint tag;
+            while ((tag = input.ReadTag()) != 0)
+            {
+                int field = WireFormat.GetTagFieldNumber(tag);
+                if (field == wantedField && WireFormat.GetTagWireType(tag) == WireFormat.WireType.Varint)
+                    return input.ReadInt32();
+                input.SkipLastField();
+            }
+            return 0;
+        }
+
+        /// <summary>
+        /// EquipList（field 12）：field7 为映痕 / 赛季刻痕镶嵌条目（容器字段按解包 lua 推测为 entrySlots）。
+        /// 当前样本未携带该字段，解析做尽力兼容，不因缺失或结构差异影响其它字段。
+        /// </summary>
+        private static void TryParseEquipList(byte[] data, LoadoutParseState state)
+        {
+            try
+            {
+                var input = new CodedInputStream(data);
+                uint tag;
+                while ((tag = input.ReadTag()) != 0)
+                {
+                    int field = WireFormat.GetTagFieldNumber(tag);
+                    if (field == 7 && WireFormat.GetTagWireType(tag) == WireFormat.WireType.LengthDelimited)
+                    {
+                        state.HasEquipTalentEntryField = true;
+                        var bytes = input.ReadBytes().ToByteArray();
+                        ParseEquipTalentEntryContainer(bytes, state.EquipTalentEntries);
+                    }
+                    else input.SkipLastField();
+                }
+            }
+            catch { }
+        }
+
+        private static void ParseEquipTalentEntryContainer(byte[] data, List<LoadoutEquipTalentEntry> entries)
+        {
+            bool parsedNested = false;
+            try
+            {
+                var input = new CodedInputStream(data);
+                uint tag;
+                while ((tag = input.ReadTag()) != 0)
+                {
+                    int field = WireFormat.GetTagFieldNumber(tag);
+                    if (field == 1 && WireFormat.GetTagWireType(tag) == WireFormat.WireType.LengthDelimited)
+                    {
+                        var entry = TryParseEquipTalentEntry(input.ReadBytes().ToByteArray());
+                        if (entry != null)
+                        {
+                            entries.Add(entry);
+                            parsedNested = true;
+                        }
+                    }
+                    else input.SkipLastField();
+                }
+            }
+            catch { return; }
+            if (parsedNested) return;
+            var direct = TryParseEquipTalentEntry(data);
+            if (direct != null) entries.Add(direct);
+        }
+
+        private static LoadoutEquipTalentEntry? TryParseEquipTalentEntry(byte[] data)
+        {
+            try
+            {
+                int slotAttrId = 0, entryId = 0;
+                long storedUid = 0;
+                var input = new CodedInputStream(data);
+                uint tag;
+                while ((tag = input.ReadTag()) != 0)
+                {
+                    int field = WireFormat.GetTagFieldNumber(tag);
+                    if (WireFormat.GetTagWireType(tag) != WireFormat.WireType.Varint)
+                    {
+                        input.SkipLastField();
+                        continue;
+                    }
+                    switch (field)
+                    {
+                        case 1: slotAttrId = input.ReadInt32(); break;
+                        case 2: entryId = input.ReadInt32(); break;
+                        case 3: storedUid = (long)input.ReadUInt64(); break;
+                        default: input.SkipLastField(); break;
+                    }
+                }
+                if (entryId == 0) return null;
+                return new LoadoutEquipTalentEntry
+                {
+                    SlotAttrId = slotAttrId,
+                    EntryId = entryId,
+                    StoredEntryUid = storedUid,
+                };
+            }
+            catch { return null; }
         }
 
         private static void ParseCharBaseInfo(byte[] data, SyncContainerDataInfo info)

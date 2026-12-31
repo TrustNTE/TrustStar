@@ -156,9 +156,9 @@
                     </Grid>
                 </Button>
 
-                <!-- 3. 开发者工具（移植自 TrustNTE 工具箱 → 开发者工具） -->
+                <!-- 3. 战斗监控台：点击直接打开大窗口（信息面板 / Buff 监控 / 技能监控 / 赛季因子监控 / 副本监控） -->
                 <Button Style="{StaticResource ToolCardButton}"
-                        Command="{Binding OpenDevToolsCommand}"
+                        Command="{Binding OpenMonitorDisplayCommand}"
                         Margin="0,0,12,12"
                         MinWidth="320" MinHeight="190">
                     <Grid>
@@ -177,6 +177,54 @@
                             <Border Grid.Column="0" Width="44" Height="44" CornerRadius="10"
                                     Background="{StaticResource AppAccentBrush}">
                                 <TextBlock Text="3" FontSize="19" FontWeight="Bold"
+                                           Foreground="#FF101010"
+                                           HorizontalAlignment="Center" VerticalAlignment="Center" />
+                            </Border>
+                            <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="12,0,0,0">
+                                <TextBlock Text="战斗监控台" FontSize="17" FontWeight="SemiBold"
+                                           Foreground="{StaticResource AppTextPrimaryBrush}" />
+                                <TextBlock Text="人物属性 · Buff / 技能 / 赛季因子 · 副本监控" FontSize="12" Margin="0,3,0,0"
+                                           Foreground="{ui:ThemeResource TextFillColorSecondaryBrush}" />
+                            </StackPanel>
+                            <ui:SymbolIcon Grid.Column="2" Symbol="Desktop24" FontSize="22"
+                                           Foreground="{ui:ThemeResource TextFillColorSecondaryBrush}" />
+                        </Grid>
+
+                        <TextBlock Grid.Row="1" Margin="0,16,0,12" TextWrapping="Wrap"
+                                   Text="信息面板（人物属性 · 职业流派）、Buff / 技能 / 赛季因子监控、副本监控（队友列表 · 敌人技能倒计时），要监控的内容由玩家自己勾选。"
+                                   FontSize="12.5"
+                                   Foreground="{ui:ThemeResource TextFillColorSecondaryBrush}" />
+
+                        <StackPanel Grid.Row="2" Orientation="Horizontal" VerticalAlignment="Bottom">
+                            <ui:SymbolIcon Symbol="Play24" FontSize="14" Margin="0,0,6,0"
+                                           Foreground="{StaticResource AppAccentBrush}" />
+                            <TextBlock Text="打开战斗监控台" FontSize="12.5" FontWeight="SemiBold"
+                                       Foreground="{StaticResource AppAccentBrush}" />
+                        </StackPanel>
+                    </Grid>
+                </Button>
+
+                <!-- 4. 开发者工具（移植自 TrustNTE 工具箱 → 开发者工具） -->
+                <Button Style="{StaticResource ToolCardButton}"
+                        Command="{Binding OpenDevToolsCommand}"
+                        Margin="0,0,0,12"
+                        MinWidth="320" MinHeight="190">
+                    <Grid>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="*" />
+                            <RowDefinition Height="Auto" />
+                        </Grid.RowDefinitions>
+
+                        <Grid Grid.Row="0">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <Border Grid.Column="0" Width="44" Height="44" CornerRadius="10"
+                                    Background="{StaticResource AppAccentBrush}">
+                                <TextBlock Text="4" FontSize="19" FontWeight="Bold"
                                            Foreground="#FF101010"
                                            HorizontalAlignment="Center" VerticalAlignment="Center" />
                             </Border>

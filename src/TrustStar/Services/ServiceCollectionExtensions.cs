@@ -13,16 +13,19 @@ using TrustStar.Services.Implementations;
 using TrustStar.Services.Interfaces;
 using TrustStar.Services.MainInterface;
 using TrustStar.Services.Ocr;
+using TrustStar.Services.RealtimeTriggers;
 using TrustStar.Services.ModuleOptimizer;
 using TrustStar.Services.SelfRescue;
 using TrustStar.Services.Yiciyuan;
 using TrustStar.ViewModels;
+using TrustStar.ViewModels.AdventureIndex;
 using TrustStar.ViewModels.Automation;
 using TrustStar.ViewModels.ChildSession;
 using TrustStar.ViewModels.DriverTest;
 using TrustStar.ViewModels.DungeonMonitor;
 using TrustStar.ViewModels.Hotkey;
 using TrustStar.ViewModels.ModuleCalculator;
+using TrustStar.ViewModels.PersonalPanel;
 using TrustStar.ViewModels.Yiciyuan;
 using TrustStar.Views;
 using TrustStar.Views.ChildSession;
@@ -58,8 +61,12 @@ namespace TrustStar.Services
             // 玩家状态：场景目录（SceneTable + 副本总目录）+ 当前地图/副本/分线/世界坐标聚合
             services.AddSingleton<ISceneCatalogService, SceneCatalogService>();
             services.AddSingleton<IPlayerStateService, PlayerStateService>();
+            // 战斗历史：自动归档每轮结束/打桩完成的快照（场地 ID、Boss 名、玩家数据），默认保留最近 5 份
+            services.AddSingleton<IBattleHistoryService, BattleHistoryService>();
             // 主界面判断：6 个模板各自 ROI 匹配，命中任意 3 个即判定玩家在主界面（只判断 + DEBUG 日志）
             services.AddSingleton<IMainInterfaceService, MainInterfaceService>();
+            // 截图引擎启动后，判断到主界面时一次性输出角色资料与当前场景坐标（每次启动最多一次）
+            services.AddSingleton<MainInterfacePlayerInfoLogger>();
             // 游戏自救：全模板匹配 → ESC ×12 → 双 ESC ×12 → P ×12 → 保存截图/OCR → 杀游戏窗口重启（最多 2 次）
             services.AddSingleton<ISelfRescueService, SelfRescueService>();
             // 分辨率归一化：帧统一到 1920×1080 标准帧（截图/OCR/实时触发共用），逻辑坐标按当前视口还原
@@ -71,6 +78,8 @@ namespace TrustStar.Services
             services.AddSingleton<IFileDialogService, FileDialogService>();
             // 启动页内部跳转：引导窗点击「前往截图引擎配置」时导航到启动页并定位截图器卡片
             services.AddSingleton<IStartPageNavigator, StartPageNavigator>();
+            // 设置页内部跳转：排行窗口点击设置按钮时导航到设置页并定位「DPS 统计与排行显示」卡片
+            services.AddSingleton<ISettingsNavigator, SettingsNavigator>();
 
             // 设置页（移植自 TrustSP）：开机自启计划任务 + 界面字体 + 字体包下载
             services.AddSingleton<IStartupService, StartupService>();
@@ -120,6 +129,19 @@ namespace TrustStar.Services
             services.AddSingleton<IDriverTestService, DriverTestService>();
             services.AddSingleton<IRealtimeTriggerVoiceService, RealtimeTriggerVoiceService>();
             services.AddSingleton<IRealtimeTriggerService, RealtimeTriggerService>();
+            // 自动 C 本：抓包副本读秒/开场通知 → 开场瞬间自动按人物面板键开/关人物页
+            services.AddSingleton<IDungeonOpeningService, DungeonOpeningService>();
+
+            // 冒险索引：自动钓鱼 / 任务追踪 / 自动采集 / 首领讨伐
+            // 任务追踪：手动加载解包任务库 + 抓包识别当前任务/步骤/距离 + 主界面按住 V 3 秒追踪
+            services.AddSingleton<IQuestTrackingVoiceService, QuestTrackingVoiceService>();
+            services.AddSingleton<QuestTrackingService>();
+            services.AddSingleton<IQuestTrackingService>(sp => sp.GetRequiredService<QuestTrackingService>());
+            services.AddSingleton<IAdventureModuleService>(sp => sp.GetRequiredService<QuestTrackingService>());
+            services.AddSingleton<IAdventureModuleService, AutoFishingService>();
+            services.AddSingleton<IAdventureModuleService, AutoGatherService>();
+            services.AddSingleton<IAdventureModuleService, BossHuntService>();
+            services.AddSingleton<IAdventureIndexService, AdventureIndexService>();
 
             // 副本监控（可复用）：自由定位遮罩区域宿主（点击穿透 + ALT 拖动）+ 副本监控状态机（副本差异按 Dungeons\&lt;副本名&gt;\profile.json 分类）+ 豆包音色语音播报
             services.AddSingleton<IOverlayRegionHost, OverlayRegionHostService>();
@@ -154,21 +176,30 @@ namespace TrustStar.Services
 
             // ViewModels
             services.AddSingleton<MainWindowViewModel>();
+            services.AddSingleton<NotifyIconViewModel>();
             services.AddSingleton<StartPageViewModel>();
             services.AddSingleton<ChildSessionCardViewModel>();
             services.AddSingleton<DriverTestViewModel>();
             services.AddSingleton<RealtimeTriggerViewModel>();
+            services.AddSingleton<AdventureIndexViewModel>();
+            services.AddSingleton<AutoFishingViewModel>();
+            services.AddSingleton<QuestTrackingViewModel>();
+            services.AddSingleton<AutoGatherViewModel>();
+            services.AddSingleton<BossHuntViewModel>();
             services.AddSingleton<RankingViewModel>();
+            services.AddTransient<BattleHistoryViewModel>();
             services.AddSingleton<CaptureEngineViewModel>();
             services.AddTransient<PlayerDetailViewModel>();
-            services.AddSingleton<BuffMonitorViewModel>();
             // 版本活动页 VM 订阅全局目录/状态/问答单例事件；改为单例后页面每次导航复用同一份数据，
             // 不会因为页面每次新建而遗留永远不会退订的 VM 和活动项。
             services.AddSingleton<TrustStar.ViewModels.VersionActivity.VersionActivityPageViewModel>();
             services.AddTransient<TrustStar.ViewModels.Toolbox.ToolboxPageViewModel>();
             services.AddTransient<ModuleCalculatorViewModel>();
+            services.AddTransient<PersonalPanelViewModel>();
+            services.AddTransient<BattleMonitorOverlayViewModel>();
             services.AddSingleton<SoftballQuizOverlayViewModel>();
             services.AddSingleton<SoftballQuizViewModel>();
+            services.AddSingleton<YiciyuanOverlayViewModel>();
             services.AddSingleton<YiciyuanViewModel>();
             services.AddSingleton<DungeonMonitorEnemyOverlayViewModel>();
             services.AddSingleton<DungeonMonitorTeamOverlayViewModel>();
@@ -188,12 +219,13 @@ namespace TrustStar.Services
             services.AddSingleton<MainWindow>();
             services.AddTransient<StartPage>();
             services.AddTransient<RealtimeTriggerPage>();
-            services.AddTransient<BuffMonitorPage>();
+            services.AddTransient<AdventureIndexPage>();
             services.AddTransient<VersionActivityPage>();
             services.AddTransient<ToolboxPage>();
             services.AddTransient<SoftballQuizPage>();
             services.AddTransient<YiciyuanPage>();
             services.AddTransient<SoftballQuizOverlayView>();
+            services.AddSingleton<YiciyuanOverlayView>();
             services.AddTransient<OverlayHostWindow>();
             // 副本监控：两套遮罩视图常驻单例（遮罩宿主复用同一实例），页面每次导航新建
             services.AddSingleton<DungeonMonitorEnemyOverlayView>();
@@ -209,6 +241,12 @@ namespace TrustStar.Services
             services.AddTransient<ChildSessionWindow>();
             services.AddTransient<ChildSessionDiagnosticsWindow>();
             services.AddTransient<ModuleCalculatorWindow>();
+            services.AddTransient<PersonalPanelWindow>();
+            services.AddTransient<TrustStar.Views.Controls.BattleMonitor.BattleAttributeOverlayView>();
+            services.AddTransient<TrustStar.Views.Controls.BattleMonitor.BattleWillOverlayView>();
+            services.AddTransient<TrustStar.Views.Controls.BattleMonitor.BattleTeamWillOverlayView>();
+            services.AddTransient<TrustStar.Views.Controls.BattleMonitor.BattleCooldownOverlayView>();
+            services.AddTransient<TrustStar.Views.Controls.BattleMonitor.BattleSeasonMarkOverlayView>();
 
             return services;
         }

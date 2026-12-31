@@ -8,8 +8,12 @@ namespace TrustStar.Services.Interfaces
     /// </summary>
     public interface IOverlayRegionHost
     {
-        /// <summary>显示区域：首次调用创建宿主窗口并注入内容，之后复用。defaultTopDip 只在区域没有自定义位置时生效。</summary>
-        void Show(string regionKey, FrameworkElement content, double defaultTopDip);
+        /// <summary>
+        /// 显示区域：首次调用创建宿主窗口并注入内容，之后复用。
+        /// defaultTopDip 只在区域没有自定义位置时生效；defaultLeftDip=null 时默认贴客户区右边，指定后默认贴 clientLeft。
+        /// </summary>
+        /// <param name="showOnlyWhenGameForeground">true 时仅游戏窗口处于前台才显示，切走/最小化/隐藏立即消失，切回自动恢复。</param>
+        void Show(string regionKey, FrameworkElement content, double defaultTopDip, double? defaultLeftDip = null, bool showOnlyWhenGameForeground = false);
 
         /// <summary>隐藏区域（宿主窗口保留，下次 Show 复用）。</summary>
         void Hide(string regionKey);

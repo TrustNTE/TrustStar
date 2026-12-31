@@ -10,7 +10,7 @@ using TrustStar.Services.Interfaces;
 namespace TrustStar.ViewModels
 {
     /// <summary>
-    /// 伤害排行页 ViewModel：支持 DPS / 承伤 / 治疗三种口径切换与降序排行；500ms 节流 + 按 UID 复用行对象并原地更新，
+    /// 伤害排行页 ViewModel：支持 DPS / 承伤 / 治疗 / 阵亡四种口径切换与降序排行；500ms 节流 + 按 UID 复用行对象并原地更新，
     /// 避免 100+ 玩家时每 250ms 清空重建集合导致 UI 线程卡顿与滚动跳动。
     /// </summary>
     public partial class RankingViewModel : ObservableObject, IDisposable
@@ -21,12 +21,14 @@ namespace TrustStar.ViewModels
         private readonly IConfigService _config;
         private readonly ICatalogService _catalog;
         private readonly IWindowService _windowService;
+        private readonly ISettingsNavigator _settingsNavigator;
 
         private readonly Dictionary<string, PlayerDpsRowViewModel> _rowByUid = new();
         private DpsSnapshot? _lastSnapshot;
         private long _lastDispatchMs;
         private long _acceptedEpoch = -1;
         private volatile bool _isRefreshing;
+        private volatile bool _isRefreshPaused;
         private bool _isWindowActive;
 
         /// <summary>完整排行列表（排行弹窗打开时才同步，窗口关闭后保持为空以降低主 UI 线程负担）。</summary>
@@ -36,6 +38,7 @@ namespace TrustStar.ViewModels
         [NotifyPropertyChangedFor(nameof(IsDpsTab))]
         [NotifyPropertyChangedFor(nameof(IsDamageTakenTab))]
         [NotifyPropertyChangedFor(nameof(IsHealingTab))]
+        [NotifyPropertyChangedFor(nameof(IsDeathsTab))]
         [NotifyPropertyChangedFor(nameof(MetricTotalHeader))]
         [NotifyPropertyChangedFor(nameof(MetricRateHeader))]
         private RankingMetric _activeMetric = RankingMetric.Dps;
@@ -43,36 +46,50 @@ namespace TrustStar.ViewModels
         public bool IsDpsTab => ActiveMetric == RankingMetric.Dps;
         public bool IsDamageTakenTab => ActiveMetric == RankingMetric.DamageTaken;
         public bool IsHealingTab => ActiveMetric == RankingMetric.Healing;
+        public bool IsDeathsTab => ActiveMetric == RankingMetric.Deaths;
 
         public string MetricTotalHeader => ActiveMetric switch
         {
             RankingMetric.DamageTaken => "总承伤",
-            RankingMetric.Healing => "总治疗",
+            RankingMetric.Healing => "团队治疗",
             _ => "总伤害"
         };
 
         public string MetricRateHeader => ActiveMetric switch
         {
             RankingMetric.DamageTaken => "承伤/秒",
-            RankingMetric.Healing => "治疗/秒",
+            RankingMetric.Healing => "团队治疗/秒",
             _ => "秒伤"
         };
 
-        [ObservableProperty] private string _teamSummaryText = "团队总伤 0 · 团队秒伤 0";
+        [ObservableProperty] private string _teamSummaryText = "战斗时长 00:00 · 团队总伤 0 · 团队秒伤 0";
         [ObservableProperty] private bool _isEmpty = true;
+        [ObservableProperty] private bool _dummyTimerEnabled;
         [ObservableProperty] private double _dataOpacity = 1.0;
         [ObservableProperty] private Brush _windowBackgroundBrush = new SolidColorBrush(Color.FromArgb(0xFF, 0x20, 0x20, 0x20));
         [ObservableProperty] private Brush _windowBorderBrush = new SolidColorBrush(Color.FromArgb(0x22, 0xFF, 0xFF, 0xFF));
         [ObservableProperty] private Brush _tablePanelBrush = new SolidColorBrush(Color.FromArgb(0x0A, 0xFF, 0xFF, 0xFF));
 
-        public RankingViewModel(IDpsEngine engine, IConfigService config, ICatalogService catalog, IWindowService windowService)
+        public RankingViewModel(IDpsEngine engine, IConfigService config, ICatalogService catalog,
+            IWindowService windowService, ISettingsNavigator settingsNavigator)
         {
             _engine = engine;
             _config = config;
             _catalog = catalog;
             _windowService = windowService;
+            _settingsNavigator = settingsNavigator;
+            _dummyTimerEnabled = config.Current.DummyTimerEnabled;
             ApplyAppearance(config.Current);
             _engine.StatsUpdated += OnStatsUpdated;
+        }
+
+        /// <summary>打桩模式默认关闭，必须手动开启；开启后由引擎从第一条伤害开始倒计时，关闭时解除冻结并停止计时。</summary>
+        partial void OnDummyTimerEnabledChanged(bool value)
+        {
+            if (_config.Current.DummyTimerEnabled == value) return;
+            _config.Current.DummyTimerEnabled = value;
+            _config.Save();
+            _engine.DummyTimerEnabled = value;
         }
 
         /// <summary>按配置刷新排行窗口底色/面板透明度与玩家数据透明度；窗口背景始终是 #202020 的 ARGB 变体。</summary>
@@ -94,6 +111,9 @@ namespace TrustStar.ViewModels
             if (snapshot.CombatEpoch < Interlocked.Read(ref _acceptedEpoch)) return;
 
             _lastSnapshot = snapshot;
+
+            // 拖动窗口期间 UI 线程不能做排行刷新，否则会和移动窗口抢占渲染；松手后统一补一次最新快照
+            if (_isRefreshPaused) return;
 
             long now = Environment.TickCount64;
             if (now - _lastDispatchMs < RefreshIntervalMs) return;
@@ -135,6 +155,22 @@ namespace TrustStar.ViewModels
             }
         }
 
+        /// <summary>拖动窗口期间暂停排行刷新，避免 UI 线程在移动窗口时同时排序/更新行；松开后补一次最新数据。</summary>
+        public void SetRefreshPaused(bool paused)
+        {
+            if (_isRefreshPaused == paused) return;
+            _isRefreshPaused = paused;
+            if (paused) return;
+
+            _lastDispatchMs = Environment.TickCount64;
+            if (!_isWindowActive || _lastSnapshot == null) return;
+            RunOnUi(() =>
+            {
+                if (_isRefreshPaused || !_isWindowActive || _lastSnapshot == null) return;
+                Apply(_lastSnapshot);
+            });
+        }
+
         /// <summary>排行弹窗打开/关闭时切换刷新；关闭后清空行对象，主窗口不承担 100+ 玩家行的持续属性通知。</summary>
         public void SetWindowActive(bool active)
         {
@@ -153,6 +189,20 @@ namespace TrustStar.ViewModels
                 _rowByUid.Clear();
                 ActiveMetric = RankingMetric.Dps;
             });
+        }
+
+        /// <summary>打开设置页并展开定位到「DPS 统计与排行显示」卡片。</summary>
+        [RelayCommand]
+        private void OpenSettings()
+        {
+            _settingsNavigator.NavigateToDpsRankingDisplay();
+        }
+
+        /// <summary>打开独立战斗历史窗口。</summary>
+        [RelayCommand]
+        private void OpenHistory()
+        {
+            _windowService.ShowBattleHistoryWindow();
         }
 
         [RelayCommand]
@@ -190,13 +240,15 @@ namespace TrustStar.ViewModels
             IEnumerable<PlayerStatData> filtered = ActiveMetric switch
             {
                 RankingMetric.DamageTaken => source.Where(p => p.TotalTakenDamage > 0),
-                RankingMetric.Healing => source.Where(p => p.TotalHealing > 0),
+                RankingMetric.Healing => source.Where(p => p.TeamHealing > 0),
+                RankingMetric.Deaths => source.Where(p => p.DeathCount > 0),
                 _ => source.Where(p => p.TotalDamage > 0 || p.TotalHealing > 0)
             };
             List<PlayerStatData> ordered = ActiveMetric switch
             {
                 RankingMetric.DamageTaken => filtered.OrderByDescending(p => p.TotalTakenDamage).ThenByDescending(p => p.TotalDamage).ToList(),
-                RankingMetric.Healing => filtered.OrderByDescending(p => p.TotalHealing).ThenByDescending(p => p.TotalDamage).ToList(),
+                RankingMetric.Healing => filtered.OrderByDescending(p => p.TeamHealing).ThenByDescending(p => p.TotalHealing).ToList(),
+                RankingMetric.Deaths => filtered.OrderByDescending(p => p.DeathCount).ThenByDescending(p => p.MaxHitBeforeDeath).ThenByDescending(p => p.TotalTakenDamage).ToList(),
                 _ => filtered.OrderByDescending(p => p.TotalDamage).ThenByDescending(p => p.TotalHealing).ToList()
             };
 
@@ -227,12 +279,23 @@ namespace TrustStar.ViewModels
         private static long GetMetricTotal(PlayerStatData p, RankingMetric metric) => metric switch
         {
             RankingMetric.DamageTaken => p.TotalTakenDamage,
-            RankingMetric.Healing => p.TotalHealing,
+            RankingMetric.Healing => p.TeamHealing,
+            RankingMetric.Deaths => p.DeathCount,
             _ => p.TotalDamage
         };
 
         private void UpdateTeamSummary(DpsSnapshot? snapshot)
         {
+            double durationSeconds = snapshot?.CombatDurationSeconds ?? 0;
+            string durationText = RankFormatter.FormatDuration(TimeSpan.FromSeconds(durationSeconds));
+            if (ActiveMetric == RankingMetric.Deaths)
+            {
+                int teamDeaths = snapshot?.TeamTotalDeaths ?? 0;
+                long maxHit = snapshot?.TeamMaxHitBeforeDeath ?? 0;
+                TeamSummaryText = $"战斗时长 {durationText} · 团队阵亡 {teamDeaths} 次 · 阵亡前最大伤害 {RankFormatter.FormatNumber(maxHit)}";
+                return;
+            }
+
             long total = 0;
             double rate = 0;
             string totalLabel;
@@ -267,7 +330,7 @@ namespace TrustStar.ViewModels
                     }
                     break;
             }
-            TeamSummaryText = $"{totalLabel} {RankFormatter.FormatNumber(total)} · {rateLabel} {RankFormatter.FormatNumber(rate)}";
+            TeamSummaryText = $"战斗时长 {durationText} · {totalLabel} {RankFormatter.FormatNumber(total)} · {rateLabel} {RankFormatter.FormatNumber(rate)}";
         }
 
         /// <summary>原地同步集合顺序（Move/Insert/Remove），不触发整表 Reset。</summary>
@@ -294,7 +357,7 @@ namespace TrustStar.ViewModels
         private void OpenDetail(PlayerDpsRowViewModel? row)
         {
             if (row == null) return;
-            _windowService.ShowPlayerDetailWindow(row.Source);
+            _windowService.ShowPlayerDetailWindow(row.Source, ActiveMetric, row.Rank);
         }
 
         public void Dispose() => _engine.StatsUpdated -= OnStatsUpdated;

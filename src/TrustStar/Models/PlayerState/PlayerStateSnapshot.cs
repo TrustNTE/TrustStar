@@ -44,7 +44,13 @@ namespace TrustStar.Models.PlayerState
         public float ForwardY { get; init; }
         public float ForwardZ { get; init; }
 
+        /// <summary>骑乘状态（来自自身属性 11 / 600 / 603 / 604 / 605）；未骑乘时为步行。</summary>
+        public PlayerRideState Ride { get; init; } = PlayerRideState.Walking;
+
         public DateTimeOffset UpdatedAt { get; init; }
+
+        public bool IsRiding => Ride.IsRiding;
+        public string RideStateText => Ride.DisplayText;
 
         public bool IsOverworld => Category == SceneCategory.Overworld;
         public bool IsInDungeon => Category == SceneCategory.Dungeon;

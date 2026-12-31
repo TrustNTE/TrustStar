@@ -97,6 +97,10 @@ namespace TrustStar.Models
         public int Type { get; init; }
         public int BuffUuid { get; init; }
         public int BuffId { get; init; }
+        /// <summary>本次事件是否真正移除了 Buff 实例（仅 Remove 或末层 RemoveLayer 为 true；层数 -1 仍有余层时为 false）。</summary>
+        public bool IsRemoved { get; init; }
+        /// <summary>释放者/来源玩家 UID（来自 Buff LogicEffect RawData field7；0 表示抓包事件未携带，消费方用 HostUid 兜底）。</summary>
+        public long SourceUid { get; init; }
         public long TriggerTime { get; init; }
     }
 

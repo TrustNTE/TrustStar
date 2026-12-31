@@ -30,7 +30,7 @@ namespace TrustStar.Services.Implementations
             _log = log;
         }
 
-        public void Show(string regionKey, FrameworkElement content, double defaultTopDip)
+        public void Show(string regionKey, FrameworkElement content, double defaultTopDip, double? defaultLeftDip = null, bool showOnlyWhenGameForeground = false)
         {
             RunOnUi(() =>
             {
@@ -38,7 +38,12 @@ namespace TrustStar.Services.Implementations
                 bool created = false;
                 if (!_regions.TryGetValue(regionKey, out var entry))
                 {
-                    var window = new DraggableOverlayWindow(_binding, _log) { DefaultTopDip = defaultTopDip };
+                    var window = new DraggableOverlayWindow(_binding, _log)
+                    {
+                        DefaultTopDip = defaultTopDip,
+                        DefaultLeftDip = defaultLeftDip,
+                        ShowOnlyWhenGameForeground = showOnlyWhenGameForeground,
+                    };
                     window.Attach(content);
                     window.OffsetCommitted += (x, y) => OffsetCommitted?.Invoke(regionKey, x, y);
                     entry = new RegionEntry { Window = window, Content = content };
@@ -50,16 +55,22 @@ namespace TrustStar.Services.Implementations
                     entry.Window.Attach(content);
                     entry.Content = content;
                     entry.Window.DefaultTopDip = defaultTopDip;
+                    entry.Window.DefaultLeftDip = defaultLeftDip;
                 }
-                else if (Math.Abs(entry.Window.DefaultTopDip - defaultTopDip) > 0.01)
+                else
                 {
-                    entry.Window.DefaultTopDip = defaultTopDip;
+                    if (Math.Abs(entry.Window.DefaultTopDip - defaultTopDip) > 0.01)
+                        entry.Window.DefaultTopDip = defaultTopDip;
+                    if (entry.Window.DefaultLeftDip != defaultLeftDip)
+                        entry.Window.DefaultLeftDip = defaultLeftDip;
                 }
 
                 if (created && _pendingOffsets.TryGetValue(regionKey, out var pending))
                 {
                     entry.Window.SetCustomOffset(pending.X, pending.Y);
                 }
+                if (entry.Window.ShowOnlyWhenGameForeground != showOnlyWhenGameForeground)
+                    entry.Window.ShowOnlyWhenGameForeground = showOnlyWhenGameForeground;
 
                 entry.Window.ShowOverlay();
             });

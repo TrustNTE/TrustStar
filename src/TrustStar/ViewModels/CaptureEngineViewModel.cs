@@ -62,7 +62,7 @@ namespace TrustStar.ViewModels
         [ObservableProperty] private string _selectedCaptureMode = ScreenCapturer.EngineDisplayNames[0];
         [ObservableProperty] private string _selectedMouseDrive = InputDriveTypeExtensions.PhysicalLabel;
         [ObservableProperty] private string _triggerInterval = "50";
-        [ObservableProperty] private bool _isCaptureExpanderExpanded = true;
+        [ObservableProperty] private bool _isCaptureExpanderExpanded;
         [ObservableProperty] private CaptureDeviceInfo? _selectedDevice;
         [ObservableProperty] private string _selectedCaptureWithEngine = "启用";
         [ObservableProperty] private bool _isPacketCapturing;
@@ -118,7 +118,6 @@ namespace TrustStar.ViewModels
                 _config.Save();
             }
             TriggerInterval = Math.Clamp(c.CaptureIntervalMs, 10, 5000).ToString();
-            IsCaptureExpanderExpanded = c.CaptureCardExpanded;
             IsPipEnabled = c.PipEnabled;
             SelectedPipPositionIndex = Math.Clamp(c.PipPosition, 0, 3);
             SelectedCaptureWithEngine = c.StartCaptureWithEngine ? "启用" : "禁用";
@@ -199,13 +198,6 @@ namespace TrustStar.ViewModels
             _config.Save();
             _capture.UpdateInterval(clamped);
             _log.LogInfo($"[设置] 抓帧间隔：{clamped}ms（{(IsRunning ? "已实时生效" : "下次启动生效")}）");
-        }
-
-        partial void OnIsCaptureExpanderExpandedChanged(bool value)
-        {
-            if (_isInitializing) return;
-            _config.Current.CaptureCardExpanded = value;
-            _config.Save();
         }
 
         partial void OnIsRunningChanged(bool value)
@@ -336,6 +328,7 @@ namespace TrustStar.ViewModels
             try
             {
                 _dps.DummyTimerSeconds = _config.Current.DummyTimerSeconds;
+                _dps.DummyTimerEnabled = _config.Current.DummyTimerEnabled;
                 _dps.Start(SelectedDevice.Name);
                 _capturingDeviceName = SelectedDevice.Name;
                 IsPacketCapturing = true;

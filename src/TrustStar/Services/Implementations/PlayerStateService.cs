@@ -5,7 +5,8 @@ using TrustStar.Services.Interfaces;
 namespace TrustStar.Services.Implementations
 {
     /// <summary>
-    /// 玩家当前状态聚合：订阅抓包层的自身坐标（0x2e attr 52/53）与场景属性（attr 340~343），
+    /// 玩家当前状态聚合：订阅抓包层的自身坐标（0x2e attr 52/53）、场景属性（attr 340~343）
+    /// 与传送通知（0x05 TeleportNotice 的 SceneId，用于场景属性缺失时兜底回填当前场景基础 ID），
     /// 用场景目录把场景 ID/场景名解析成大世界地图或副本名称，并维护分线与世界坐标快照。
     /// 大世界坐标属于调试细节，按节流频率写入 DEBUG，不进入 INFO，避免移动时刷屏并遵守日志分级规范。
     /// </summary>
@@ -43,9 +44,18 @@ namespace TrustStar.Services.Implementations
             _catalog = catalog;
             _log = log;
 
+            SelfAttributesSnapshot initialAttributes = _engine.CurrentSelfAttributes;
+            if (initialAttributes != null)
+            {
+                PlayerRideState initialRide = PlayerRideState.FromAttributes(initialAttributes.Values);
+                if (initialRide.IsRiding) _current = _current with { Ride = initialRide };
+            }
+
             _engine.SelfPoseUpdated += OnSelfPoseUpdated;
             _engine.SelfSceneUpdated += OnSelfSceneUpdated;
+            _engine.SelfAttributesUpdated += OnSelfAttributesUpdated;
             _engine.SceneContextReset += OnSceneContextReset;
+            _engine.TeleportNoticeReceived += OnTeleportNotice;
         }
 
         public PlayerStateSnapshot Current => _current;
@@ -76,10 +86,35 @@ namespace TrustStar.Services.Implementations
                     HasSceneInfo = false,
                     HasPosition = false,
                     HasForward = false,
+                    Ride = PlayerRideState.Walking,
                     UpdatedAt = DateTimeOffset.Now
                 };
                 _current = snapshot;
             }
+            RaiseStateChanged(snapshot);
+        }
+
+        /// <summary>
+        /// 自身属性增量/全量更新：只解析骑乘相关属性（11 / 600 / 603 / 604 / 605），
+        /// 仅在步行/骑乘状态变化时更新快照，避免高频属性刷新触发无意义的状态通知。
+        /// </summary>
+        private void OnSelfAttributesUpdated(SelfAttributesSnapshot attributes)
+        {
+            if (attributes == null) return;
+            PlayerRideState ride = PlayerRideState.FromAttributes(attributes.Values);
+            PlayerStateSnapshot snapshot;
+            lock (_gate)
+            {
+                if (_current.Ride == ride) return;
+                snapshot = _current with
+                {
+                    Ride = ride,
+                    UpdatedAt = DateTimeOffset.Now
+                };
+                _current = snapshot;
+            }
+
+            _log.LogDebug($"[玩家状态] 骑乘状态变化：{ride.DisplayText}");
             RaiseStateChanged(snapshot);
         }
 
@@ -113,6 +148,37 @@ namespace TrustStar.Services.Implementations
             RaiseStateChanged(snapshot);
 
             // 场景属性到达时若已有坐标，立即输出一条大世界日志
+            TryLogOverworld(snapshot, force: true);
+        }
+
+        /// <summary>
+        /// 传送通知兜底：0x03 SyncSceneInfo 暂时收不到可识别的 340~343 场景属性时，
+        /// 0x05 TeleportNotice 的 SceneId 仍会随传送/副本切换下发，用它更新场景基础 ID 并从场景目录解析场景名/类别。
+        /// 传送通知里的坐标不是玩家实际落点（与 0x2E attr 52 不一致），这里只用 SceneId，不动坐标。
+        /// </summary>
+        private void OnTeleportNotice(TeleportNoticeEvent evt)
+        {
+            if (evt.SceneId <= 0) return;
+            PlayerStateSnapshot snapshot;
+            lock (_gate)
+            {
+                if (_sceneBasicId == evt.SceneId) return;
+                // 场景身份已变化：旧场景名/实例 UUID/分线作废，场景名交给场景目录按新 ID 解析
+                _rawSceneName = null;
+                _hasRawSceneName = false;
+                _sceneUuid = 0;
+                _channel = 0;
+                _hasChannel = false;
+                _sceneBasicId = evt.SceneId;
+                snapshot = BuildSnapshotLocked(resetLogThrottle: true);
+            }
+
+            if (snapshot.HasSceneInfo)
+            {
+                _log.LogDebug($"[玩家状态] 场景信息（传送通知）：{snapshot.CategoryText} · {snapshot.DisplayLocation}（场景ID {snapshot.SceneId}）");
+            }
+
+            RaiseStateChanged(snapshot);
             TryLogOverworld(snapshot, force: true);
         }
 
@@ -269,7 +335,9 @@ namespace TrustStar.Services.Implementations
         {
             _engine.SelfPoseUpdated -= OnSelfPoseUpdated;
             _engine.SelfSceneUpdated -= OnSelfSceneUpdated;
+            _engine.SelfAttributesUpdated -= OnSelfAttributesUpdated;
             _engine.SceneContextReset -= OnSceneContextReset;
+            _engine.TeleportNoticeReceived -= OnTeleportNotice;
         }
     }
 }

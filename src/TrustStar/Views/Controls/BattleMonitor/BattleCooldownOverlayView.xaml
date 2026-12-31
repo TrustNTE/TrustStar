@@ -1,0 +1,165 @@
+<UserControl x:Class="TrustStar.Views.Controls.BattleMonitor.BattleCooldownOverlayView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             FontFamily="{StaticResource AppFontRegular}"
+             IsHitTestVisible="False" Focusable="False"
+             HorizontalAlignment="Left" VerticalAlignment="Top">
+    <UserControl.Resources>
+        <BooleanToVisibilityConverter x:Key="BoolToVis" />
+
+        <Style x:Key="CooldownProgressStyle" TargetType="ProgressBar">
+            <Setter Property="Height" Value="4" />
+            <Setter Property="Minimum" Value="0" />
+            <Setter Property="Maximum" Value="1" />
+            <Setter Property="Background" Value="#26FFFFFF" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ProgressBar">
+                        <Grid>
+                            <Border x:Name="PART_Track" Background="{TemplateBinding Background}" CornerRadius="2" />
+                            <Border x:Name="PART_Indicator" Background="{TemplateBinding Foreground}" CornerRadius="2"
+                                    HorizontalAlignment="Left" />
+                        </Grid>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="CooldownRowBorderStyle" TargetType="Border">
+            <Setter Property="Background" Value="#14FFFFFF" />
+            <Setter Property="BorderBrush" Value="#1FFFFFFF" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="6" />
+            <Setter Property="Padding" Value="7,5" />
+            <Setter Property="Margin" Value="0,0,0,4" />
+        </Style>
+
+        <Style x:Key="CooldownSectionStyle" TargetType="Border">
+            <Setter Property="Background" Value="#10FFFFFF" />
+            <Setter Property="CornerRadius" Value="7" />
+            <Setter Property="Padding" Value="7,6" />
+            <Setter Property="Margin" Value="0,0,0,5" />
+        </Style>
+
+        <Style x:Key="CooldownEmptyTextStyle" TargetType="TextBlock">
+            <Setter Property="Foreground" Value="#88FFFFFF" />
+            <Setter Property="FontSize" Value="10.5" />
+            <Setter Property="TextWrapping" Value="Wrap" />
+            <Setter Property="Visibility" Value="Collapsed" />
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding Count}" Value="0">
+                    <Setter Property="Visibility" Value="Visible" />
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
+
+        <DataTemplate x:Key="CooldownRowTemplate">
+            <Border Style="{StaticResource CooldownRowBorderStyle}">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                    </Grid.RowDefinitions>
+
+                    <Border Grid.Column="0" Grid.RowSpan="2" Width="3" Background="{Binding AccentBrush}"
+                            CornerRadius="2" Margin="0,1,6,1" VerticalAlignment="Stretch" />
+
+                    <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                        <TextBlock Text="{Binding Title}" Foreground="#FFFFFFFF" FontSize="12" FontWeight="SemiBold"
+                                   TextTrimming="CharacterEllipsis" />
+                        <TextBlock Text="{Binding Subtitle}" Foreground="#99FFFFFF" FontSize="10"
+                                   TextTrimming="CharacterEllipsis" Margin="0,1,8,0" />
+                    </StackPanel>
+
+                    <TextBlock Grid.Column="2" Text="{Binding TimeText}" Foreground="{Binding AccentBrush}"
+                               FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center"
+                               HorizontalAlignment="Right" MinWidth="50" TextAlignment="Right" />
+
+                    <ProgressBar Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="2" Margin="0,5,0,0"
+                                 Style="{StaticResource CooldownProgressStyle}"
+                                 Foreground="{Binding AccentBrush}"
+                                 Value="{Binding Progress, Mode=OneWay}"
+                                 Visibility="{Binding HasCountdown, Converter={StaticResource BoolToVis}}" />
+                </Grid>
+            </Border>
+        </DataTemplate>
+    </UserControl.Resources>
+
+    <!-- 冷却监控遮罩：技能CD / 天赋CD / 赛季天赋CD 三类独立显示；数据来自抓包，倒计时时长来自抓包 AddTo→Remove 实测 -->
+    <Border Width="332" Background="{Binding OverlayBackgroundBrush}" BorderBrush="#55FFFFFF" BorderThickness="1"
+            CornerRadius="10" Padding="10,8">
+        <Border.LayoutTransform>
+            <ScaleTransform ScaleX="{Binding OverlayTextScale}" ScaleY="{Binding OverlayTextScale}" />
+        </Border.LayoutTransform>
+        <StackPanel>
+            <DockPanel LastChildFill="False" Margin="0,0,0,5">
+                <TextBlock DockPanel.Dock="Left" Text="冷却监控" Foreground="#FF8CE8FF"
+                           FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center" />
+                <TextBlock DockPanel.Dock="Right" Text="ALT+左键拖动" Foreground="#66FFFFFF"
+                           FontSize="10" Margin="0,1,0,0" VerticalAlignment="Center" />
+            </DockPanel>
+            <TextBlock Text="只显示抓包生效的冷却标记 Buff；首次观测到完整 AddTo→Remove 后按实测时长倒计时"
+                       Foreground="#88FFFFFF" FontSize="9.5" TextWrapping="Wrap" Margin="0,0,0,5" />
+
+            <!-- 技能CD -->
+            <Border Style="{StaticResource CooldownSectionStyle}"
+                    Visibility="{Binding IsSkillCooldownOverlayEnabled, Converter={StaticResource BoolToVis}}">
+                <StackPanel>
+                    <StackPanel Orientation="Horizontal" Margin="0,0,0,4">
+                        <Border Width="3" Height="11" CornerRadius="2" Background="#FF60CDFF" Margin="0,0,5,0" />
+                        <TextBlock Text="技能CD" Foreground="#FF60CDFF" FontSize="11" FontWeight="SemiBold" />
+                        <TextBlock Text="{Binding SkillCooldownRows.Count, StringFormat=（{0}）}" Foreground="#88FFFFFF"
+                                   FontSize="10.5" VerticalAlignment="Center" />
+                    </StackPanel>
+                    <TextBlock Text="等待抓包：技能CD标记 Buff 触发后显示"
+                               Style="{StaticResource CooldownEmptyTextStyle}"
+                               DataContext="{Binding SkillCooldownRows}" />
+                    <ItemsControl ItemsSource="{Binding SkillCooldownRows}"
+                                  ItemTemplate="{StaticResource CooldownRowTemplate}" />
+                </StackPanel>
+            </Border>
+
+            <!-- 天赋CD -->
+            <Border Style="{StaticResource CooldownSectionStyle}"
+                    Visibility="{Binding IsTalentCooldownOverlayEnabled, Converter={StaticResource BoolToVis}}">
+                <StackPanel>
+                    <StackPanel Orientation="Horizontal" Margin="0,0,0,4">
+                        <Border Width="3" Height="11" CornerRadius="2" Background="#FFFFC857" Margin="0,0,5,0" />
+                        <TextBlock Text="天赋CD" Foreground="#FFFFC857" FontSize="11" FontWeight="SemiBold" />
+                        <TextBlock Text="{Binding TalentCooldownRows.Count, StringFormat=（{0}）}" Foreground="#88FFFFFF"
+                                   FontSize="10.5" VerticalAlignment="Center" />
+                    </StackPanel>
+                    <TextBlock Text="等待抓包：天赋CD标记 Buff 触发后显示"
+                               Style="{StaticResource CooldownEmptyTextStyle}"
+                               DataContext="{Binding TalentCooldownRows}" />
+                    <ItemsControl ItemsSource="{Binding TalentCooldownRows}"
+                                  ItemTemplate="{StaticResource CooldownRowTemplate}" />
+                </StackPanel>
+            </Border>
+
+            <!-- 赛季天赋CD -->
+            <Border Style="{StaticResource CooldownSectionStyle}"
+                    Visibility="{Binding IsSeasonCooldownOverlayEnabled, Converter={StaticResource BoolToVis}}">
+                <StackPanel>
+                    <StackPanel Orientation="Horizontal" Margin="0,0,0,4">
+                        <Border Width="3" Height="11" CornerRadius="2" Background="#FFC792EA" Margin="0,0,5,0" />
+                        <TextBlock Text="赛季天赋CD" Foreground="#FFC792EA" FontSize="11" FontWeight="SemiBold" />
+                        <TextBlock Text="{Binding SeasonCooldownRows.Count, StringFormat=（{0}）}" Foreground="#88FFFFFF"
+                                   FontSize="10.5" VerticalAlignment="Center" />
+                    </StackPanel>
+                    <TextBlock Text="等待抓包：赛季天赋CD标记 Buff 触发后显示"
+                               Style="{StaticResource CooldownEmptyTextStyle}"
+                               DataContext="{Binding SeasonCooldownRows}" />
+                    <ItemsControl ItemsSource="{Binding SeasonCooldownRows}"
+                                  ItemTemplate="{StaticResource CooldownRowTemplate}" />
+                </StackPanel>
+            </Border>
+        </StackPanel>
+    </Border>
+</UserControl>

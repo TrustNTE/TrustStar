@@ -113,10 +113,10 @@
                     </StackPanel>
                 </ui:CardExpander>
 
-                <!-- DPS 统计设置 -->
-                <ui:CardExpander Margin="0,0,0,12" ContentPadding="0" Icon="{ui:SymbolIcon DataUsage24}" IsExpanded="False">
+                <!-- DPS 统计与排行显示：统计规则 + 排行背景/显示列/列宽 -->
+                <ui:CardExpander x:Name="DpsRankingDisplayCard" Margin="0,0,0,12" ContentPadding="0" Icon="{ui:SymbolIcon DataUsage24}" IsExpanded="False">
                     <ui:CardExpander.Header>
-                        <ui:TextBlock FontTypography="Body" Text="DPS 统计设置" />
+                        <ui:TextBlock FontTypography="Body" Text="DPS 统计与排行显示" />
                     </ui:CardExpander.Header>
                     <StackPanel>
                         <Separator Margin="-18,0" BorderThickness="0,1,0,0" />
@@ -159,40 +159,42 @@
                             <ui:ToggleSwitch Grid.Column="1" Margin="0,0,36,0"
                                              IsChecked="{Binding DpsResetOnSceneChange, Mode=TwoWay}" VerticalAlignment="Center" />
                         </Grid>
-                    </StackPanel>
-                </ui:CardExpander>
-
-                <!-- 窗口前台保护：所有按键/点击的统一策略（设置页「游戏未在前台时」） -->
-                <ui:CardExpander Margin="0,0,0,12" ContentPadding="0" Icon="{ui:SymbolIcon DesktopCursor24}" IsExpanded="False">
-                    <ui:CardExpander.Header>
-                        <ui:TextBlock FontTypography="Body" Text="窗口前台保护" />
-                    </ui:CardExpander.Header>
-                    <StackPanel>
                         <Separator Margin="-18,0" BorderThickness="0,1,0,0" />
-                        <Grid Margin="16,12">
+
+                        <!-- 打桩计时 -->
+                        <Grid Margin="16">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="*" />
                                 <ColumnDefinition Width="Auto" />
                             </Grid.ColumnDefinitions>
                             <StackPanel Grid.Column="0" VerticalAlignment="Center">
-                                <ui:TextBlock FontTypography="Body" Text="游戏未在前台时" />
+                                <ui:TextBlock FontTypography="Body" Text="打桩计时时长" />
                                 <ui:TextBlock FontTypography="Caption" Foreground="{ui:ThemeResource TextFillColorSecondaryBrush}"
-                                              TextWrapping="Wrap" Margin="0,4,24,0"
-                                              Text="所有按键/点击执行前都会检查游戏窗口是否在前台。「临时置顶」（默认）：临时置顶并激活游戏窗口执行，执行完立即释放置顶；「暂停等待」：等待游戏回到前台再执行，超时或停止则本次不执行。" />
+                                              Text="{Binding DummyTimerHint}" TextWrapping="Wrap" />
                             </StackPanel>
-                            <ComboBox Grid.Column="1" Width="220" Margin="0,0,36,0" VerticalAlignment="Center"
-                                      ItemsSource="{Binding RealtimeNotForegroundOptions}"
-                                      SelectedItem="{Binding RealtimeNotForegroundAction, Mode=TwoWay}" />
+                            <StackPanel Grid.Column="1" Orientation="Horizontal" Margin="0,0,36,0" VerticalAlignment="Center">
+                                <ui:NumberBox Value="{Binding DummyTimerSeconds, Mode=TwoWay}"
+                                              Minimum="10" Maximum="7200" MaxDecimalPlaces="0"
+                                              Width="120" SpinButtonPlacementMode="Compact" ClearButtonEnabled="False"
+                                              VerticalAlignment="Center" />
+                                <ui:TextBlock Text="秒" Margin="8,0,0,0" VerticalAlignment="Center" />
+                            </StackPanel>
                         </Grid>
-                    </StackPanel>
-                </ui:CardExpander>
 
-                <!-- 伤害排行显示：背景/玩家数据透明度 + 显示列勾选 -->
-                <ui:CardExpander Margin="0,0,0,12" ContentPadding="0" Icon="{ui:SymbolIcon Color24}" IsExpanded="False">
-                    <ui:CardExpander.Header>
-                        <ui:TextBlock FontTypography="Body" Text="伤害排行显示" />
-                    </ui:CardExpander.Header>
-                    <StackPanel>
+                        <Separator Margin="-18,0" BorderThickness="0,1,0,0" />
+
+                        <!-- 只看自己 -->
+                        <Grid Margin="16">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Grid.Column="0">
+                                <ui:TextBlock FontTypography="Body" Text="只看自己" />
+                                <ui:TextBlock FontTypography="Caption" Foreground="{ui:ThemeResource TextFillColorSecondaryBrush}" Text="开启后伤害排行仅显示当前玩家" />
+                            </StackPanel>
+                            <ui:ToggleSwitch Grid.Column="1" Margin="0,0,36,0" IsChecked="{Binding SelfOnlyMode, Mode=TwoWay}" VerticalAlignment="Center" />
+                        </Grid>
                         <Separator Margin="-18,0" BorderThickness="0,1,0,0" />
 
                         <!-- 排行背景透明度 -->
@@ -260,6 +262,7 @@
                                 <CheckBox Content="UID" IsChecked="{Binding RankingShowUid, Mode=TwoWay}" Margin="0,0,18,8" />
                                 <CheckBox Content="职业" IsChecked="{Binding RankingShowProfession, Mode=TwoWay}" Margin="0,0,18,8" />
                                 <CheckBox Content="流派" IsChecked="{Binding RankingShowSchool, Mode=TwoWay}" Margin="0,0,18,8" />
+                                <CheckBox Content="意志" IsChecked="{Binding RankingShowWill, Mode=TwoWay}" Margin="0,0,18,8" />
                                 <CheckBox Content="赛季等级" IsChecked="{Binding RankingShowSeasonLevel, Mode=TwoWay}" Margin="0,0,18,8" />
                                 <CheckBox Content="巡游强度" IsChecked="{Binding RankingShowSeasonStrength, Mode=TwoWay}" Margin="0,0,18,8" />
                                 <CheckBox Content="能力评分" IsChecked="{Binding RankingShowFightPoint, Mode=TwoWay}" Margin="0,0,18,8" />
@@ -289,6 +292,7 @@
                                     <ColumnDefinition Width="64" />
                                 </Grid.ColumnDefinitions>
                                 <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto" />
                                     <RowDefinition Height="Auto" />
                                     <RowDefinition Height="Auto" />
                                     <RowDefinition Height="Auto" />
@@ -336,39 +340,46 @@
                                 <ui:TextBlock Grid.Row="4" Grid.Column="2" Text="{Binding RankingColSchoolWeight, StringFormat={}{0:F2}×}"
                                               TextAlignment="Right" VerticalAlignment="Center" Foreground="{ui:ThemeResource TextFillColorSecondaryBrush}" />
 
-                                <ui:TextBlock Grid.Row="5" Grid.Column="0" FontTypography="Body" Text="赛季等级" VerticalAlignment="Center" />
+                                <ui:TextBlock Grid.Row="5" Grid.Column="0" FontTypography="Body" Text="意志" VerticalAlignment="Center" />
                                 <Slider Grid.Row="5" Grid.Column="1" Minimum="0.2" Maximum="3" SmallChange="0.05" LargeChange="0.25"
                                         TickFrequency="0.05" IsMoveToPointEnabled="True" Margin="0,2,10,2"
-                                        Value="{Binding RankingColSeasonLevelWeight, Mode=TwoWay}" />
-                                <ui:TextBlock Grid.Row="5" Grid.Column="2" Text="{Binding RankingColSeasonLevelWeight, StringFormat={}{0:F2}×}"
+                                        Value="{Binding RankingColWillWeight, Mode=TwoWay}" />
+                                <ui:TextBlock Grid.Row="5" Grid.Column="2" Text="{Binding RankingColWillWeight, StringFormat={}{0:F2}×}"
                                               TextAlignment="Right" VerticalAlignment="Center" Foreground="{ui:ThemeResource TextFillColorSecondaryBrush}" />
 
-                                <ui:TextBlock Grid.Row="6" Grid.Column="0" FontTypography="Body" Text="巡游强度" VerticalAlignment="Center" />
+                                <ui:TextBlock Grid.Row="6" Grid.Column="0" FontTypography="Body" Text="赛季等级" VerticalAlignment="Center" />
                                 <Slider Grid.Row="6" Grid.Column="1" Minimum="0.2" Maximum="3" SmallChange="0.05" LargeChange="0.25"
                                         TickFrequency="0.05" IsMoveToPointEnabled="True" Margin="0,2,10,2"
-                                        Value="{Binding RankingColSeasonStrengthWeight, Mode=TwoWay}" />
-                                <ui:TextBlock Grid.Row="6" Grid.Column="2" Text="{Binding RankingColSeasonStrengthWeight, StringFormat={}{0:F2}×}"
+                                        Value="{Binding RankingColSeasonLevelWeight, Mode=TwoWay}" />
+                                <ui:TextBlock Grid.Row="6" Grid.Column="2" Text="{Binding RankingColSeasonLevelWeight, StringFormat={}{0:F2}×}"
                                               TextAlignment="Right" VerticalAlignment="Center" Foreground="{ui:ThemeResource TextFillColorSecondaryBrush}" />
 
-                                <ui:TextBlock Grid.Row="7" Grid.Column="0" FontTypography="Body" Text="能力评分" VerticalAlignment="Center" />
+                                <ui:TextBlock Grid.Row="7" Grid.Column="0" FontTypography="Body" Text="巡游强度" VerticalAlignment="Center" />
                                 <Slider Grid.Row="7" Grid.Column="1" Minimum="0.2" Maximum="3" SmallChange="0.05" LargeChange="0.25"
                                         TickFrequency="0.05" IsMoveToPointEnabled="True" Margin="0,2,10,2"
-                                        Value="{Binding RankingColFightPointWeight, Mode=TwoWay}" />
-                                <ui:TextBlock Grid.Row="7" Grid.Column="2" Text="{Binding RankingColFightPointWeight, StringFormat={}{0:F2}×}"
+                                        Value="{Binding RankingColSeasonStrengthWeight, Mode=TwoWay}" />
+                                <ui:TextBlock Grid.Row="7" Grid.Column="2" Text="{Binding RankingColSeasonStrengthWeight, StringFormat={}{0:F2}×}"
                                               TextAlignment="Right" VerticalAlignment="Center" Foreground="{ui:ThemeResource TextFillColorSecondaryBrush}" />
 
-                                <ui:TextBlock Grid.Row="8" Grid.Column="0" FontTypography="Body" Text="总伤害" VerticalAlignment="Center" />
+                                <ui:TextBlock Grid.Row="8" Grid.Column="0" FontTypography="Body" Text="能力评分" VerticalAlignment="Center" />
                                 <Slider Grid.Row="8" Grid.Column="1" Minimum="0.2" Maximum="3" SmallChange="0.05" LargeChange="0.25"
                                         TickFrequency="0.05" IsMoveToPointEnabled="True" Margin="0,2,10,2"
-                                        Value="{Binding RankingColTotalDamageWeight, Mode=TwoWay}" />
-                                <ui:TextBlock Grid.Row="8" Grid.Column="2" Text="{Binding RankingColTotalDamageWeight, StringFormat={}{0:F2}×}"
+                                        Value="{Binding RankingColFightPointWeight, Mode=TwoWay}" />
+                                <ui:TextBlock Grid.Row="8" Grid.Column="2" Text="{Binding RankingColFightPointWeight, StringFormat={}{0:F2}×}"
                                               TextAlignment="Right" VerticalAlignment="Center" Foreground="{ui:ThemeResource TextFillColorSecondaryBrush}" />
 
-                                <ui:TextBlock Grid.Row="9" Grid.Column="0" FontTypography="Body" Text="秒伤" VerticalAlignment="Center" />
+                                <ui:TextBlock Grid.Row="9" Grid.Column="0" FontTypography="Body" Text="总伤害" VerticalAlignment="Center" />
                                 <Slider Grid.Row="9" Grid.Column="1" Minimum="0.2" Maximum="3" SmallChange="0.05" LargeChange="0.25"
                                         TickFrequency="0.05" IsMoveToPointEnabled="True" Margin="0,2,10,2"
+                                        Value="{Binding RankingColTotalDamageWeight, Mode=TwoWay}" />
+                                <ui:TextBlock Grid.Row="9" Grid.Column="2" Text="{Binding RankingColTotalDamageWeight, StringFormat={}{0:F2}×}"
+                                              TextAlignment="Right" VerticalAlignment="Center" Foreground="{ui:ThemeResource TextFillColorSecondaryBrush}" />
+
+                                <ui:TextBlock Grid.Row="10" Grid.Column="0" FontTypography="Body" Text="秒伤" VerticalAlignment="Center" />
+                                <Slider Grid.Row="10" Grid.Column="1" Minimum="0.2" Maximum="3" SmallChange="0.05" LargeChange="0.25"
+                                        TickFrequency="0.05" IsMoveToPointEnabled="True" Margin="0,2,10,2"
                                         Value="{Binding RankingColDpsWeight, Mode=TwoWay}" />
-                                <ui:TextBlock Grid.Row="9" Grid.Column="2" Text="{Binding RankingColDpsWeight, StringFormat={}{0:F2}×}"
+                                <ui:TextBlock Grid.Row="10" Grid.Column="2" Text="{Binding RankingColDpsWeight, StringFormat={}{0:F2}×}"
                                               TextAlignment="Right" VerticalAlignment="Center" Foreground="{ui:ThemeResource TextFillColorSecondaryBrush}" />
                             </Grid>
                             <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
@@ -381,9 +392,35 @@
 
                         <ui:TextBlock Margin="16,12,36,12" FontTypography="Caption"
                                       Foreground="{ui:ThemeResource TextFillColorSecondaryBrush}" TextWrapping="Wrap"
-                                      Text="仅窗口置顶时开启鼠标穿透：最上方单行顶栏（标题/摘要/刷新/窗口置顶/窗口控制）不穿透，仍可点击和拖动窗口；顶栏下方的表头、玩家数据区、空白区和底部提示会把鼠标直接透传给下方游戏。取消置顶后恢复正常交互。拖动滑块、调整列间距或勾选显示列都会立即预览并保存。" />
+                                      Text="仅窗口置顶时开启鼠标穿透：最上方单行顶栏（DPS/承伤/治疗/阵亡页签、刷新、窗口置顶、窗口控制）不穿透，仍可点击和拖动窗口；顶栏下方的表头、玩家数据区、空白区和底部提示会把鼠标直接透传给下方游戏。取消置顶后恢复正常交互。拖动滑块、调整列间距或勾选显示列都会立即预览并保存。" />
                     </StackPanel>
                 </ui:CardExpander>
+
+                <!-- 窗口前台保护：所有按键/点击的统一策略（设置页「游戏未在前台时」） -->
+                <ui:CardExpander Margin="0,0,0,12" ContentPadding="0" Icon="{ui:SymbolIcon DesktopCursor24}" IsExpanded="False">
+                    <ui:CardExpander.Header>
+                        <ui:TextBlock FontTypography="Body" Text="窗口前台保护" />
+                    </ui:CardExpander.Header>
+                    <StackPanel>
+                        <Separator Margin="-18,0" BorderThickness="0,1,0,0" />
+                        <Grid Margin="16,12">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Grid.Column="0" VerticalAlignment="Center">
+                                <ui:TextBlock FontTypography="Body" Text="游戏未在前台时" />
+                                <ui:TextBlock FontTypography="Caption" Foreground="{ui:ThemeResource TextFillColorSecondaryBrush}"
+                                              TextWrapping="Wrap" Margin="0,4,24,0"
+                                              Text="所有按键/点击执行前都会检查游戏窗口是否在前台。「临时置顶」（默认）：临时置顶并激活游戏窗口执行，执行完立即释放置顶；「暂停等待」：等待游戏回到前台再执行，超时或停止则本次不执行。" />
+                            </StackPanel>
+                            <ComboBox Grid.Column="1" Width="220" Margin="0,0,36,0" VerticalAlignment="Center"
+                                      ItemsSource="{Binding RealtimeNotForegroundOptions}"
+                                      SelectedItem="{Binding RealtimeNotForegroundAction, Mode=TwoWay}" />
+                        </Grid>
+                    </StackPanel>
+                </ui:CardExpander>
+
 
                 <!-- 副本监控：遮罩 / 语音开关 + 队友列表名字配色（默认白色，告警红色） -->
                 <ui:CardExpander Margin="0,0,0,12" ContentPadding="0" Icon="{ui:SymbolIcon Alert24}" IsExpanded="False">
@@ -497,6 +534,22 @@
 
                         <Separator Margin="-18,0" BorderThickness="0,1,0,0" />
 
+                        <!-- 退出时最小化到系统托盘 -->
+                        <Grid Margin="16">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Grid.Column="0" VerticalAlignment="Center">
+                                <ui:TextBlock FontTypography="Body" Text="退出时最小化到系统托盘" />
+                                <ui:TextBlock FontTypography="Caption" Foreground="{ui:ThemeResource TextFillColorSecondaryBrush}" TextWrapping="Wrap"
+                                              Text="开启后点击右上角关闭按钮会收起至系统托盘继续运行，需要退出时请从托盘右键菜单选择「退出」。默认关闭。" />
+                            </StackPanel>
+                            <ui:ToggleSwitch Grid.Column="1" Margin="0,0,36,0" IsChecked="{Binding ExitToTray, Mode=TwoWay}" VerticalAlignment="Center" />
+                        </Grid>
+
+                        <Separator Margin="-18,0" BorderThickness="0,1,0,0" />
+
                         <!-- 启动程序时自动启动截图引擎 -->
                         <Grid Margin="16">
                             <Grid.ColumnDefinitions>
@@ -509,43 +562,6 @@
                                               Text="开启后打开本程序时自动启动截图引擎（并按「启动」页设置同时启用抓包）；关闭时启动程序不自动启动截图引擎，需要手动点「启动」。默认关闭。" />
                             </StackPanel>
                             <ui:ToggleSwitch Grid.Column="1" Margin="0,0,36,0" IsChecked="{Binding AutoStartCaptureOnProgramStart, Mode=TwoWay}" VerticalAlignment="Center" />
-                        </Grid>
-
-                        <Separator Margin="-18,0" BorderThickness="0,1,0,0" />
-
-                        <!-- 打桩计时 -->
-                        <Grid Margin="16">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="*" />
-                                <ColumnDefinition Width="Auto" />
-                            </Grid.ColumnDefinitions>
-                            <StackPanel Grid.Column="0" VerticalAlignment="Center">
-                                <ui:TextBlock FontTypography="Body" Text="打桩计时时长" />
-                                <ui:TextBlock FontTypography="Caption" Foreground="{ui:ThemeResource TextFillColorSecondaryBrush}"
-                                              Text="{Binding DummyTimerHint}" TextWrapping="Wrap" />
-                            </StackPanel>
-                            <StackPanel Grid.Column="1" Orientation="Horizontal" Margin="0,0,36,0" VerticalAlignment="Center">
-                                <ui:NumberBox Value="{Binding DummyTimerSeconds, Mode=TwoWay}"
-                                              Minimum="10" Maximum="7200" MaxDecimalPlaces="0"
-                                              Width="120" SpinButtonPlacementMode="Compact" ClearButtonEnabled="False"
-                                              VerticalAlignment="Center" />
-                                <ui:TextBlock Text="秒" Margin="8,0,0,0" VerticalAlignment="Center" />
-                            </StackPanel>
-                        </Grid>
-
-                        <Separator Margin="-18,0" BorderThickness="0,1,0,0" />
-
-                        <!-- 只看自己 -->
-                        <Grid Margin="16">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="*" />
-                                <ColumnDefinition Width="Auto" />
-                            </Grid.ColumnDefinitions>
-                            <StackPanel Grid.Column="0">
-                                <ui:TextBlock FontTypography="Body" Text="只看自己" />
-                                <ui:TextBlock FontTypography="Caption" Foreground="{ui:ThemeResource TextFillColorSecondaryBrush}" Text="关闭后伤害排行仅显示当前玩家" />
-                            </StackPanel>
-                            <ui:ToggleSwitch Grid.Column="1" Margin="0,0,36,0" IsChecked="{Binding SelfOnlyMode, Mode=TwoWay}" VerticalAlignment="Center" />
                         </Grid>
 
                         <Separator Margin="-18,0" BorderThickness="0,1,0,0" />

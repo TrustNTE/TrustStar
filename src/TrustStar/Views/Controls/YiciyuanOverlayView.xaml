@@ -1,0 +1,26 @@
+<UserControl x:Class="TrustStar.Views.Controls.YiciyuanOverlayView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             FontFamily="{StaticResource AppFontRegular}"
+             IsHitTestVisible="False" Focusable="False"
+             HorizontalAlignment="Left" VerticalAlignment="Top">
+    <!-- 只覆盖状态卡片本身；鼠标穿透与 ALT + 左键拖动由 DraggableOverlayWindow 负责 -->
+    <Border Width="248" Background="#E8141622" CornerRadius="10" Padding="12,9"
+            BorderBrush="#66FFFFFF" BorderThickness="1">
+        <StackPanel>
+            <DockPanel LastChildFill="False">
+                <TextBlock DockPanel.Dock="Left" Text="异次元惩戒" Foreground="#FFD166"
+                           FontSize="15" FontWeight="SemiBold" VerticalAlignment="Center" />
+                <TextBlock DockPanel.Dock="Right" Text="自动循环" Foreground="#7CE0FF"
+                           FontSize="11" VerticalAlignment="Center" />
+            </DockPanel>
+
+            <Border Height="1" Background="#22FFFFFF" Margin="0,6,0,7" />
+
+            <TextBlock Text="{Binding StrategyText}" Foreground="#DCE3F0" FontSize="12.5"
+                       TextWrapping="Wrap" />
+            <TextBlock Text="{Binding ProgressText}" Foreground="#AEB6CC" FontSize="12.5"
+                       Margin="0,4,0,0" />
+        </StackPanel>
+    </Border>
+</UserControl>

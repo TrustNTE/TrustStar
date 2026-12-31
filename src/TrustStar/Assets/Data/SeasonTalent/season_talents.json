@@ -1,0 +1,1158 @@
+{
+ "source": "S5 赛季刻痕 SeasonTalent（SeasonTalentTemplateTable / SeasonTalentEffectOrdinaryTable / chinese_strings）",
+ "factors": [
+  {
+   "coreId": 1801,
+   "name": "幻灭崩界",
+   "icon": "s2talent02_01.png",
+   "coreDescription": "进入战斗后，造成伤害在敌方目标身上触发幻灭冲击（冷却时间5秒）。幻灭冲击：造成4000%*巡游强度的固定伤害。",
+   "entries": [
+    {
+     "id": 1801,
+     "name": "幻灭崩界",
+     "category": "核心",
+     "description": "进入战斗后，造成伤害在敌方目标身上触发幻灭冲击（冷却时间5秒）。幻灭冲击：造成4000%*巡游强度的固定伤害。",
+     "icon": "s2talent02_01.png",
+     "buffId": 3004900,
+     "note": ""
+    },
+    {
+     "id": 1802,
+     "name": "幻灭·暴",
+     "category": "普通",
+     "description": "幻灭冲击可以且必定暴击，每1%暴击转换为该效果1%暴击伤害（上限70%）。",
+     "icon": "s2talent01_02.png",
+     "buffId": 3004910,
+     "note": ""
+    },
+    {
+     "id": 1803,
+     "name": "幻灭·幸",
+     "category": "普通",
+     "description": "每1%幸运提供80%幻灭冲击倍率（上限5600%）。",
+     "icon": "s2talent01_03.png",
+     "buffId": 3004920,
+     "note": ""
+    },
+    {
+     "id": 1804,
+     "name": "幻灭·急",
+     "category": "普通",
+     "description": "每1%急速提升2%幻灭冲击伤害（上限140%）。",
+     "icon": "s2talent01_04.png",
+     "buffId": 3004930,
+     "note": ""
+    },
+    {
+     "id": 1805,
+     "name": "幻灭·精",
+     "category": "普通",
+     "description": "每1%精通提升2%幻灭冲击伤害（上限140%）。",
+     "icon": "s2talent01_05.png",
+     "buffId": 3004940,
+     "note": ""
+    },
+    {
+     "id": 1806,
+     "name": "幻灭·疾发",
+     "category": "普通",
+     "description": "幻灭冲击冷却时间变为3秒，但伤害*0.8。",
+     "icon": "s2talent01_06.png",
+     "buffId": 3004950,
+     "note": ""
+    },
+    {
+     "id": 1807,
+     "name": "幻灭·连发",
+     "category": "普通",
+     "description": "幻灭冲击触发时有20%概率额外触发1次（本次未触发下一次概率+20%，触发后清空）。",
+     "icon": "s2talent01_07.png",
+     "buffId": 3004960,
+     "note": ""
+    },
+    {
+     "id": 1808,
+     "name": "幻灭·蓄能",
+     "category": "普通",
+     "description": "幻灭冲击冷却时间变为10秒，但伤害*3。",
+     "icon": "s2talent01_08.png",
+     "buffId": 3004970,
+     "note": ""
+    },
+    {
+     "id": 1809,
+     "name": "幻灭·蚀痕",
+     "category": "普通",
+     "description": "幻灭冲击触发后，你的巡游伤害提升10%，持续6秒。",
+     "icon": "s2talent01_09.png",
+     "buffId": 3004980,
+     "note": ""
+    },
+    {
+     "id": 1810,
+     "name": "幻灭·坚毅",
+     "category": "普通",
+     "description": "幻灭冲击触发后，你的巡游伤害减免提升10%，持续6秒。",
+     "icon": "s2talent01_10.png",
+     "buffId": 3004990,
+     "note": ""
+    },
+    {
+     "id": 1811,
+     "name": "幻灭·削弱",
+     "category": "普通",
+     "description": "幻灭冲击使得目标受到的巡游伤害提升2%，持续6秒。（不可叠加，同时仅生效一个）",
+     "icon": "s2talent08_04.png",
+     "buffId": 3005000,
+     "note": ""
+    },
+    {
+     "id": 1812,
+     "name": "幻灭·初末",
+     "category": "普通",
+     "description": "幻灭冲击对生命值高于80%或低于20%的目标伤害*1.5。",
+     "icon": "s2talent02_02.png",
+     "buffId": 3005010,
+     "note": ""
+    },
+    {
+     "id": 1813,
+     "name": "幻灭·间隙",
+     "category": "普通",
+     "description": "幻灭冲击对生命值高于20%且低于80%的目标伤害*1.35。",
+     "icon": "s2talent02_03.png",
+     "buffId": 3005020,
+     "note": ""
+    },
+    {
+     "id": 1814,
+     "name": "终焉幻灭",
+     "category": "普通",
+     "description": "幻灭冲击伤害*2。",
+     "icon": "s2talent02_04.png",
+     "buffId": 3005030,
+     "note": ""
+    },
+    {
+     "id": 1815,
+     "name": "幻灭·精炼",
+     "category": "精炼",
+     "description": "精炼攻击、精炼防御+10%。",
+     "icon": "s2talent07_05.png",
+     "buffId": 0,
+     "note": ""
+    },
+    {
+     "id": 1816,
+     "name": "幻灭·精炼",
+     "category": "精炼",
+     "description": "精炼攻击、精炼防御+10%。",
+     "icon": "s2talent07_05.png",
+     "buffId": 0,
+     "note": ""
+    },
+    {
+     "id": 1817,
+     "name": "幻灭·精炼",
+     "category": "精炼",
+     "description": "精炼攻击、精炼防御+10%。",
+     "icon": "s2talent07_05.png",
+     "buffId": 0,
+     "note": ""
+    },
+    {
+     "id": 1818,
+     "name": "幻灭·精炼",
+     "category": "精炼",
+     "description": "精炼攻击、精炼防御+10%。",
+     "icon": "s2talent07_05.png",
+     "buffId": 0,
+     "note": ""
+    }
+   ]
+  },
+  {
+   "coreId": 1901,
+   "name": "累功刻痕",
+   "icon": "s2talent05_01.png",
+   "coreDescription": "进入战斗状态后，每10秒获得1层刻痕，从进入战斗状态开始持续360秒后将失去所有刻痕，且单次战斗中无法再获得（被击败后、退出战斗状态后层数清空）。刻痕：每层提升30点攻击力（随赛季等级提升至48）。",
+   "entries": [
+    {
+     "id": 1901,
+     "name": "累功刻痕",
+     "category": "核心",
+     "description": "进入战斗状态后，每10秒获得1层刻痕，从进入战斗状态开始持续360秒后将失去所有刻痕，且单次战斗中无法再获得（被击败后、退出战斗状态后层数清空）。刻痕：每层提升30点攻击力（随赛季等级提升至48）。",
+     "icon": "s2talent05_01.png",
+     "buffId": 3005100,
+     "note": ""
+    },
+    {
+     "id": 1902,
+     "name": "刻痕·临界属性",
+     "category": "普通",
+     "description": "刻痕层数达到20层时，超出的层数每层提升0.8%攻击力。",
+     "icon": "s2talent02_06.png",
+     "buffId": 3005110,
+     "note": ""
+    },
+    {
+     "id": 1903,
+     "name": "刻痕·临界攻速",
+     "category": "普通",
+     "description": "刻痕层数达到20层时，超出的层数每层提升0.8%攻击速度。",
+     "icon": "s2talent02_07.png",
+     "buffId": 3005120,
+     "note": ""
+    },
+    {
+     "id": 1904,
+     "name": "刻痕·临界施法",
+     "category": "普通",
+     "description": "刻痕层数达到20层时，超出的层数每层提升1.6%施法速度。",
+     "icon": "s2talent01_08.png",
+     "buffId": 3005130,
+     "note": ""
+    },
+    {
+     "id": 1905,
+     "name": "刻痕·部署",
+     "category": "普通",
+     "description": "进入战斗后，立即获得3层刻痕。",
+     "icon": "s2talent01_09.png",
+     "buffId": 3005140,
+     "note": ""
+    },
+    {
+     "id": 1906,
+     "name": "刻痕·蓄势",
+     "category": "普通",
+     "description": "刻痕变为每15秒获得一层，每层提升的攻击力提升至60点（随赛季等级提升至96）。",
+     "icon": "s2talent02_08.png",
+     "buffId": 3005150,
+     "note": ""
+    },
+    {
+     "id": 1907,
+     "name": "刻痕·疾风",
+     "category": "普通",
+     "description": "刻痕变为每8秒获得一层。",
+     "icon": "s2talent04_06.png",
+     "buffId": 3005160,
+     "note": ""
+    },
+    {
+     "id": 1908,
+     "name": "刻痕·黄金时刻",
+     "category": "普通",
+     "description": "刻痕层数在20~24之间时，刻痕效果*1.2。",
+     "icon": "s2talent03_02.png",
+     "buffId": 3005170,
+     "note": ""
+    },
+    {
+     "id": 1909,
+     "name": "刻痕·循序之力",
+     "category": "普通",
+     "description": "刻痕层数达到30层时，刻痕效果*1.2。",
+     "icon": "s2talent03_03.png",
+     "buffId": 3005180,
+     "note": ""
+    },
+    {
+     "id": 1910,
+     "name": "刻痕·重启",
+     "category": "普通",
+     "description": "受到伤害大于当前生命值时，消耗5层刻痕使得该次伤害减免20%（刻痕不足时无法触发），该效果每30秒最多生效一次。",
+     "icon": "s2talent03_04.png",
+     "buffId": 3005190,
+     "note": ""
+    },
+    {
+     "id": 1911,
+     "name": "刻痕·透支",
+     "category": "普通",
+     "description": "刻痕层数达到10层时，获得10%巡游伤害减免。",
+     "icon": "s2talent03_05.png",
+     "buffId": 3005200,
+     "note": ""
+    },
+    {
+     "id": 1912,
+     "name": "刻痕·终末清算",
+     "category": "普通",
+     "description": "刻痕持续时间达到300秒时，进入终极爆发：巡游伤害+30%。",
+     "icon": "s2talent03_06.png",
+     "buffId": 3005210,
+     "note": ""
+    },
+    {
+     "id": 1913,
+     "name": "刻痕·精炼",
+     "category": "精炼",
+     "description": "精炼攻击、精炼防御+10%。",
+     "icon": "s2talent07_05.png",
+     "buffId": 0,
+     "note": ""
+    },
+    {
+     "id": 1914,
+     "name": "刻痕·精炼",
+     "category": "精炼",
+     "description": "精炼攻击、精炼防御+10%。",
+     "icon": "s2talent07_05.png",
+     "buffId": 0,
+     "note": ""
+    },
+    {
+     "id": 1915,
+     "name": "刻痕·精炼",
+     "category": "精炼",
+     "description": "精炼攻击、精炼防御+10%。",
+     "icon": "s2talent07_05.png",
+     "buffId": 0,
+     "note": ""
+    },
+    {
+     "id": 1916,
+     "name": "刻痕·精炼",
+     "category": "精炼",
+     "description": "精炼攻击、精炼防御+10%。",
+     "icon": "s2talent07_05.png",
+     "buffId": 0,
+     "note": ""
+    }
+   ]
+  },
+  {
+   "coreId": 2001,
+   "name": "幻想具现",
+   "icon": "s2talent08_01.png",
+   "coreDescription": "共鸣技能主动效果造成的元素伤害+20%，非共鸣技能造成的最终伤害-50%（复制伤害造成额外伤害类效果会受到二次降低）。",
+   "entries": [
+    {
+     "id": 2001,
+     "name": "幻想具现",
+     "category": "核心",
+     "description": "共鸣技能主动效果造成的元素伤害+20%，非共鸣技能造成的最终伤害-50%（复制伤害造成额外伤害类效果会受到二次降低）。",
+     "icon": "s2talent08_01.png",
+     "buffId": 3005300,
+     "note": ""
+    },
+    {
+     "id": 2002,
+     "name": "幻想·常态幻化",
+     "category": "普通",
+     "description": "非变身状态下，共鸣技能主动效果造成的巡游伤害提升200%。",
+     "icon": "s2talent04_02.png",
+     "buffId": 3005310,
+     "note": ""
+    },
+    {
+     "id": 2003,
+     "name": "幻想·变身凝实",
+     "category": "普通",
+     "description": "变身状态下，共鸣技能主动效果造成的巡游伤害提升5%。",
+     "icon": "s2talent04_03.png",
+     "buffId": 3005320,
+     "note": ""
+    },
+    {
+     "id": 2004,
+     "name": "幻想·连锁",
+     "category": "普通",
+     "description": "共鸣技能造成伤害时，2秒内共鸣技能主动效果巡游伤害提升0.5%，可叠加10层。",
+     "icon": "s2talent04_04.png",
+     "buffId": 3005330,
+     "note": ""
+    },
+    {
+     "id": 2005,
+     "name": "幻想·周期",
+     "category": "普通",
+     "description": "每30秒，获得持续15秒的共鸣技能主动效果元素伤害提升10%。",
+     "icon": "s2talent04_05.png",
+     "buffId": 3005340,
+     "note": ""
+    },
+    {
+     "id": 2006,
+     "name": "幻想·幻身增幅",
+     "category": "普通",
+     "description": "变身状态下，你的暴击%、幸运%、急速%、精通%中最高的值*1.2，物理防御提升30%。",
+     "icon": "s2talent04_06.png",
+     "buffId": 3005350,
+     "note": ""
+    },
+    {
+     "id": 2007,
+     "name": "幻想·蓄念迸发",
+     "category": "普通",
+     "description": "施放职业技能时叠加1层强化印记，可叠加10层，施放共鸣技能时消耗所有的强化印记，每层获得20%共鸣技能主动效果巡游伤害，持续5秒，期间不叠加强化印记且再次施放共鸣技能后直接消失。",
+     "icon": "s2talent03_06.png",
+     "buffId": 3005360,
+     "note": ""
+    },
+    {
+     "id": 2008,
+     "name": "幻想·共鸣精炼",
+     "category": "普通",
+     "description": "共鸣技能主动效果精炼攻击+10%。",
+     "icon": "s2talent04_07.png",
+     "buffId": 0,
+     "note": ""
+    },
+    {
+     "id": 2009,
+     "name": "幻想·共鸣调和",
+     "category": "普通",
+     "description": "药剂、料理可以额外使你的共鸣技能主动效果元素伤害提升3%。",
+     "icon": "s2talent01_08.png",
+     "buffId": 0,
+     "note": ""
+    },
+    {
+     "id": 2010,
+     "name": "幻想·具现溢出",
+     "category": "普通",
+     "description": "巡游强度超过3000后，每超过10点，提升0.1%共鸣技能主动效果元素伤害。",
+     "icon": "s2talent04_08.png",
+     "buffId": 3005390,
+     "note": ""
+    },
+    {
+     "id": 2011,
+     "name": "幻想·精炼",
+     "category": "精炼",
+     "description": "精炼攻击、精炼防御+10%。",
+     "icon": "s2talent07_05.png",
+     "buffId": 3005370,
+     "note": ""
+    },
+    {
+     "id": 2012,
+     "name": "幻想·精炼",
+     "category": "精炼",
+     "description": "精炼攻击、精炼防御+10%。",
+     "icon": "s2talent07_05.png",
+     "buffId": 3005370,
+     "note": ""
+    },
+    {
+     "id": 2013,
+     "name": "幻想·精炼",
+     "category": "精炼",
+     "description": "精炼攻击、精炼防御+10%。",
+     "icon": "s2talent07_05.png",
+     "buffId": 3005370,
+     "note": ""
+    },
+    {
+     "id": 2014,
+     "name": "幻想·精炼",
+     "category": "精炼",
+     "description": "精炼攻击、精炼防御+10%。",
+     "icon": "s2talent07_05.png",
+     "buffId": 3005370,
+     "note": ""
+    }
+   ]
+  },
+  {
+   "coreId": 2101,
+   "name": "战意激荡",
+   "icon": "s2talent07_01.png",
+   "coreDescription": "造成伤害时在目标身上触发1次2000%*巡游强度的范围固定伤害（每1%精通提升5%该伤害，上限300%），并给予自身1层战意，10秒内至多触发1次。该固定伤害命中敌方目标时，根据自身战意层数，给目标施加对应层数一半的战意削减。战意：提升6%该固定伤害，1%巡游伤害减免，可叠加10层，触发完美闪避时扣除1层，退出战斗状态后清空。战意削减：每层攻击力-1%，多人施加同时至多生效1个，持续10秒，重新添加时层数将重新计算。",
+   "entries": [
+    {
+     "id": 2101,
+     "name": "战意激荡",
+     "category": "核心",
+     "description": "造成伤害时在目标身上触发1次2000%*巡游强度的范围固定伤害（每1%精通提升5%该伤害，上限300%），并给予自身1层战意，10秒内至多触发1次。该固定伤害命中敌方目标时，根据自身战意层数，给目标施加对应层数一半的战意削减。战意：提升6%该固定伤害，1%巡游伤害减免，可叠加10层，触发完美闪避时扣除1层，退出战斗状态后清空。战意削减：每层攻击力-1%，多人施加同时至多生效1个，持续10秒，重新添加时层数将重新计算。",
+     "icon": "s2talent07_01.png",
+     "buffId": 3005500,
+     "note": ""
+    },
+    {
+     "id": 2102,
+     "name": "战意·屹立蓄锋",
+     "category": "普通",
+     "description": "站立不动每15秒可以额外获得1层战意。",
+     "icon": "s2talent05_02.png",
+     "buffId": 3005510,
+     "note": ""
+    },
+    {
+     "id": 2103,
+     "name": "战意·伤痛激志",
+     "category": "普通",
+     "description": "受到伤害时缩减1秒触发间隔时间（冷却时间1秒）。",
+     "icon": "s2talent05_03.png",
+     "buffId": 3005520,
+     "note": ""
+    },
+    {
+     "id": 2104,
+     "name": "战意·六重激震",
+     "category": "普通",
+     "description": "战意层数达到3层时，固定伤害变为2000%*巡游强度+7%最大生命值固定伤害。",
+     "icon": "s2talent05_04.png",
+     "buffId": 3005530,
+     "note": ""
+    },
+    {
+     "id": 2105,
+     "name": "战意·战气沸腾",
+     "category": "普通",
+     "description": "战意层数达到3层时，固定伤害变为2000%*巡游强度+240%物理防御力固定伤害。",
+     "icon": "s2talent05_05.png",
+     "buffId": 3005540,
+     "note": ""
+    },
+    {
+     "id": 2106,
+     "name": "战意·激昂上限",
+     "category": "普通",
+     "description": "战意层数上限+2。",
+     "icon": "s2talent05_06.png",
+     "buffId": 3005550,
+     "note": ""
+    },
+    {
+     "id": 2107,
+     "name": "战意·余势未消",
+     "category": "普通",
+     "description": "战意层数扣除时有30%概率返还1层。",
+     "icon": "s2talent03_06.png",
+     "buffId": 3005560,
+     "note": ""
+    },
+    {
+     "id": 2108,
+     "name": "战意·铁意护身",
+     "category": "普通",
+     "description": "每层战意额外提供0.75%物理防御，达到6层后，该效果翻倍。",
+     "icon": "s2talent01_08.png",
+     "buffId": 3005570,
+     "note": ""
+    },
+    {
+     "id": 2109,
+     "name": "战意·热血铸躯",
+     "category": "普通",
+     "description": "每层战意额外提供0.75%生命值上限，达到6层后，该效果翻倍。",
+     "icon": "s2talent01_09.png",
+     "buffId": 3005580,
+     "note": ""
+    },
+    {
+     "id": 2110,
+     "name": "战意·十层崩啸",
+     "category": "普通",
+     "description": "战意层数达到8层时，造成伤害在目标身上额外触发1次10%最大生命值+800%物理防御的单体固定伤害（3秒内至多触发1次）。",
+     "icon": "s2talent05_07.png",
+     "buffId": 3005590,
+     "note": ""
+    },
+    {
+     "id": 2111,
+     "name": "战意·精炼",
+     "category": "精炼",
+     "description": "精炼攻击、精炼防御+10%。",
+     "icon": "s2talent07_05.png",
+     "buffId": 0,
+     "note": ""
+    },
+    {
+     "id": 2112,
+     "name": "战意·精炼",
+     "category": "精炼",
+     "description": "精炼攻击、精炼防御+10%。",
+     "icon": "s2talent07_05.png",
+     "buffId": 0,
+     "note": ""
+    },
+    {
+     "id": 2113,
+     "name": "战意·精炼",
+     "category": "精炼",
+     "description": "精炼攻击、精炼防御+10%。",
+     "icon": "s2talent07_05.png",
+     "buffId": 0,
+     "note": ""
+    },
+    {
+     "id": 2114,
+     "name": "战意·精炼",
+     "category": "精炼",
+     "description": "精炼攻击、精炼防御+10%。",
+     "icon": "s2talent07_05.png",
+     "buffId": 0,
+     "note": ""
+    }
+   ]
+  },
+  {
+   "coreId": 2201,
+   "name": "激励圣咏",
+   "icon": "s2talent06_01.png",
+   "coreDescription": "进入战斗后获得半径15米的光环，对自身和范围内至多20个队友施加激励。激励：巡游伤害+3%，不可叠加，至多生效1个。",
+   "entries": [
+    {
+     "id": 2201,
+     "name": "激励圣咏",
+     "category": "核心",
+     "description": "进入战斗后获得半径15米的光环，对自身和范围内至多20个队友施加激励。激励：巡游伤害+3%，不可叠加，至多生效1个。",
+     "icon": "s2talent06_01.png",
+     "buffId": 3005700,
+     "note": ""
+    },
+    {
+     "id": 2202,
+     "name": "激励·恩赐和声",
+     "category": "普通",
+     "description": "激励效果额外提供：力量/智力/敏捷+1%、攻击力+3%。",
+     "icon": "s2talent06_02.png",
+     "buffId": 3005710,
+     "note": ""
+    },
+    {
+     "id": 2203,
+     "name": "激励·破甲赞歌",
+     "category": "普通",
+     "description": "处于光环内的敌方目标巡游伤害减免-5%（不可叠加，至多生效1个）。",
+     "icon": "s2talent06_03.png",
+     "buffId": 3005720,
+     "note": ""
+    },
+    {
+     "id": 2204,
+     "name": "激励·疗愈咏叹",
+     "category": "普通",
+     "description": "施放治疗技能后，10秒内治疗强度+15%。",
+     "icon": "s2talent01_08.png",
+     "buffId": 3005730,
+     "note": ""
+    },
+    {
+     "id": 2205,
+     "name": "激励·急调连咏",
+     "category": "普通",
+     "description": "施放治疗技能后，10秒内施法速度+10%。",
+     "icon": "s2talent06_04.png",
+     "buffId": 3005740,
+     "note": ""
+    },
+    {
+     "id": 2206,
+     "name": "激励·战祷轻吟",
+     "category": "普通",
+     "description": "施放治疗技能后，10秒内攻击速度+5%。",
+     "icon": "s2talent06_05.png",
+     "buffId": 3005750,
+     "note": ""
+    },
+    {
+     "id": 2207,
+     "name": "激励·颂歌增幅",
+     "category": "普通",
+     "description": "激励效果*1.35。",
+     "icon": "s2talent06_06.png",
+     "buffId": 3005760,
+     "note": ""
+    },
+    {
+     "id": 2208,
+     "name": "激励·高潮乐章",
+     "category": "普通",
+     "description": "激励效果每30秒进入15秒强化状态，期间效果*1.5。",
+     "icon": "s2talent06_07.png",
+     "buffId": 3005770,
+     "note": ""
+    },
+    {
+     "id": 2209,
+     "name": "激励·圣盾咏调",
+     "category": "普通",
+     "description": "处于光环内的敌方目标对自身造成的巡游伤害-10%。",
+     "icon": "s2talent03_06.png",
+     "buffId": 3005780,
+     "note": ""
+    },
+    {
+     "id": 2210,
+     "name": "激励·绝唱护魂",
+     "category": "普通",
+     "description": "施放职业治疗技能后，10秒内自身受到的激励效果*3.5。",
+     "icon": "s2talent06_08.png",
+     "buffId": 0,
+     "note": ""
+    },
+    {
+     "id": 2211,
+     "name": "激励·独唱升华",
+     "category": "普通",
+     "description": "",
+     "icon": "s2talent06_06.png",
+     "buffId": 3005800,
+     "note": "客户端文案表未找到该词条描述"
+    },
+    {
+     "id": 2212,
+     "name": "激励·精炼",
+     "category": "精炼",
+     "description": "精炼攻击、精炼防御+10%。",
+     "icon": "s2talent07_05.png",
+     "buffId": 0,
+     "note": ""
+    },
+    {
+     "id": 2213,
+     "name": "激励·精炼",
+     "category": "精炼",
+     "description": "精炼攻击、精炼防御+10%。",
+     "icon": "s2talent07_05.png",
+     "buffId": 0,
+     "note": ""
+    },
+    {
+     "id": 2214,
+     "name": "激励·精炼",
+     "category": "精炼",
+     "description": "精炼攻击、精炼防御+10%。",
+     "icon": "s2talent07_05.png",
+     "buffId": 0,
+     "note": ""
+    },
+    {
+     "id": 2215,
+     "name": "激励·精炼",
+     "category": "精炼",
+     "description": "精炼攻击、精炼防御+10%。",
+     "icon": "s2talent07_05.png",
+     "buffId": 0,
+     "note": ""
+    }
+   ]
+  },
+  {
+   "coreId": 2301,
+   "name": "叠势迸破",
+   "icon": "s2talent051_01.png",
+   "coreDescription": "使用普通攻击和特殊攻击对主目标每造成15次伤害，可获得1层蓄势，满层后所有层数转化为迸破且持续期间不会计数叠加蓄势。蓄势：提高88点攻击力（随赛季等级提升至133），持续8秒，可叠加5层。迸破：提高475点攻击力（随赛季等级提升至830），持续8秒。",
+   "entries": [
+    {
+     "id": 2301,
+     "name": "叠势迸破",
+     "category": "核心",
+     "description": "使用普通攻击和特殊攻击对主目标每造成15次伤害，可获得1层蓄势，满层后所有层数转化为迸破且持续期间不会计数叠加蓄势。蓄势：提高88点攻击力（随赛季等级提升至133），持续8秒，可叠加5层。迸破：提高475点攻击力（随赛季等级提升至830），持续8秒。",
+     "icon": "s2talent051_01.png",
+     "buffId": 3005900,
+     "note": ""
+    },
+    {
+     "id": 2302,
+     "name": "叠势·破",
+     "category": "普通",
+     "description": "迸破额外提供8%攻击力。",
+     "icon": "s2talent07_02.png",
+     "buffId": 3005910,
+     "note": ""
+    },
+    {
+     "id": 2303,
+     "name": "叠势·咏",
+     "category": "普通",
+     "description": "每层蓄势额外提供0.8%攻击速度。迸破额外提供5%攻击速度。",
+     "icon": "s2talent07_03.png",
+     "buffId": 3005920,
+     "note": ""
+    },
+    {
+     "id": 2304,
+     "name": "叠势·疾",
+     "category": "普通",
+     "description": "迸破额外提供15%施法速度。",
+     "icon": "s2talent07_04.png",
+     "buffId": 3005930,
+     "note": ""
+    },
+    {
+     "id": 2305,
+     "name": "叠势·急驱",
+     "category": "普通",
+     "description": "每层蓄势获得所需伤害次数-7。",
+     "icon": "s2talent07_05.png",
+     "buffId": 3005940,
+     "note": ""
+    },
+    {
+     "id": 2306,
+     "name": "叠势·接敌",
+     "category": "普通",
+     "description": "近战伤害计数+7；战斗状态下，站立不动期间每1秒使迸破延长0.5秒，每次迸破至多延长5秒。",
+     "icon": "s2talent07_06.png",
+     "buffId": 3005950,
+     "note": ""
+    },
+    {
+     "id": 2307,
+     "name": "叠势·激荡",
+     "category": "普通",
+     "description": "迸破效果*1.5。",
+     "icon": "s2talent01_08.png",
+     "buffId": 3005960,
+     "note": ""
+    },
+    {
+     "id": 2308,
+     "name": "叠势·二重",
+     "category": "普通",
+     "description": "迸破和蓄势效果*1.35。",
+     "icon": "s2talent07_07.png",
+     "buffId": 3005970,
+     "note": ""
+    },
+    {
+     "id": 2309,
+     "name": "叠势·余韵",
+     "category": "普通",
+     "description": "迸破结束后直接获得2层蓄势。",
+     "icon": "s2talent07_08.png",
+     "buffId": 3005980,
+     "note": ""
+    },
+    {
+     "id": 2310,
+     "name": "叠势·深蓄",
+     "category": "普通",
+     "description": "蓄势层数上限+2（进入迸破所需层数也+2）。迸破基础提供的攻击力变为570（随赛季等级提升至996）。",
+     "icon": "s2talent07_09.png",
+     "buffId": 3005990,
+     "note": ""
+    },
+    {
+     "id": 2311,
+     "name": "叠势·终",
+     "category": "普通",
+     "description": "每层蓄势额外提供1.6%巡游伤害。迸破额外提供10%巡游伤害。",
+     "icon": "s2talent07_07.png",
+     "buffId": 3006000,
+     "note": ""
+    },
+    {
+     "id": 2312,
+     "name": "叠势·精炼",
+     "category": "精炼",
+     "description": "精炼攻击、精炼防御+10%。",
+     "icon": "s2talent07_05.png",
+     "buffId": 0,
+     "note": ""
+    },
+    {
+     "id": 2313,
+     "name": "叠势·精炼",
+     "category": "精炼",
+     "description": "精炼攻击、精炼防御+10%。",
+     "icon": "s2talent07_05.png",
+     "buffId": 0,
+     "note": ""
+    },
+    {
+     "id": 2314,
+     "name": "叠势·精炼",
+     "category": "精炼",
+     "description": "精炼攻击、精炼防御+10%。",
+     "icon": "s2talent07_05.png",
+     "buffId": 0,
+     "note": ""
+    },
+    {
+     "id": 2315,
+     "name": "叠势·精炼",
+     "category": "精炼",
+     "description": "精炼攻击、精炼防御+10%。",
+     "icon": "s2talent07_05.png",
+     "buffId": 0,
+     "note": ""
+    }
+   ]
+  },
+  {
+   "coreId": 2401,
+   "name": "属性交响",
+   "icon": "s2talent054_01.png",
+   "coreDescription": "主动施放普通攻击、特殊攻击、专精技能、终极技能后，可各获得1层属性交响，四种类型技能获得的属性交响效果叠加且独立计时。属性交响：你的暴击%、幸运%、急速%、精通%中最高的值+1.2%，持续5秒。",
+   "entries": [
+    {
+     "id": 2401,
+     "name": "属性交响",
+     "category": "核心",
+     "description": "主动施放普通攻击、特殊攻击、专精技能、终极技能后，可各获得1层属性交响，四种类型技能获得的属性交响效果叠加且独立计时。属性交响：你的暴击%、幸运%、急速%、精通%中最高的值+1.2%，持续5秒。",
+     "icon": "s2talent054_01.png",
+     "buffId": 3006100,
+     "note": ""
+    },
+    {
+     "id": 2402,
+     "name": "交响·力奏章节",
+     "category": "普通",
+     "description": "每层属性交响额外提供1.12%攻击力。",
+     "icon": "s2talent08_02.png",
+     "buffId": 3006110,
+     "note": ""
+    },
+    {
+     "id": 2403,
+     "name": "交响·疾走节拍",
+     "category": "普通",
+     "description": "每层属性交响额外提供1%攻击速度。",
+     "icon": "s2talent08_03.png",
+     "buffId": 3006120,
+     "note": ""
+    },
+    {
+     "id": 2404,
+     "name": "交响·平弦延音",
+     "category": "普通",
+     "description": "普通攻击施放后获得的属性交响时间+3秒。",
+     "icon": "s2talent08_04.png",
+     "buffId": 3006130,
+     "note": ""
+    },
+    {
+     "id": 2405,
+     "name": "交响·终章回响",
+     "category": "普通",
+     "description": "终极技能施放后获得的属性交响时间+12秒。",
+     "icon": "s2talent08_05.png",
+     "buffId": 3006140,
+     "note": ""
+    },
+    {
+     "id": 2406,
+     "name": "交响·终极节奏",
+     "category": "普通",
+     "description": "终极技能提供的暴击%/幸运%/急速%/精通%提升至1.8%。",
+     "icon": "s2talent08_06.png",
+     "buffId": 0,
+     "note": ""
+    },
+    {
+     "id": 2407,
+     "name": "交响·强拍重奏",
+     "category": "普通",
+     "description": "普通攻击提供的属性交响效果*1.6。",
+     "icon": "s2talent08_07.png",
+     "buffId": 3006160,
+     "note": ""
+    },
+    {
+     "id": 2408,
+     "name": "交响·终曲爆奏",
+     "category": "普通",
+     "description": "终极技能提供的属性交响效果*2。",
+     "icon": "s2talent01_08.png",
+     "buffId": 3006170,
+     "note": ""
+    },
+    {
+     "id": 2409,
+     "name": "交响·转调共鸣",
+     "category": "普通",
+     "description": "连续主动施放与上一次不同的非普攻技能时，可额外获得一层属性交响，施放相同技能时该层消失。",
+     "icon": "s2talent01_09.png",
+     "buffId": 3006180,
+     "note": ""
+    },
+    {
+     "id": 2410,
+     "name": "交响·额外交响",
+     "category": "普通",
+     "description": "施放终极技能后，可额外获得一层持续15秒的属性交响，但该效果不视为终极技能提供。",
+     "icon": "s2talent01_08.png",
+     "buffId": 0,
+     "note": ""
+    },
+    {
+     "id": 2411,
+     "name": "交响·四重绝奏",
+     "category": "普通",
+     "description": "属性交响存在3层时，巡游伤害+15%；存在4层时，巡游伤害提升至+20%；存在5层时，巡游伤害提升至+25%。",
+     "icon": "s2talent01_09.png",
+     "buffId": 3006200,
+     "note": ""
+    },
+    {
+     "id": 2412,
+     "name": "交响·精炼",
+     "category": "精炼",
+     "description": "精炼攻击、精炼防御+10%。",
+     "icon": "s2talent07_05.png",
+     "buffId": 0,
+     "note": ""
+    },
+    {
+     "id": 2413,
+     "name": "交响·精炼·延音",
+     "category": "普通",
+     "description": "",
+     "icon": "s2talent07_05.png",
+     "buffId": 0,
+     "note": "客户端文案表未找到该词条描述"
+    },
+    {
+     "id": 2414,
+     "name": "交响·精炼",
+     "category": "精炼",
+     "description": "精炼攻击、精炼防御+10%。",
+     "icon": "s2talent07_05.png",
+     "buffId": 0,
+     "note": ""
+    },
+    {
+     "id": 2415,
+     "name": "交响·精炼",
+     "category": "精炼",
+     "description": "精炼攻击、精炼防御+10%。",
+     "icon": "s2talent07_05.png",
+     "buffId": 0,
+     "note": ""
+    }
+   ]
+  },
+  {
+   "coreId": 2501,
+   "name": "梦幻箭雨",
+   "icon": "s2talent03_01.png",
+   "coreDescription": "施放伤害型专精技能，召唤梦幻之箭，该效果每7秒最多生效一次。每召唤一次梦幻之箭使得下一次召唤的梦幻之箭数量+1（最多不超过4支）。每使用1次特殊攻击缩减0.6秒梦幻之箭内置冷却时间，60秒内没有触发梦幻之箭，叠加数量重置。梦幻之箭：对3米范围内敌方目标造成500%攻击力自适应伤害。",
+   "entries": [
+    {
+     "id": 2501,
+     "name": "梦幻箭雨",
+     "category": "核心",
+     "description": "施放伤害型专精技能，召唤梦幻之箭，该效果每7秒最多生效一次。每召唤一次梦幻之箭使得下一次召唤的梦幻之箭数量+1（最多不超过4支）。每使用1次特殊攻击缩减0.6秒梦幻之箭内置冷却时间，60秒内没有触发梦幻之箭，叠加数量重置。梦幻之箭：对3米范围内敌方目标造成500%攻击力自适应伤害。",
+     "icon": "s2talent03_01.png",
+     "buffId": 3002410,
+     "note": ""
+    },
+    {
+     "id": 2502,
+     "name": "箭雨·精通箭矢",
+     "category": "普通",
+     "description": "每1%精通使梦幻之箭巡游伤害+1%，但是不可暴击。",
+     "icon": "s2talent052_02.png",
+     "buffId": 3002490,
+     "note": ""
+    },
+    {
+     "id": 2503,
+     "name": "箭雨·暴击箭矢",
+     "category": "普通",
+     "description": "梦幻之箭暴击率翻倍，每1%暴击额外提供1%暴击伤害。",
+     "icon": "s2talent052_03.png",
+     "buffId": 0,
+     "note": ""
+    },
+    {
+     "id": 2504,
+     "name": "箭雨·急袭箭雨",
+     "category": "普通",
+     "description": "施放特殊攻击缩减梦幻之箭冷却时间提升至0.9秒。",
+     "icon": "s2talent052_04.png",
+     "buffId": 3002420,
+     "note": ""
+    },
+    {
+     "id": 2505,
+     "name": "箭雨·蓄势连发",
+     "category": "普通",
+     "description": "梦幻之箭冷却时间变为10秒，但每次召唤的数量*2。",
+     "icon": "s2talent051_05.png",
+     "buffId": 3002510,
+     "note": ""
+    },
+    {
+     "id": 2506,
+     "name": "箭雨·箭雨余韵",
+     "category": "普通",
+     "description": "每次触发梦幻之箭后，6秒内巡游伤害+10%。",
+     "icon": "s2talent051_06.png",
+     "buffId": 3002520,
+     "note": ""
+    },
+    {
+     "id": 2507,
+     "name": "箭雨·疾风箭影",
+     "category": "普通",
+     "description": "梦幻之箭最多叠加数量+1。",
+     "icon": "s2talent052_02.png",
+     "buffId": 3002530,
+     "note": "描述为语义推断，待核对"
+    },
+    {
+     "id": 2508,
+     "name": "箭雨·锋锐箭矢",
+     "category": "普通",
+     "description": "梦幻之箭造成伤害时忽视防御（包括物理防御和魔法防御）。",
+     "icon": "s2talent052_02.png",
+     "buffId": 3002470,
+     "note": ""
+    },
+    {
+     "id": 2509,
+     "name": "箭雨·追魂箭矢",
+     "category": "普通",
+     "description": "每次触发梦幻之箭后，6秒内根据本次触发的梦幻之箭数量强化专精技能最终伤害，基础提升12%，每额外召唤1支提升0.8%。",
+     "icon": "s2talent051_05.png",
+     "buffId": 3002450,
+     "note": "描述为语义推断，待核对"
+    },
+    {
+     "id": 2510,
+     "name": "箭雨·专精箭矢",
+     "category": "普通",
+     "description": "专精技能破妄伤害+20%。",
+     "icon": "s2talent051_05.png",
+     "buffId": 3002540,
+     "note": ""
+    },
+    {
+     "id": 2511,
+     "name": "箭雨·精炼",
+     "category": "精炼",
+     "description": "精炼攻击、精炼防御+10%。",
+     "icon": "s2talent07_05.png",
+     "buffId": 0,
+     "note": ""
+    },
+    {
+     "id": 2512,
+     "name": "箭雨·精炼",
+     "category": "精炼",
+     "description": "精炼攻击、精炼防御+10%。",
+     "icon": "s2talent07_05.png",
+     "buffId": 0,
+     "note": ""
+    },
+    {
+     "id": 2513,
+     "name": "箭雨·精炼",
+     "category": "精炼",
+     "description": "精炼攻击、精炼防御+10%。",
+     "icon": "s2talent07_05.png",
+     "buffId": 0,
+     "note": ""
+    },
+    {
+     "id": 2514,
+     "name": "箭雨·精炼",
+     "category": "精炼",
+     "description": "精炼攻击、精炼防御+10%。",
+     "icon": "s2talent07_05.png",
+     "buffId": 0,
+     "note": ""
+    }
+   ]
+  }
+ ]
+}

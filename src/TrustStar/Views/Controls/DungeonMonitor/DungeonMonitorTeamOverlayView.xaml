@@ -18,7 +18,7 @@
                 <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
                     <TextBlock Text="预览" Foreground="#7CE0FF" FontSize="10" Margin="0,1,6,0"
                                Visibility="{Binding IsPreview, Converter={StaticResource BoolToVis}}" />
-                    <TextBlock Text="ALT+左键拖动" Foreground="#66FFFFFF" FontSize="10" Margin="0,1,0,0" />
+                    <TextBlock x:Name="DragHintText" Text="ALT+左键拖动" Foreground="#66FFFFFF" FontSize="10" Margin="0,1,0,0" />
                 </StackPanel>
             </DockPanel>
 

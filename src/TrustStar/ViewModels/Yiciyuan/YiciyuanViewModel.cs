@@ -7,6 +7,7 @@ using TrustStar.Models.Yiciyuan;
 using TrustStar.Services;
 using TrustStar.Services.Interfaces;
 using TrustStar.Services.Yiciyuan;
+using TrustStar.Views.Controls;
 using TrustStar.Views.Windows;
 
 namespace TrustStar.ViewModels.Yiciyuan
@@ -18,10 +19,17 @@ namespace TrustStar.ViewModels.Yiciyuan
     /// </summary>
     public partial class YiciyuanViewModel : ObservableObject, IDisposable
     {
+        private const string OverlayRegionKey = "yiciyuan_status";
+        private const double OverlayDefaultTopDip = 96;
+
         private readonly IYiciyuanAutomationService _service;
         private readonly IConfigService _config;
         private readonly ILogService _log;
+        private readonly IOverlayRegionHost _overlayHost;
+        private readonly YiciyuanOverlayViewModel _overlayViewModel;
+        private readonly YiciyuanOverlayView _overlayView;
         private readonly DispatcherTimer _timer;
+        private bool _overlayShown;
         private bool _disposed;
 
         /// <summary>模式下拉选项（与 AppConfig.YiciyuanRunMode 两个常量一致）。</summary>
@@ -38,11 +46,20 @@ namespace TrustStar.ViewModels.Yiciyuan
             AppConfig.YiciyuanFarmModeExp,
         };
 
-        public YiciyuanViewModel(IYiciyuanAutomationService service, IConfigService config, ILogService log)
+        public YiciyuanViewModel(
+            IYiciyuanAutomationService service,
+            IConfigService config,
+            ILogService log,
+            IOverlayRegionHost overlayHost,
+            YiciyuanOverlayViewModel overlayViewModel,
+            YiciyuanOverlayView overlayView)
         {
             _service = service;
             _config = config;
             _log = log;
+            _overlayHost = overlayHost;
+            _overlayViewModel = overlayViewModel;
+            _overlayView = overlayView;
 
             var cfg = _config.Current;
             _selectedMode = NormalizeMode(cfg.YiciyuanRunMode);
@@ -51,8 +68,11 @@ namespace TrustStar.ViewModels.Yiciyuan
             _expCountText = Math.Max(0, cfg.YiciyuanExpRunCount).ToString();
             _openStartText = string.IsNullOrWhiteSpace(cfg.YiciyuanOpenStart) ? "10:00" : cfg.YiciyuanOpenStart.Trim();
             _openEndText = string.IsNullOrWhiteSpace(cfg.YiciyuanOpenEnd) ? "24:00" : cfg.YiciyuanOpenEnd.Trim();
+            _overlayEnabled = cfg.YiciyuanOverlayEnabled;
 
             _service.SnapshotChanged += OnServiceSnapshotChanged;
+            _overlayHost.OffsetCommitted += OnOverlayOffsetCommitted;
+            _overlayHost.SetCustomOffset(OverlayRegionKey, cfg.YiciyuanOverlayX, cfg.YiciyuanOverlayY);
 
             _timer = new DispatcherTimer(DispatcherPriority.Normal)
             {
@@ -224,6 +244,49 @@ namespace TrustStar.ViewModels.Yiciyuan
             return true;
         }
 
+        // ───────────── 游戏内状态遮罩 ─────────────
+
+        /// <summary>在游戏窗口内显示状态遮罩（活动名 / 当前执行策略 / 当前执行进度），默认开启。</summary>
+        [ObservableProperty]
+        private bool _overlayEnabled = true;
+
+        partial void OnOverlayEnabledChanged(bool value)
+        {
+            _config.Current.YiciyuanOverlayEnabled = value;
+            _config.Save();
+            RefreshFromSnapshot();
+        }
+
+        private void OnOverlayOffsetCommitted(string regionKey, double x, double y)
+        {
+            if (regionKey != OverlayRegionKey) return;
+            _config.Current.YiciyuanOverlayX = x;
+            _config.Current.YiciyuanOverlayY = y;
+            _config.Save();
+        }
+
+        private void UpdateOverlayVisibility(bool running)
+        {
+            bool shouldShow = OverlayEnabled && running;
+            if (shouldShow)
+            {
+                if (!_overlayShown)
+                {
+                    _overlayHost.Show(OverlayRegionKey, _overlayView, OverlayDefaultTopDip);
+                    _overlayShown = true;
+                }
+                else
+                {
+                    _overlayHost.Refresh(OverlayRegionKey);
+                }
+            }
+            else if (_overlayShown)
+            {
+                _overlayHost.Hide(OverlayRegionKey);
+                _overlayShown = false;
+            }
+        }
+
         // ───────────── 状态显示 ─────────────
 
         [ObservableProperty]
@@ -271,6 +334,9 @@ namespace TrustStar.ViewModels.Yiciyuan
             if (s.IsRunning && !_timer.IsEnabled) _timer.Start();
             else if (!s.IsRunning && _timer.IsEnabled) _timer.Stop();
 
+            _overlayViewModel.Update(s);
+            UpdateOverlayVisibility(s.IsRunning);
+
             StateText = s.StateText;
             BranchText = s.BranchText;
             RoundText = s.TargetRounds > 0
@@ -298,6 +364,12 @@ namespace TrustStar.ViewModels.Yiciyuan
             if (_disposed) return;
             _disposed = true;
             try { _service.SnapshotChanged -= OnServiceSnapshotChanged; } catch { }
+            try { _overlayHost.OffsetCommitted -= OnOverlayOffsetCommitted; } catch { }
+            if (_overlayShown)
+            {
+                try { _overlayHost.Hide(OverlayRegionKey); } catch { }
+                _overlayShown = false;
+            }
             try { _timer.Stop(); } catch { }
         }
     }

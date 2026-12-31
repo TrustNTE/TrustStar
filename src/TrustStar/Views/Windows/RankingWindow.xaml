@@ -294,9 +294,14 @@
                 <RowDefinition Height="Auto" />
             </Grid.RowDefinitions>
 
-            <!-- 单行紧凑顶栏：DPS/承伤/治疗切换 + 刷新 + 置顶 + 窗口控制 -->
-            <Grid x:Name="TopBar" Grid.Row="0" MinHeight="30" Margin="0" Background="Transparent"
-                  MouseLeftButtonDown="OnTopBarMouseLeftButtonDown">
+            <!-- 单行紧凑顶栏：DPS/承伤/治疗/阵亡切换 + 刷新 + 置顶 + 窗口控制 -->
+            <!-- 顶栏保留 1/255 的非零 alpha：排行背景透明度为 0% 时整窗底色全透明，
+                 分层窗口 alpha=0 的空白区域会鼠标穿透，导致顶栏空白处无法命中拖动；#01000000 肉眼不可见但可接收鼠标。 -->
+            <Grid x:Name="TopBar" Grid.Row="0" MinHeight="30" Margin="0" Background="#01000000"
+                  MouseLeftButtonDown="OnTopBarMouseLeftButtonDown"
+                  MouseMove="OnTopBarMouseMove"
+                  MouseLeftButtonUp="OnTopBarMouseLeftButtonUp"
+                  LostMouseCapture="OnTopBarLostMouseCapture">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*" />
                     <ColumnDefinition Width="Auto" />
@@ -313,11 +318,33 @@
                         <RadioButton Content="治疗" GroupName="RankingMetricTabs" Style="{StaticResource RankingTabRadio}"
                                      IsChecked="{Binding IsHealingTab, Mode=OneWay}"
                                      Command="{Binding SwitchMetricCommand}" CommandParameter="Healing" />
+                        <RadioButton Content="阵亡" GroupName="RankingMetricTabs" Style="{StaticResource RankingTabRadio}"
+                                     IsChecked="{Binding IsDeathsTab, Mode=OneWay}"
+                                     Command="{Binding SwitchMetricCommand}" CommandParameter="Deaths" />
+                        <ToggleButton Style="{StaticResource PinToggle}" Margin="6,0,0,0"
+                                      Content="打桩模式"
+                                      IsChecked="{Binding DummyTimerEnabled, Mode=TwoWay}"
+                                      AutomationProperties.Name="打桩模式"
+                                      ToolTip="打桩模式：默认关闭，需手动开启；开启后从出现第一条伤害开始按设置时长倒计时，结束后冻结排行" />
+                        <Button Style="{StaticResource ToolbarIconButton}" Margin="6,0,0,0"
+                                Content="历史"
+                                Command="{Binding OpenHistoryCommand}"
+                                AutomationProperties.Name="历史"
+                                ToolTip="战斗历史：查看已保存的场地 ID、Boss 名与玩家数据（默认保留最近 5 份）" />
                     </StackPanel>
                 </Border>
                 <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                    <!-- 设置：跳转到主窗口设置页并展开定位「DPS 统计与排行显示」卡片 -->
+                    <Button x:Name="OpenSettingsButton" Style="{StaticResource ToolbarIconButton}"
+                            Command="{Binding OpenSettingsCommand}"
+                            AutomationProperties.Name="打开设置"
+                            ToolTip="打开设置（DPS 统计与排行显示）">
+                        <TextBlock x:Name="SettingsIcon" Text="&#xE713;" FontSize="15" Foreground="#F2F2F7"
+                                   FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
+                                   HorizontalAlignment="Center" VerticalAlignment="Center" />
+                    </Button>
                     <!-- 双箭头刷新图标：清空当前排行并重新计算，抓包连接不断开 -->
-                    <Button x:Name="RefreshButton" Style="{StaticResource ToolbarIconButton}"
+                    <Button x:Name="RefreshButton" Style="{StaticResource ToolbarIconButton}" Margin="6,0,0,0"
                             Command="{Binding RefreshDataCommand}"
                             AutomationProperties.Name="刷新数据"
                             ToolTip="刷新数据：清空当前排行并重新计算（保留抓包连接）">
@@ -382,7 +409,7 @@
                           CellStyle="{StaticResource RankingCellStyle}"
                           ColumnHeaderStyle="{StaticResource RankingColumnHeader}">
                     <DataGrid.Columns>
-                        <DataGridTemplateColumn Header="序号" Width="0.45*" MinWidth="30"
+                        <DataGridTemplateColumn x:Name="IndexColumn" Header="序号" Width="0.45*" MinWidth="30"
                                                 HeaderStyle="{StaticResource RankingColumnHeaderCenter}">
                             <DataGridTemplateColumn.CellTemplate>
                                 <DataTemplate>
@@ -391,7 +418,7 @@
                             </DataGridTemplateColumn.CellTemplate>
                         </DataGridTemplateColumn>
 
-                        <DataGridTemplateColumn Header="玩家姓名" Width="1.5*" MinWidth="96">
+                        <DataGridTemplateColumn x:Name="NameColumn" Header="玩家姓名" Width="1.5*" MinWidth="96">
                             <DataGridTemplateColumn.CellTemplate>
                                 <DataTemplate>
                                     <!-- 只有玩家姓名（含小图标）区域可点击，点击打开独立详细伤害窗口 -->
@@ -420,7 +447,7 @@
                             </DataGridTemplateColumn.CellTemplate>
                         </DataGridTemplateColumn>
 
-                        <DataGridTemplateColumn Header="UID" Width="0.75*" MinWidth="54">
+                        <DataGridTemplateColumn x:Name="UidColumn" Header="UID" Width="0.75*" MinWidth="54">
                             <DataGridTemplateColumn.CellTemplate>
                                 <DataTemplate>
                                     <TextBlock Text="{Binding Uid}" Style="{StaticResource CellText}" />
@@ -428,7 +455,7 @@
                             </DataGridTemplateColumn.CellTemplate>
                         </DataGridTemplateColumn>
 
-                        <DataGridTemplateColumn Header="职业" Width="0.82*" MinWidth="54">
+                        <DataGridTemplateColumn x:Name="ProfessionColumn" Header="职业" Width="0.82*" MinWidth="54">
                             <DataGridTemplateColumn.CellTemplate>
                                 <DataTemplate>
                                     <TextBlock Text="{Binding ProfessionText}" Style="{StaticResource CellText}" />
@@ -436,7 +463,7 @@
                             </DataGridTemplateColumn.CellTemplate>
                         </DataGridTemplateColumn>
 
-                        <DataGridTemplateColumn Header="流派" Width="1.1*" MinWidth="68">
+                        <DataGridTemplateColumn x:Name="SchoolColumn" Header="流派" Width="1.1*" MinWidth="68">
                             <DataGridTemplateColumn.CellTemplate>
                                 <DataTemplate>
                                     <TextBlock Text="{Binding SchoolText}" Style="{StaticResource CellText}" />
@@ -444,7 +471,27 @@
                             </DataGridTemplateColumn.CellTemplate>
                         </DataGridTemplateColumn>
 
-                        <DataGridTemplateColumn Header="赛季等级" Width="0.85*" MinWidth="58"
+                        <DataGridTemplateColumn x:Name="WillColumn" Header="意志" Width="0.9*" MinWidth="80"
+                                                HeaderStyle="{StaticResource RankingColumnHeaderCenter}">
+                            <DataGridTemplateColumn.CellTemplate>
+                                <DataTemplate>
+                                    <Grid Margin="6,4" VerticalAlignment="Center" ToolTip="{Binding WillSummaryText}">
+                                        <TextBlock Text="—" Foreground="#D9FFFFFF" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                                   Visibility="{Binding WillSummaryText, Converter={StaticResource EmptyVisible}}" />
+                                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                                    Visibility="{Binding WillSummaryText, Converter={StaticResource EmptyCollapsed}}">
+                                            <Image Source="{Binding WillIcon1Path}" Width="32" Height="32" Stretch="Uniform"
+                                                   RenderOptions.BitmapScalingMode="HighQuality" Margin="0,0,2,0" />
+                                            <Image Source="{Binding WillIcon2Path}" Width="32" Height="32" Stretch="Uniform"
+                                                   RenderOptions.BitmapScalingMode="HighQuality"
+                                                   Visibility="{Binding WillIcon2Path, Converter={StaticResource EmptyCollapsed}}" />
+                                        </StackPanel>
+                                    </Grid>
+                                </DataTemplate>
+                            </DataGridTemplateColumn.CellTemplate>
+                        </DataGridTemplateColumn>
+
+                        <DataGridTemplateColumn x:Name="SeasonLevelColumn" Header="赛季等级" Width="0.85*" MinWidth="58"
                                                 HeaderStyle="{StaticResource RankingColumnHeaderRight}">
                             <DataGridTemplateColumn.CellTemplate>
                                 <DataTemplate>
@@ -453,7 +500,7 @@
                             </DataGridTemplateColumn.CellTemplate>
                         </DataGridTemplateColumn>
 
-                        <DataGridTemplateColumn Header="巡游强度" Width="0.85*" MinWidth="56"
+                        <DataGridTemplateColumn x:Name="SeasonStrengthColumn" Header="巡游强度" Width="0.85*" MinWidth="56"
                                                 HeaderStyle="{StaticResource RankingColumnHeaderRight}">
                             <DataGridTemplateColumn.CellTemplate>
                                 <DataTemplate>
@@ -462,7 +509,7 @@
                             </DataGridTemplateColumn.CellTemplate>
                         </DataGridTemplateColumn>
 
-                        <DataGridTemplateColumn Header="能力评分" Width="0.85*" MinWidth="56"
+                        <DataGridTemplateColumn x:Name="FightPointColumn" Header="能力评分" Width="0.85*" MinWidth="56"
                                                 HeaderStyle="{StaticResource RankingColumnHeaderRight}">
                             <DataGridTemplateColumn.CellTemplate>
                                 <DataTemplate>
@@ -491,6 +538,34 @@
                                 <DataTemplate>
                                     <TextBlock Text="{Binding MetricRateCompactText, StringFormat={}{0}/S}"
                                                Style="{StaticResource CellTextRight}" />
+                                </DataTemplate>
+                            </DataGridTemplateColumn.CellTemplate>
+                        </DataGridTemplateColumn>
+
+                        <DataGridTemplateColumn x:Name="DeathCountColumn" Header="阵亡次数" Width="0.6*" MinWidth="58"
+                                                HeaderStyle="{StaticResource RankingColumnHeaderRight}" Visibility="Collapsed">
+                            <DataGridTemplateColumn.CellTemplate>
+                                <DataTemplate>
+                                    <TextBlock Text="{Binding DeathCountText}" Style="{StaticResource CellTextRight}" FontWeight="Bold" />
+                                </DataTemplate>
+                            </DataGridTemplateColumn.CellTemplate>
+                        </DataGridTemplateColumn>
+
+                        <DataGridTemplateColumn x:Name="DeathCauseColumn" Header="阵亡原因" Width="1.45*" MinWidth="104"
+                                                Visibility="Collapsed">
+                            <DataGridTemplateColumn.CellTemplate>
+                                <DataTemplate>
+                                    <TextBlock Text="{Binding DeathCauseText}" Style="{StaticResource CellText}"
+                                               ToolTip="{Binding DeathCauseText}" />
+                                </DataTemplate>
+                            </DataGridTemplateColumn.CellTemplate>
+                        </DataGridTemplateColumn>
+
+                        <DataGridTemplateColumn x:Name="DeathMaxHitColumn" Header="阵亡前最大伤害" Width="1.05*" MinWidth="88"
+                                                HeaderStyle="{StaticResource RankingColumnHeaderRight}" Visibility="Collapsed">
+                            <DataGridTemplateColumn.CellTemplate>
+                                <DataTemplate>
+                                    <TextBlock Text="{Binding MaxHitBeforeDeathText}" Style="{StaticResource CellTextRight}" />
                                 </DataTemplate>
                             </DataGridTemplateColumn.CellTemplate>
                         </DataGridTemplateColumn>

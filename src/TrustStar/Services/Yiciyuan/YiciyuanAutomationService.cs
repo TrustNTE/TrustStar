@@ -41,7 +41,6 @@ namespace TrustStar.Services.Yiciyuan
         private const string TriggerDemandOwner = "Yiciyuan";
         private const int TemplateConfirmHits = 2;
         private const int FPressIntervalMs = 1500;
-        private const int RetryAfterNotInWaitMs = 2000;
 
         private const long NavStepTimeoutMs = 10000;
         private const long NavArrivalTimeoutMs = 60000;
@@ -51,7 +50,9 @@ namespace TrustStar.Services.Yiciyuan
         private const int PositionTriggerHoldMs = 120;     // 无自身坐标时短按 W 的时长，用来触发 0x2E attr52 下发
         private const long PositionTriggerIntervalMs = 1200;
         private const long RegisterTimeoutMs = 4000;
+        private const long FieldClearWaitTimeoutMs = 90000; // 按 F 被拒绝后等待本轮结束的最长时间（一轮约 60~75 秒）
         private const long TeleportInTimeoutMs = 15000;
+        private const long TeleportLandingSettleMs = 800; // 0x05 落地后等传送/入场锁定结束再探测 WASD，避免第一脚被吞
         private const long WalkToDummyTimeoutMs = 20000;
         private const long GameStartTimeoutMs = 90000;
         private const long FightFallbackEndMs = 95000;
@@ -125,6 +126,7 @@ namespace TrustStar.Services.Yiciyuan
 
         private readonly object _gate = new();
         private readonly object _frameGate = new();
+        private readonly object _reportGate = new();
 
         private readonly ConcurrentQueue<(string MessageId, string FirstArg, long AtMs)> _messageQueue = new();
         private readonly ConcurrentQueue<(TeleportNoticeEvent Evt, long AtMs)> _teleportQueue = new();
@@ -161,6 +163,24 @@ namespace TrustStar.Services.Yiciyuan
         private long _stateEnteredAtMs;
         private int _round;
         private string _lastMessage = string.Empty;
+
+        // ───────────── 执行统计与日志报告（_reportGate 保护）─────────────
+        private bool _runStatsActive;
+        private long _runStartedAtMs;
+        private int _registerAttempts;
+        private int _registerSuccesses;
+        private int _registerFailures;
+        private int _enteredFieldCount;
+        private int _exitedFieldCount;
+        private int _arrivedNpcCount;
+        private int _nearbySamples;
+        private int _nearbyTotal;
+        private int _nearbyMax;
+        private int _fieldTotal;
+        private int _fieldMax;
+        private long _lastPlayerCountSampleAtMs;
+        private readonly List<string> _visitedMaps = new();
+        private bool _cooldownArrivalLogged;
 
         // 导航计划
         private Queue<NavStep>? _navPlan;
@@ -199,6 +219,9 @@ namespace TrustStar.Services.Yiciyuan
         private long _lastStartAtMs;
         private long _lastEndAtMs;
         private long _lastNotInWaitAtMs;
+        private volatile bool _fieldClearWaitActive;
+        private volatile bool _fieldClearSeenEndStage;
+        private long _fieldClearWaitSinceMs;
         private long _lastCooldownNoticeAtMs;
         private long _lastTeleportInAtMs;
         private long _lastTeleportOutAtMs;
@@ -287,8 +310,10 @@ namespace TrustStar.Services.Yiciyuan
             }
 
             ClearQueues();
+            BeginRunStats(now);
             _capture.SetTriggerDemand(TriggerDemandOwner, true);
             _log.LogInfo($"[异次元惩戒] 自动化已启动：模式={ModeText(_mode)}，执行模式={_farmModeText}，执行次数={(_targetRounds > 0 ? $"{_targetRounds} 次" : "无限循环")}");
+            LogActionInfo("启动检查", now, "自动循环：判位 →（NPC 旁直接报名 / 活动导航到 NPC）→ 进场 → 木桩战斗 → 出场 → 回 NPC");
             RaiseSnapshotChanged();
         }
 
@@ -316,6 +341,10 @@ namespace TrustStar.Services.Yiciyuan
         {
             CancellationTokenSource? rescueCts;
             CancellationTokenSource? runCts;
+            int round;
+            int target;
+            YiciyuanRunMode mode;
+            string farmMode;
             lock (_gate)
             {
                 _isRunning = false;
@@ -325,6 +354,10 @@ namespace TrustStar.Services.Yiciyuan
                 _navPlan = null;
                 ResetNavClickVerification();
                 _cooldownStartAtMs = 0;
+                round = _round;
+                target = _targetRounds;
+                mode = _mode;
+                farmMode = _farmModeText;
                 rescueCts = _mapRescueCts;
                 _mapRescueCts = null;
                 _mapRescueTask = null;
@@ -343,6 +376,10 @@ namespace TrustStar.Services.Yiciyuan
 
             if (warn) _log.LogWarning($"[异次元惩戒] 自动化已中止：{reason}");
             else _log.LogInfo($"[异次元惩戒] 已停止：{reason}");
+
+            // 正常执行完、用户停止、截图引擎停止或异常中止：每次运行只生成一次报告
+            var report = EndRunStats(round, target, mode, farmMode);
+            if (report != null) WriteRunReport(report, reason);
 
             RaiseSnapshotChanged();
         }
@@ -372,6 +409,9 @@ namespace TrustStar.Services.Yiciyuan
             _lastStartAtMs = 0;
             _lastEndAtMs = 0;
             _lastNotInWaitAtMs = 0;
+            _fieldClearWaitActive = false;
+            _fieldClearSeenEndStage = false;
+            _fieldClearWaitSinceMs = 0;
             _lastCooldownNoticeAtMs = 0;
             _lastTeleportInAtMs = 0;
             _lastTeleportOutAtMs = 0;
@@ -383,6 +423,7 @@ namespace TrustStar.Services.Yiciyuan
             _cooldownStartAtMs = 0;
             _lastWaitingFrameLogAtMs = 0;
             _openTimeParseWarned = false;
+            _cooldownArrivalLogged = false;
             ResetWalkToNpcState();
             _landingConfirmed = false;
         }
@@ -439,6 +480,8 @@ namespace TrustStar.Services.Yiciyuan
         {
             if (evt.Uuid != YiciyuanFacts.DummyUuid) return;
             _dummyEntityState = evt.State;
+            if (evt.State == YiciyuanFacts.DummyStateEndStage || evt.State == YiciyuanFacts.DummyStateExitStage)
+                _fieldClearSeenEndStage = true;
             if (_isRunning)
                 _log.LogDebug($"[异次元惩戒] 木桩 19071040 attr11={evt.State}");
         }
@@ -531,6 +574,7 @@ namespace TrustStar.Services.Yiciyuan
             long now = Environment.TickCount64;
             SwapFrameIfPending();
             DrainCaptureEvents();
+            MaybeSampleActivityPlayers(now);
 
             switch (_state)
             {
@@ -706,6 +750,8 @@ namespace TrustStar.Services.Yiciyuan
             if (nearNpc)
             {
                 SetState(YiciyuanState.WaitingInteract, "已在 NPC 咪夏附近");
+                RecordArrivedNpc();
+                LogActionInfo("到达 NPC 咪夏旁边（判位：已在附近）", now, "在 NPC 咪夏旁直接报名");
                 return;
             }
             if (!st.HasPosition)
@@ -1326,12 +1372,18 @@ namespace TrustStar.Services.Yiciyuan
         {
             var st = _playerState.Current;
 
-            if (st.HasPosition && IsNearNpc())
+            // 自动寻路停步按 2.5m 交互圈接收；WASD 主动补位时收步到 1.8m，避免停在交互圈边缘
+            double stopRadius = _walkOverrodeAutoNav
+                ? YiciyuanFacts.NpcWalkStopRadiusMeters
+                : YiciyuanFacts.NpcArriveRadiusMeters;
+            if (st.HasPosition && IsNearNpc(stopRadius))
             {
                 if (_walkOverrodeAutoNav)
                 {
                     _navPlan = null;
                     SetState(YiciyuanState.WaitingInteract, "已到达 NPC 咪夏旁");
+                    RecordArrivedNpc();
+                    LogActionInfo("到达 NPC 咪夏旁边", now, "在 NPC 咪夏旁直接报名");
                     return;
                 }
 
@@ -1349,6 +1401,8 @@ namespace TrustStar.Services.Yiciyuan
                 {
                     _navPlan = null;
                     SetState(YiciyuanState.WaitingInteract, "已到达 NPC 咪夏旁");
+                    RecordArrivedNpc();
+                    LogActionInfo("到达 NPC 咪夏旁边", now, "在 NPC 咪夏旁直接报名");
                     return;
                 }
                 // 停步被带出交互圈：改用 WASD 走回 NPC
@@ -1472,6 +1526,35 @@ namespace TrustStar.Services.Yiciyuan
         {
             if (now < _nextPressAllowedAtMs) return;
 
+            // 上一次按 F 被拒绝（无响应 / 7621）：抓包看不到场地内的人时，先用木桩 attr11 的 9/12→0 等本轮真正结束，期间绝不重复按 F
+            if (_fieldClearWaitActive)
+            {
+                if (_fieldClearSeenEndStage && _dummyEntityState == 0)
+                {
+                    _fieldClearWaitActive = false;
+                    _fieldClearSeenEndStage = false;
+                    _fieldClearWaitSinceMs = 0;
+                    _nextPressAllowedAtMs = now + 300;
+                    _log.LogDebug("[异次元惩戒] 场地已空出（木桩 attr11 9/12→0），恢复报名");
+                    LogActionInfo("场地已空出：恢复报名", now, "在 NPC 咪夏旁直接报名");
+                    return;
+                }
+                if (now - _fieldClearWaitSinceMs > FieldClearWaitTimeoutMs)
+                {
+                    _fieldClearWaitActive = false;
+                    _fieldClearSeenEndStage = false;
+                    _fieldClearWaitSinceMs = 0;
+                    _log.LogWarning("[异次元惩戒] 等待场地空出超过 90 秒，重新探测一次报名");
+                }
+                else
+                {
+                    UpdateMessageIfChanged(_fieldClearSeenEndStage
+                        ? "场地里有人，等待本轮出场/场地空出…"
+                        : "场地里有人，等待本轮结束/场地空出…");
+                    return;
+                }
+            }
+
             // 不需要交互提示模板：NPC 咪夏旁边一圈范围内就能按 F 交互，只按距离判断
             bool nearNpc = IsNearNpc();
             if (!nearNpc)
@@ -1506,6 +1589,8 @@ namespace TrustStar.Services.Yiciyuan
             _lastFPressAtMs = now;
             _log.LogDebug("[异次元惩戒] F 交互三条件满足（在 NPC 旁 / 报名冷却已过 / 场地无人），按 F 报名");
             SetState(YiciyuanState.Registering, "已按 F 报名");
+            RecordRegisterAttempt();
+            LogActionInfo("报名尝试：已按 F", now, "在 NPC 咪夏旁报名 → 等读秒 / 进场");
         }
 
         // ───────────── 状态：已按 F，等进场 ─────────────
@@ -1517,6 +1602,9 @@ namespace TrustStar.Services.Yiciyuan
                 // 没读到读秒直接进场也算报名成功：150 秒报名冷却从这一刻起算
                 _cooldownStartAtMs = _lastTeleportInAtMs;
                 SetState(YiciyuanState.MovingToDummy, "收到 0x05 进场传送(295)");
+                RecordRegisterSuccess();
+                LogActionInfo("报名成功：收到进场传送（未读秒）", now, "报名成功 → 进入活动场地");
+                NotifyEnteredField(now);
                 return;
             }
             if (_lastCountdownAtMs > _stateEnteredAtMs)
@@ -1525,26 +1613,41 @@ namespace TrustStar.Services.Yiciyuan
                 _cooldownStartAtMs = _lastCountdownAtMs;
                 string sec = _lastCountdownSeconds >= 0 ? $" {_lastCountdownSeconds}s" : string.Empty;
                 SetState(YiciyuanState.WaitingTeleportIn, $"已开始读秒（1004452{sec}）");
+                RecordRegisterSuccess();
+                LogActionInfo($"报名成功：已开始读秒（1004452{sec}）", now, "报名成功 → 等待进场传送");
                 return;
             }
             if (_lastNotInWaitAtMs > _stateEnteredAtMs)
             {
                 _log.LogDebug("[异次元惩戒] 提示 7621：当前不在等待阶段，稍后重试按 F");
-                _nextPressAllowedAtMs = now + RetryAfterNotInWaitMs;
-                SetState(YiciyuanState.WaitingInteract, "7621 不在等待阶段，稍后重试");
+                SetState(YiciyuanState.WaitingInteract, "7621 不在等待阶段，等待场地空出");
+                RecordRegisterFailure();
+                BeginFieldClearWait(now);
+                LogActionInfo("报名失败：不在等待阶段（7621），等待场地空出", now, "等待本轮结束/场地空出 → 重新报名");
                 return;
             }
             if (_lastCooldownNoticeAtMs > _stateEnteredAtMs)
             {
                 _cooldownStartAtMs = now;
                 SetState(YiciyuanState.Cooldown, "报名冷却提示 16003013，重新计时 150s");
+                RecordRegisterFailure();
+                LogActionInfo("报名失败：报名冷却中（16003013）", now, "重新计时 → 等冷却结束后再报名");
                 return;
             }
             if (now - _stateEnteredAtMs > RegisterTimeoutMs)
             {
-                _nextPressAllowedAtMs = now + RetryAfterNotInWaitMs;
-                SetState(YiciyuanState.WaitingInteract, "按 F 后无响应，稍后重试");
+                SetState(YiciyuanState.WaitingInteract, "按 F 后无响应，等待场地空出");
+                RecordRegisterFailure();
+                BeginFieldClearWait(now);
+                LogActionInfo("报名失败：按 F 后无响应（4 秒超时，场地可能有人）", now, "等待本轮结束/场地空出 → 重新报名");
             }
+        }
+
+        private void BeginFieldClearWait(long now)
+        {
+            _fieldClearWaitActive = true;
+            _fieldClearSeenEndStage = false;
+            _fieldClearWaitSinceMs = now;
         }
 
         private void TickWaitingTeleportIn(long now)
@@ -1552,12 +1655,20 @@ namespace TrustStar.Services.Yiciyuan
             if (_lastTeleportInAtMs > _stateEnteredAtMs)
             {
                 SetState(YiciyuanState.MovingToDummy, "收到 0x05 进场传送(295)");
+                NotifyEnteredField(now);
                 return;
             }
             if (now - _stateEnteredAtMs > TeleportInTimeoutMs)
             {
                 SetState(YiciyuanState.DecidingBranch, "等进场传送超时，重新判位");
+                LogActionInfo("进入场地失败：等待进场传送超时", now, "重新判位");
             }
+        }
+
+        private void NotifyEnteredField(long now)
+        {
+            RecordEnterField();
+            LogActionInfo("进入场地", now, "活动场地：走向木桩 → 自动攻击 → 等出场");
         }
 
         // ───────────── 状态：走向木桩 ─────────────
@@ -1600,6 +1711,11 @@ namespace TrustStar.Services.Yiciyuan
                         SetState(YiciyuanState.Fighting, $"已到木桩旁（活动已开始，距离 {dist:F1}m）");
                     else
                         SetState(YiciyuanState.WaitingGameStart, $"已到木桩旁（距离 {dist:F1}m）");
+                    return;
+                }
+                if (now - _stateEnteredAtMs < TeleportLandingSettleMs)
+                {
+                    UpdateMessageIfChanged("已进场，等待落地稳定…");
                     return;
                 }
                 UpdateMessageIfChanged($"WASD 走向木桩（剩余 {dist:F1}m）");
@@ -1737,6 +1853,9 @@ namespace TrustStar.Services.Yiciyuan
                 if (_cooldownStartAtMs <= 0) _cooldownStartAtMs = teleportOutAtMs;
             }
 
+            RecordExitField();
+            LogActionInfo($"退出场地（{reason}）", Environment.TickCount64, "出场 → 走回 NPC 咪夏（等报名冷却）");
+
             // 执行次数（刷周长默认 12 次 / 刷经验 0 = 无限循环）：达到目标轮数即自动停止，不再进冷却
             if (target > 0 && round >= target)
             {
@@ -1761,9 +1880,23 @@ namespace TrustStar.Services.Yiciyuan
             long remain = _cooldownStartAtMs + YiciyuanFacts.RegisterCooldownMs - now;
             var st = _playerState.Current;
 
-            if (st.HasPosition && IsNearNpc())
+            // WASD 主动走回 NPC 时收步到 1.8m，不停在 2.5m 交互圈边缘
+            if (st.HasPosition && IsNearNpc(YiciyuanFacts.NpcWalkStopRadiusMeters))
             {
                 _walker.EndWalk();
+                if (!_cooldownArrivalLogged)
+                {
+                    _cooldownArrivalLogged = true;
+                    RecordArrivedNpc();
+                    if (remain > 0)
+                    {
+                        LogActionInfo($"到达 NPC 咪夏旁边（报名冷却剩余 {Math.Ceiling(remain / 1000.0):0} 秒）", now, "在 NPC 咪夏旁等待报名冷却");
+                    }
+                    else
+                    {
+                        LogActionInfo("到达 NPC 咪夏旁边", now, "在 NPC 咪夏旁直接报名");
+                    }
+                }
                 if (remain <= 0)
                 {
                     SetState(YiciyuanState.WaitingInteract, "已回到 NPC 咪夏旁，报名冷却已过");
@@ -1798,6 +1931,13 @@ namespace TrustStar.Services.Yiciyuan
             }
 
             double dist = YiciyuanFacts.NpcMixiaPos.DistanceXZ(st.X, st.Z);
+            if (now - _stateEnteredAtMs < TeleportLandingSettleMs)
+            {
+                UpdateMessageIfChanged(remain > 0
+                    ? $"报名冷却中，剩余 {Math.Ceiling(remain / 1000.0):0} 秒；已出场，等待落地稳定…"
+                    : "已出场，等待落地稳定…");
+                return;
+            }
             UpdateMessageIfChanged(remain > 0
                 ? $"报名冷却中，剩余 {Math.Ceiling(remain / 1000.0):0} 秒；WASD 走回 NPC 咪夏（剩余 {dist:F1}m）"
                 : $"WASD 走回 NPC 咪夏（剩余 {dist:F1}m）");
@@ -1893,11 +2033,11 @@ namespace TrustStar.Services.Yiciyuan
             return match != null;
         }
 
-        private bool IsNearNpc()
+        private bool IsNearNpc(double radiusMeters = YiciyuanFacts.NpcArriveRadiusMeters)
         {
             var st = _playerState.Current;
             return st.HasPosition
-                   && YiciyuanFacts.NpcMixiaPos.DistanceXZ(st.X, st.Z) <= YiciyuanFacts.NpcArriveRadiusMeters;
+                   && YiciyuanFacts.NpcMixiaPos.DistanceXZ(st.X, st.Z) <= radiusMeters;
         }
 
         private void SetState(YiciyuanState newState, string reason)
@@ -1926,6 +2066,10 @@ namespace TrustStar.Services.Yiciyuan
                     _lastKickAtMs = 0;
                     _lastPunchAtMs = 0;
                     _lastLeftClickAtMs = 0;
+                }
+                if (newState == YiciyuanState.Cooldown)
+                {
+                    _cooldownArrivalLogged = false;
                 }
             }
             _log.LogDebug($"[异次元惩戒] {YiciyuanSnapshot.DescribeState(newState)}：{reason}");
@@ -1957,6 +2101,198 @@ namespace TrustStar.Services.Yiciyuan
         private void RaiseSnapshotChanged()
         {
             try { SnapshotChanged?.Invoke(); } catch { }
+        }
+
+        // ───────────── INFO 日志上下文、运行统计与结束报告 ─────────────
+
+        private sealed record RunReportSnapshot(
+            long DurationMs,
+            int Round,
+            int TargetRounds,
+            YiciyuanRunMode Mode,
+            string FarmModeText,
+            int RegisterAttempts,
+            int RegisterSuccesses,
+            int RegisterFailures,
+            int EnteredFieldCount,
+            int ExitedFieldCount,
+            int ArrivedNpcCount,
+            int NearbySamples,
+            int NearbyTotal,
+            int NearbyMax,
+            int FieldTotal,
+            int FieldMax,
+            IReadOnlyList<string> VisitedMaps);
+
+        private void BeginRunStats(long now)
+        {
+            lock (_reportGate)
+            {
+                _runStatsActive = true;
+                _runStartedAtMs = now;
+                _registerAttempts = 0;
+                _registerSuccesses = 0;
+                _registerFailures = 0;
+                _enteredFieldCount = 0;
+                _exitedFieldCount = 0;
+                _arrivedNpcCount = 0;
+                _nearbySamples = 0;
+                _nearbyTotal = 0;
+                _nearbyMax = 0;
+                _fieldTotal = 0;
+                _fieldMax = 0;
+                _lastPlayerCountSampleAtMs = 0;
+                _visitedMaps.Clear();
+            }
+        }
+
+        private RunReportSnapshot? EndRunStats(int round, int targetRounds, YiciyuanRunMode mode, string farmModeText)
+        {
+            lock (_reportGate)
+            {
+                if (!_runStatsActive) return null;
+                _runStatsActive = false;
+                long durationMs = Math.Max(0, Environment.TickCount64 - _runStartedAtMs);
+                return new RunReportSnapshot(
+                    durationMs,
+                    round,
+                    targetRounds,
+                    mode,
+                    farmModeText,
+                    _registerAttempts,
+                    _registerSuccesses,
+                    _registerFailures,
+                    _enteredFieldCount,
+                    _exitedFieldCount,
+                    _arrivedNpcCount,
+                    _nearbySamples,
+                    _nearbyTotal,
+                    _nearbyMax,
+                    _fieldTotal,
+                    _fieldMax,
+                    _visitedMaps.ToArray());
+            }
+        }
+
+        private void RecordRegisterAttempt() => UpdateRunStat(ref _registerAttempts);
+        private void RecordRegisterSuccess() => UpdateRunStat(ref _registerSuccesses);
+        private void RecordRegisterFailure() => UpdateRunStat(ref _registerFailures);
+        private void RecordEnterField() => UpdateRunStat(ref _enteredFieldCount);
+        private void RecordExitField() => UpdateRunStat(ref _exitedFieldCount);
+        private void RecordArrivedNpc() => UpdateRunStat(ref _arrivedNpcCount);
+
+        private void UpdateRunStat(ref int counter)
+        {
+            lock (_reportGate)
+            {
+                if (_runStatsActive) counter++;
+            }
+        }
+
+        private (int Nearby, int InField) CountActivityPlayers(long now)
+        {
+            int nearby = 0;
+            int inField = 0;
+            foreach (var kv in _otherPlayers)
+            {
+                var p = kv.Value;
+                if (!p.HasPosition) continue;
+                if (now - p.UpdatedAtMs > YiciyuanFacts.FieldPlayerStaleMs) continue;
+                bool insideField = YiciyuanFacts.DummyPos.DistanceXZ(p.X, p.Z) <= YiciyuanFacts.FieldOccupyRadiusMeters;
+                bool nearNpc = YiciyuanFacts.NpcMixiaPos.DistanceXZ(p.X, p.Z) <= YiciyuanFacts.ActivityNearbyRadiusMeters;
+                if (!insideField && !nearNpc) continue;
+                nearby++;
+                if (insideField) inField++;
+            }
+            return (nearby, inField);
+        }
+
+        private void RecordPlayerSample(int nearby, int inField, string map)
+        {
+            lock (_reportGate)
+            {
+                if (!_runStatsActive) return;
+                _nearbySamples++;
+                _nearbyTotal += nearby;
+                if (nearby > _nearbyMax) _nearbyMax = nearby;
+                _fieldTotal += inField;
+                if (inField > _fieldMax) _fieldMax = inField;
+                if (!string.IsNullOrEmpty(map) && map != "未知场景" && !_visitedMaps.Contains(map))
+                    _visitedMaps.Add(map);
+            }
+        }
+
+        private void MaybeSampleActivityPlayers(long now)
+        {
+            if (now - _lastPlayerCountSampleAtMs < 5000) return;
+            _lastPlayerCountSampleAtMs = now;
+            var counts = CountActivityPlayers(now);
+            RecordPlayerSample(counts.Nearby, counts.InField, CurrentMapName());
+        }
+
+        private string CurrentMapName()
+        {
+            var st = _playerState.Current;
+            if (!string.IsNullOrWhiteSpace(st.DisplayLocation)) return st.DisplayLocation;
+            if (!string.IsNullOrWhiteSpace(st.SceneName)) return st.SceneName;
+            return "未知场景";
+        }
+
+        private string DescribeCurrentRoute(string? overrideRoute = null)
+        {
+            if (!string.IsNullOrEmpty(overrideRoute)) return overrideRoute;
+            YiciyuanState state;
+            lock (_gate) state = _state;
+            return state switch
+            {
+                YiciyuanState.WaitingOpenWindow => "等待活动开放时间窗",
+                YiciyuanState.DecidingBranch => "判位：在 NPC 旁直接报名 / 否则活动导航到 NPC",
+                YiciyuanState.NavigatingToNpc => "活动导航 → NPC 咪夏",
+                YiciyuanState.WaitingInteract => "在 NPC 咪夏旁直接报名",
+                YiciyuanState.Registering => "已按 F：等待报名结果",
+                YiciyuanState.WaitingTeleportIn => "报名成功：等待进场传送",
+                YiciyuanState.MovingToDummy => "活动场地：走向木桩",
+                YiciyuanState.WaitingGameStart => "木桩旁：等待活动开始",
+                YiciyuanState.Fighting => "木桩旁：自动攻击",
+                YiciyuanState.WaitingGameEnd => "等待活动结束 / 出场",
+                YiciyuanState.Cooldown => "出场 → 走回 NPC 咪夏（等报名冷却）",
+                YiciyuanState.Faulted => "异常中止",
+                YiciyuanState.Stopped => "已停止",
+                _ => "处理中",
+            };
+        }
+
+        private void LogActionInfo(string action, long now, string? routeOverride = null)
+        {
+            var counts = CountActivityPlayers(now);
+            string map = CurrentMapName();
+            RecordPlayerSample(counts.Nearby, counts.InField, map);
+            string route = DescribeCurrentRoute(routeOverride);
+            _log.LogInfo($"[异次元惩戒] {action}｜当前地图：{map}｜当前路线：{route}｜活动附近玩家：{counts.Nearby} 人（含场地内 {counts.InField} 人）");
+        }
+
+        private void WriteRunReport(RunReportSnapshot r, string reason)
+        {
+            long mark = r.Round * YiciyuanFacts.RewardResonanceMarkPerRun;
+            long medal = r.Round * YiciyuanFacts.RewardCommemorativeMedalPerRun;
+            long exp = r.Round * YiciyuanFacts.RewardSeasonExpPerRun;
+            string progress = r.TargetRounds > 0 ? $"{r.Round}/{r.TargetRounds}" : $"{r.Round}/∞";
+            string maps = r.VisitedMaps.Count > 0 ? string.Join("、", r.VisitedMaps) : "未知场景";
+            double avgNearby = r.NearbySamples > 0 ? (double)r.NearbyTotal / r.NearbySamples : 0;
+            double avgField = r.NearbySamples > 0 ? (double)r.FieldTotal / r.NearbySamples : 0;
+
+            _log.LogInfo($"[异次元惩戒] ===== 执行报告（{reason}）=====");
+            _log.LogInfo($"[异次元惩戒] 执行情况：模式={ModeText(r.Mode)}，执行策略={r.FarmModeText}，完成进度={progress}，运行时长={FormatDuration(r.DurationMs)}，地图={maps}");
+            _log.LogInfo($"[异次元惩戒] 流程统计：报名尝试 {r.RegisterAttempts} 次（成功 {r.RegisterSuccesses} / 失败 {r.RegisterFailures}），进入场地 {r.EnteredFieldCount} 次，退出场地 {r.ExitedFieldCount} 次，到达 NPC 旁 {r.ArrivedNpcCount} 次");
+            _log.LogInfo($"[异次元惩戒] 玩家统计：活动附近平均 {avgNearby:F1} 人（含场地内平均 {avgField:F1} 人），峰值 {r.NearbyMax} 人（含场地内 {r.FieldMax} 人）");
+            _log.LogInfo($"[异次元惩戒] 奖励统计：远星巡游共鸣印记 ×{mark}，游星纪念章 ×{medal}，远星巡游赛季经验 ×{exp}");
+            _log.LogInfo("[异次元惩戒] 奖励口径：未捕获到独立奖励协议包（仅 0x16 容器增量），按完成轮次 × 每轮固定奖励估算（每轮：远星巡游共鸣印记 ×5、游星纪念章 ×6000、远星巡游赛季经验 ×200000）");
+        }
+
+        private static string FormatDuration(long durationMs)
+        {
+            var t = TimeSpan.FromMilliseconds(Math.Max(0, durationMs));
+            return $"{(int)t.TotalHours:00}:{t.Minutes:00}:{t.Seconds:00}";
         }
 
         private YiciyuanSnapshot BuildSnapshot()

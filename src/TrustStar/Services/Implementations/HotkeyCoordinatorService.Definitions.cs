@@ -107,7 +107,6 @@ namespace TrustStar.Services.Implementations
             navigation.Children.Add(Item("NavStart", "启动页", () => Navigate(typeof(StartPage))));
             navigation.Children.Add(Item("NavRealtimeTrigger", "实时触发页", () => Navigate(typeof(RealtimeTriggerPage))));
             navigation.Children.Add(Item("NavVersionActivity", "版本活动页", () => Navigate(typeof(VersionActivityPage))));
-            navigation.Children.Add(Item("NavBuffMonitor", "Buff 监控页", () => Navigate(typeof(BuffMonitorPage))));
             navigation.Children.Add(Item("NavDungeonMonitor", "副本监控页", () => Navigate(typeof(DungeonMonitorPage))));
             navigation.Children.Add(Item("NavSettings", "设置页", () => Navigate(typeof(SettingsPage))));
             HotKeys.Add(navigation);

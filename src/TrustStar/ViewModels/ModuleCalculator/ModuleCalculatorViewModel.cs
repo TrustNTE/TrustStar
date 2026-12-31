@@ -96,6 +96,17 @@ namespace TrustStar.ViewModels.ModuleCalculator
         private bool _isEnumerationMode;
 
         [ObservableProperty]
+        private bool _isInventoryExpanded;
+
+        [ObservableProperty]
+        [NotifyPropertyChangedFor(nameof(IsResultVerticalLayout))]
+        private bool _isResultHorizontalLayout = true;
+
+        [ObservableProperty]
+        [NotifyPropertyChangedFor(nameof(IsLeftRightLayout))]
+        private bool _isTopBottomLayout;
+
+        [ObservableProperty]
         private string _inventoryStatus = "等待抓包读取模组数据";
 
         [ObservableProperty]
@@ -136,6 +147,10 @@ namespace TrustStar.ViewModels.ModuleCalculator
         private bool _hasSolutions;
 
         public bool HasInventory => InventoryCount > 0;
+
+        public bool IsResultVerticalLayout => !IsResultHorizontalLayout;
+
+        public bool IsLeftRightLayout => !IsTopBottomLayout;
 
         public bool CanCalculate => !IsBusy;
 
@@ -186,6 +201,30 @@ namespace TrustStar.ViewModels.ModuleCalculator
             }
             _lastAppliedRecommendationIds.Clear();
             ResultMessage = "已清空属性条件";
+        }
+
+        [RelayCommand]
+        private void UseVerticalResultLayout()
+        {
+            IsResultHorizontalLayout = false;
+        }
+
+        [RelayCommand]
+        private void UseHorizontalResultLayout()
+        {
+            IsResultHorizontalLayout = true;
+        }
+
+        [RelayCommand]
+        private void UseLeftRightLayout()
+        {
+            IsTopBottomLayout = false;
+        }
+
+        [RelayCommand]
+        private void UseTopBottomLayout()
+        {
+            IsTopBottomLayout = true;
         }
 
         [RelayCommand]

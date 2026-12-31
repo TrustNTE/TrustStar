@@ -26,6 +26,8 @@ namespace TrustStar.ViewModels
         private readonly IConfigService _config;
         private readonly IDpsEngine _engine;
         private readonly IRealtimeTriggerService _trigger;
+        private readonly IDungeonOpeningService _opening;
+        private readonly ILogService _log;
         private bool _loading;
         private bool _revertingToggle;
         private bool _disposed;
@@ -38,11 +40,23 @@ namespace TrustStar.ViewModels
         [ObservableProperty] private string _unstableSubtitleText = "已勾选 0 / 0 个副本";
         [ObservableProperty] private string _toggleSelectAllText = "一键全选";
 
-        public RealtimeTriggerViewModel(IConfigService config, IDpsEngine engine, IRealtimeTriggerService trigger)
+        // ───────────── 自动 C 本 ─────────────
+        public IReadOnlyList<DungeonOpeningKeyOption> DungeonOpeningKeyOptions => DungeonOpeningKeyCatalog.All;
+        [ObservableProperty] private bool _dungeonOpeningEnabled;
+        [ObservableProperty] private DungeonOpeningKeyOption _selectedDungeonOpeningKey = DungeonOpeningKeyCatalog.All[0];
+        [ObservableProperty] private int _dungeonOpeningFirstDelayMs;
+        [ObservableProperty] private string _dungeonOpeningStatusText = "未启用";
+        [ObservableProperty] private string _dungeonOpeningInterfaceCheckText = string.Empty;
+        [ObservableProperty] private bool _isCheckingGameInterface;
+
+        public RealtimeTriggerViewModel(IConfigService config, IDpsEngine engine, IRealtimeTriggerService trigger,
+            IDungeonOpeningService opening, ILogService log)
         {
             _config = config;
             _engine = engine;
             _trigger = trigger;
+            _opening = opening;
+            _log = log;
 
             _loading = true;
             try
@@ -51,6 +65,10 @@ namespace TrustStar.ViewModels
                 UnstableSpaceEnabled = config.Current.RealtimeUnstableSpaceEnabled;
                 LoadDungeons(config.Current.RealtimeUnstableDungeonIds);
                 UpdateUnstableSubtitle();
+                DungeonOpeningEnabled = config.Current.RealtimeDungeonOpeningEnabled;
+                SelectedDungeonOpeningKey = FindKeyOption(config.Current.RealtimeDungeonOpeningKey);
+                DungeonOpeningFirstDelayMs = DungeonOpeningKeyCatalog.NormalizeFirstDelay(config.Current.RealtimeDungeonOpeningFirstDelayMs);
+                DungeonOpeningStatusText = opening.StatusText;
             }
             finally
             {
@@ -61,6 +79,7 @@ namespace TrustStar.ViewModels
             _config.Changed += OnConfigChanged;
             _engine.StateChanged += OnEngineStateChanged;
             _trigger.StatusChanged += OnTriggerStatusChanged;
+            _opening.StatusChanged += OnOpeningStatusChanged;
         }
 
         partial void OnAutoStoryEnabledChanged(bool value)
@@ -89,6 +108,76 @@ namespace TrustStar.ViewModels
             }
             _config.Current.RealtimeUnstableSpaceEnabled = value;
             _config.Save();
+        }
+
+        partial void OnDungeonOpeningEnabledChanged(bool value)
+        {
+            if (_loading || _revertingToggle) return;
+            if (value && !EngineGuard.EnsureReady())
+            {
+                // 截图引擎没启动：弹引导窗并撤销开关（功能入口只由截图引擎判定）
+                _revertingToggle = true;
+                try { DungeonOpeningEnabled = false; } finally { _revertingToggle = false; }
+                return;
+            }
+            _config.Current.RealtimeDungeonOpeningEnabled = value;
+            _config.Save();
+        }
+
+        partial void OnSelectedDungeonOpeningKeyChanged(DungeonOpeningKeyOption value)
+        {
+            if (_loading) return;
+            if (value == null) return;
+            string label = DungeonOpeningKeyCatalog.NormalizeKey(value.Label);
+            _config.Current.RealtimeDungeonOpeningKey = label;
+            _config.Save();
+        }
+
+        partial void OnDungeonOpeningFirstDelayMsChanged(int value)
+        {
+            if (_loading) return;
+            int normalized = DungeonOpeningKeyCatalog.NormalizeFirstDelay(value);
+            if (normalized != value)
+            {
+                _loading = true;
+                try { DungeonOpeningFirstDelayMs = normalized; } finally { _loading = false; }
+            }
+            _config.Current.RealtimeDungeonOpeningFirstDelayMs = normalized;
+            _config.Save();
+        }
+
+        /// <summary>「回游戏检查界面」：只识别画面判断当前界面，不发送任何按键或点击。</summary>
+        [RelayCommand]
+        private async Task CheckGameInterfaceAsync()
+        {
+            if (IsCheckingGameInterface) return;
+            if (!EngineGuard.EnsureReady()) return;
+            IsCheckingGameInterface = true;
+            try
+            {
+                DungeonOpeningInterfaceCheckText = "正在识别画面…";
+                DungeonOpeningInterfaceCheckText = await Task.Run(() => _opening.CheckGameInterface());
+            }
+            catch (Exception ex)
+            {
+                _log.LogError($"[自动C本] 回游戏检查界面失败：{ex.GetType().Name}: {ex.Message}");
+                _log.LogDebug($"[自动C本] 回游戏检查界面失败堆栈：{ex}");
+                DungeonOpeningInterfaceCheckText = "检查失败，请查看日志";
+            }
+            finally
+            {
+                IsCheckingGameInterface = false;
+            }
+        }
+
+        private static DungeonOpeningKeyOption FindKeyOption(string? label)
+        {
+            string normalized = DungeonOpeningKeyCatalog.NormalizeKey(label);
+            foreach (var option in DungeonOpeningKeyCatalog.All)
+            {
+                if (option.Label == normalized) return option;
+            }
+            return DungeonOpeningKeyCatalog.All[0];
         }
 
         /// <summary>同一个按钮在「一键全选 / 一键取消」之间切换：全部勾选时显示一键取消，否则显示一键全选。</summary>
@@ -212,13 +301,22 @@ namespace TrustStar.ViewModels
             var cfg = _config.Current;
             bool autoStory = cfg.RealtimeAutoStoryEnabled;
             bool unstable = cfg.RealtimeUnstableSpaceEnabled;
-            if (AutoStoryEnabled == autoStory && UnstableSpaceEnabled == unstable) return;
+            bool opening = cfg.RealtimeDungeonOpeningEnabled;
+            string key = DungeonOpeningKeyCatalog.NormalizeKey(cfg.RealtimeDungeonOpeningKey);
+            int delay = DungeonOpeningKeyCatalog.NormalizeFirstDelay(cfg.RealtimeDungeonOpeningFirstDelayMs);
+            if (AutoStoryEnabled == autoStory && UnstableSpaceEnabled == unstable && DungeonOpeningEnabled == opening
+                && string.Equals(SelectedDungeonOpeningKey?.Label, key, StringComparison.Ordinal)
+                && DungeonOpeningFirstDelayMs == delay)
+                return;
 
             _loading = true;
             try
             {
                 AutoStoryEnabled = autoStory;
                 UnstableSpaceEnabled = unstable;
+                DungeonOpeningEnabled = opening;
+                SelectedDungeonOpeningKey = FindKeyOption(key);
+                DungeonOpeningFirstDelayMs = delay;
             }
             finally
             {
@@ -227,6 +325,20 @@ namespace TrustStar.ViewModels
         }
 
         private void OnTriggerStatusChanged() => OnEngineStateChanged();
+
+        private void OnOpeningStatusChanged()
+        {
+            var dispatcher = Application.Current?.Dispatcher;
+            if (dispatcher == null) return;
+            if (dispatcher.CheckAccess()) UpdateDungeonOpeningStatusText();
+            else dispatcher.BeginInvoke(UpdateDungeonOpeningStatusText);
+        }
+
+        private void UpdateDungeonOpeningStatusText()
+        {
+            if (_disposed) return;
+            DungeonOpeningStatusText = _opening.StatusText;
+        }
 
         private void UpdateStatusText()
         {
@@ -255,6 +367,7 @@ namespace TrustStar.ViewModels
             _config.Changed -= OnConfigChanged;
             _engine.StateChanged -= OnEngineStateChanged;
             _trigger.StatusChanged -= OnTriggerStatusChanged;
+            _opening.StatusChanged -= OnOpeningStatusChanged;
             foreach (var option in Dungeons)
                 option.PropertyChanged -= OnDungeonPropertyChanged;
         }

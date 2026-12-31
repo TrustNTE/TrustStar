@@ -1,0 +1,14 @@
+using TrustStar.Models.AdventureIndex;
+using TrustStar.Services.Interfaces;
+
+namespace TrustStar.ViewModels.AdventureIndex
+{
+    /// <summary>冒险索引 · 首领讨伐模块 ViewModel（服务层占位，玩法流程待接入）。</summary>
+    public sealed class BossHuntViewModel : AdventureModuleViewModelBase
+    {
+        public BossHuntViewModel(IAdventureIndexService service, IDialogService dialog, ILogService log)
+            : base(AdventureModuleId.BossHunt, "首领讨伐", "暂未接入，后续版本开放", service, dialog, log)
+        {
+        }
+    }
+}

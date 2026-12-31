@@ -1,9 +1,14 @@
 using System.ComponentModel;
 using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
 using TrustStar.Helpers.Presentation;
 using TrustStar.Services;
 using TrustStar.Services.ChildSession;
+using TrustStar.Services.Interfaces;
 using TrustStar.ViewModels;
+using TrustStar.Views.Controls;
 using TrustStar.Views.Pages;
 using Wpf.Ui;
 using Wpf.Ui.Abstractions;
@@ -14,27 +19,28 @@ namespace TrustStar.Views
     public partial class MainWindow : FluentWindow, INavigationWindow
     {
         private readonly INavigationService _navigationService;
-        private readonly CaptureEngineViewModel _captureEngine;
+        private readonly NotifyIconViewModel _notifyIconViewModel;
+        private readonly IConfigService _config;
+        private readonly ILogService _log;
         private readonly IChildSessionService _childSession;
+        private TrayIcon? _trayIcon;
         private Type _currentPageType = typeof(StartPage);
         private bool _isExitRequested;
         private WindowState _restoreWindowState = WindowState.Normal;
 
         public MainWindow(INavigationService navigationService, INavigationViewPageProvider pageProvider,
-            MainWindowViewModel viewModel, CaptureEngineViewModel captureEngine, IChildSessionService childSession)
+            MainWindowViewModel viewModel, NotifyIconViewModel notifyIconViewModel,
+            IConfigService config, ILogService log, IChildSessionService childSession)
         {
             InitializeComponent();
             DataContext = viewModel;
 
             _navigationService = navigationService;
-            _captureEngine = captureEngine;
+            _notifyIconViewModel = notifyIconViewModel;
+            _config = config;
+            _log = log;
             _childSession = childSession;
-            // 子实例运行在桌面分身内部，不再提供第二层桌面分身入口，避免递归创建会话。
-            TrayChildSessionMenuItem.Visibility = App.IsChildSessionInstance
-                ? Visibility.Collapsed
-                : Visibility.Visible;
-            _captureEngine.PropertyChanged += OnCaptureEnginePropertyChanged;
-            UpdateTrayToggleCaptureMenuItem();
+            ((ContextMenu)FindResource("TrayMenu")).DataContext = notifyIconViewModel;
             RootNavigation.SetPageProviderService(pageProvider);
             _navigationService.SetNavigationControl(RootNavigation);
             RootNavigation.Navigating += OnNavigationNavigating;
@@ -45,6 +51,27 @@ namespace TrustStar.Views
             };
 
             Loaded += MainWindow_Loaded;
+        }
+
+        protected override void OnSourceInitialized(EventArgs e)
+        {
+            base.OnSourceInitialized(e);
+            _trayIcon = new TrayIcon(
+                (ContextMenu)FindResource("TrayMenu"),
+                () => _notifyIconViewModel.ShowOrHideCommand.Execute(null),
+                LoadTrayIcon(),
+                "TrustStar - Trust与你同在！",
+                _log);
+        }
+
+        private static ImageSource LoadTrayIcon()
+        {
+            var frame = BitmapFrame.Create(
+                new Uri("pack://application:,,,/Assets/titlelogo.ico"),
+                BitmapCreateOptions.None,
+                BitmapCacheOption.OnLoad);
+            frame.Freeze();
+            return frame;
         }
 
         private async void MainWindow_Loaded(object sender, RoutedEventArgs e)
@@ -90,22 +117,20 @@ namespace TrustStar.Views
                 : SymbolRegular.Square24;
         }
 
-        private void MinimizeToTray_Click(object sender, RoutedEventArgs e)
-        {
-            _restoreWindowState = WindowState == WindowState.Maximized
-                ? WindowState.Maximized
-                : WindowState.Normal;
-            HideToTray();
-        }
+        private void MinimizeToTray_Click(object sender, RoutedEventArgs e) => HideToTray();
 
         private void MinimizeWindow_Click(object sender, RoutedEventArgs e)
         {
             WindowState = WindowState.Minimized;
         }
 
-        private void HideToTray()
+        /// <summary>隐藏主窗口到系统托盘，并记住隐藏前是最大化还是普通状态。</summary>
+        public void HideToTray()
         {
             if (!IsVisible) return;
+            _restoreWindowState = WindowState == WindowState.Maximized
+                ? WindowState.Maximized
+                : WindowState.Normal;
             Hide();
             WindowState = WindowState.Normal;
         }
@@ -115,23 +140,28 @@ namespace TrustStar.Views
             WindowState = WindowState == WindowState.Maximized ? WindowState.Normal : WindowState.Maximized;
         }
 
-        private void CloseWindow_Click(object sender, RoutedEventArgs e)
-        {
-            if (!EnsureChildSessionClosedBeforeExit()) return;
-            _isExitRequested = true;
-            Application.Current.Shutdown();
-        }
+        private void CloseWindow_Click(object sender, RoutedEventArgs e) => Close();
 
         protected override void OnClosing(CancelEventArgs e)
         {
-            // 退出前阻止主程序与仍在运行的桌面分身同时退出，提示用户先停止桌面分身。
-            if (!_isExitRequested
-                && !Dispatcher.HasShutdownStarted
-                && !EnsureChildSessionClosedBeforeExit())
+            if (!_isExitRequested && !Dispatcher.HasShutdownStarted)
             {
-                e.Cancel = true;
-                base.OnClosing(e);
-                return;
+                // 开启「退出时最小化到系统托盘」时，点击关闭按钮只收起主窗口，进程继续在托盘运行。
+                if (_config.Current.ExitToTray)
+                {
+                    e.Cancel = true;
+                    HideToTray();
+                    base.OnClosing(e);
+                    return;
+                }
+
+                // 退出前阻止主程序与仍在运行的桌面分身同时退出，提示用户先停止桌面分身。
+                if (!EnsureChildSessionClosedBeforeExit())
+                {
+                    e.Cancel = true;
+                    base.OnClosing(e);
+                    return;
+                }
             }
 
             if (!_isExitRequested)
@@ -140,6 +170,14 @@ namespace TrustStar.Views
                 Application.Current.Shutdown();
             }
             base.OnClosing(e);
+        }
+
+        /// <summary>托盘菜单「退出」：先做桌面分身退出保护，再标记为主动退出（绕过关闭到托盘）。</summary>
+        public void ExitApplication()
+        {
+            if (!EnsureChildSessionClosedBeforeExit()) return;
+            _isExitRequested = true;
+            Application.Current.Shutdown();
         }
 
         /// <summary>退出前保护：桌面分身仍在运行时阻止退出并提示先停止，避免连带注销正在运行的分身。</summary>
@@ -159,58 +197,14 @@ namespace TrustStar.Views
 
         protected override void OnClosed(EventArgs e)
         {
-            _captureEngine.PropertyChanged -= OnCaptureEnginePropertyChanged;
+            _trayIcon?.Dispose();
+            _trayIcon = null;
+            _notifyIconViewModel.Dispose();
             (DataContext as IDisposable)?.Dispose();
             base.OnClosed(e);
         }
 
-        private void OnCaptureEnginePropertyChanged(object? sender, PropertyChangedEventArgs e)
-        {
-            if (e.PropertyName is nameof(CaptureEngineViewModel.IsRunning)
-                or nameof(CaptureEngineViewModel.StartButtonText))
-                UpdateTrayToggleCaptureMenuItem();
-        }
-
-        private void UpdateTrayToggleCaptureMenuItem()
-        {
-            if (TrayToggleCaptureMenuItem == null) return;
-            TrayToggleCaptureMenuItem.Header = _captureEngine.IsRunning ? "停止截图" : "启动截图";
-        }
-
-        private void OnToggleCaptureClick(object sender, RoutedEventArgs e)
-        {
-            if (_captureEngine.ToggleCaptureCommand.CanExecute(null))
-                _captureEngine.ToggleCaptureCommand.Execute(null);
-        }
-
-        private void OnNotifyIconLeftDoubleClick(object sender, RoutedEventArgs e) => ShowWindow();
-
-        private void OnShowWindowClick(object sender, RoutedEventArgs e) => ShowWindow();
-
-        private void OnOpenLogClick(object sender, RoutedEventArgs e)
-        {
-            (App.Services.GetService(typeof(StartPageViewModel)) as StartPageViewModel)
-                ?.OpenLogWindowCommand.Execute(null);
-        }
-
-        private void OnCheckUpdateClick(object sender, RoutedEventArgs e)
-        {
-            (DataContext as MainWindowViewModel)?.CheckUpdateFromTrayCommand.Execute(null);
-        }
-
-        private void OnOpenChildSessionClick(object sender, RoutedEventArgs e)
-        {
-            if (App.IsChildSessionInstance) return;
-            _childSession.ShowWindow();
-        }
-
-        private void OnExitClick(object sender, RoutedEventArgs e)
-        {
-            if (!EnsureChildSessionClosedBeforeExit()) return;
-            _isExitRequested = true;
-            Application.Current.Shutdown();
-        }
-
+        /// <summary>从系统托盘恢复主窗口，并还原隐藏前的最大化状态。</summary>
         public void ShowWindow()
         {
             Show();

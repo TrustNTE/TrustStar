@@ -103,8 +103,12 @@ namespace TrustStar
             // 启动即启动实时触发执行引擎：自动剧情与不稳定空间不依赖打开「实时触发」页面
             Services.GetRequiredService<IRealtimeTriggerService>();
 
-            // 启动即创建游星岛 · 异次元惩戒自动化状态机：订阅 0x05 传送 / 0x08 消息，未打开活动页也能启动
+            // 启动即订阅副本流程 0x17/0x18 抓包通知：自动 C 本不依赖打开「实时触发」页面
+            Services.GetRequiredService<IDungeonOpeningService>();
+
+            // 启动即创建游星岛 · 异次元惩戒自动化状态机与游戏内状态遮罩：订阅 0x05 传送 / 0x08 消息，未打开活动页也能启动
             Services.GetRequiredService<IYiciyuanAutomationService>();
+            Services.GetRequiredService<TrustStar.ViewModels.Yiciyuan.YiciyuanViewModel>();
 
             // 启动即启动全局键盘监听：无需进入快捷键页，已绑定的快捷键随软件启动立即生效
             Services.GetRequiredService<HotkeyCoordinatorService>();
@@ -115,8 +119,18 @@ namespace TrustStar
             // 启动即订阅玩家状态：大世界坐标日志不依赖打开任何页面
             Services.GetRequiredService<IPlayerStateService>();
 
+            // 启动即订阅战斗快照：打桩结束/刷新/换场景/空闲清空时自动归档历史，不依赖打开排行或历史窗口
+            Services.GetRequiredService<IBattleHistoryService>();
+
+            // 启动即监听截图引擎启动：判断到主界面时一次性输出角色资料与当前场景坐标
+            Services.GetRequiredService<TrustStar.Services.MainInterface.MainInterfacePlayerInfoLogger>();
+
             // 启动即订阅模组数据抓包事件：未打开模组计算器时也持续缓存最新模组库存
             Services.GetRequiredService<IModuleInventoryService>();
+
+            // 启动即订阅任务协议（0x15/0x16/0x4b/0x4c/0x4e）：未打开冒险索引时也缓存抓包识别到的任务状态；
+            // 解包任务库仍由玩家在「任务追踪」卡片里手动点击加载。
+            Services.GetRequiredService<IQuestTrackingService>();
 
             // 自动化：调度器绑定到任务车道协调器，启动用户任务前可先停掉正在运行的调度分组
             Services.GetRequiredService<TaskLaneCoordinator>().Bind(Services.GetRequiredService<SchedulerService>());

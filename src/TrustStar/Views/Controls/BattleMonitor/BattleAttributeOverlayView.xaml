@@ -1,0 +1,73 @@
+<UserControl x:Class="TrustStar.Views.Controls.BattleMonitor.BattleAttributeOverlayView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             FontFamily="{StaticResource AppFontRegular}"
+             IsHitTestVisible="False" Focusable="False"
+             HorizontalAlignment="Left" VerticalAlignment="Top">
+    <UserControl.Resources>
+        <BooleanToVisibilityConverter x:Key="BoolToVis" />
+    </UserControl.Resources>
+
+    <!-- 人物属性遮罩：整卡透明度绑定 AttributeOpacityFactor（0.2~1.0），顶部在战斗监控台勾选/调透明度 -->
+    <Border Width="372" Background="{Binding OverlayBackgroundBrush}" BorderBrush="#55FFFFFF" BorderThickness="1"
+            CornerRadius="10" Padding="12,10" Opacity="{Binding AttributeOpacityFactor}">
+        <Border.LayoutTransform>
+            <ScaleTransform ScaleX="{Binding OverlayTextScale}" ScaleY="{Binding OverlayTextScale}" />
+        </Border.LayoutTransform>
+        <StackPanel>
+            <DockPanel LastChildFill="False" Margin="0,0,0,6">
+                <TextBlock DockPanel.Dock="Left" Text="{Binding AttributeHeaderText}" Foreground="#FF60CDFF"
+                           FontSize="14.5" FontWeight="SemiBold" VerticalAlignment="Center" />
+                <TextBlock DockPanel.Dock="Right" Text="ALT+左键拖动" Foreground="#66FFFFFF"
+                           FontSize="10.5" Margin="0,1,0,0" VerticalAlignment="Center" />
+            </DockPanel>
+
+            <TextBlock Text="等待勾选人物属性（战斗监控台 → 信息面板可勾选/全选/反选）"
+                       Foreground="#88FFFFFF" FontSize="12" TextWrapping="Wrap">
+                <TextBlock.Style>
+                    <Style TargetType="TextBlock">
+                        <Setter Property="Visibility" Value="Collapsed" />
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding AttributeRows.Count}" Value="0">
+                                <Setter Property="Visibility" Value="Visible" />
+                            </DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </TextBlock.Style>
+            </TextBlock>
+
+            <ItemsControl ItemsSource="{Binding AttributeRows}">
+                <ItemsControl.ItemsPanel>
+                    <ItemsPanelTemplate>
+                        <UniformGrid Columns="2" />
+                    </ItemsPanelTemplate>
+                </ItemsControl.ItemsPanel>
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate>
+                        <Grid Height="26" Margin="0,0,8,0">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <!-- 解包白色字形按属性颜色着色（OpacityMask + 纯色矩形）；字号/图标对齐游戏内角色属性面板 -->
+                            <Rectangle Grid.Column="0" Width="17" Height="17" Margin="0,0,6,0"
+                                       VerticalAlignment="Center" Stretch="Uniform"
+                                       Fill="{Binding IconBrush}"
+                                       Visibility="{Binding HasIcon, Converter={StaticResource BoolToVis}}"
+                                       RenderOptions.BitmapScalingMode="HighQuality">
+                                <Rectangle.OpacityMask>
+                                    <ImageBrush ImageSource="{Binding IconPath}" Stretch="Uniform" />
+                                </Rectangle.OpacityMask>
+                            </Rectangle>
+                            <TextBlock Grid.Column="1" Text="{Binding Name}" Foreground="{Binding IconBrush}"
+                                       FontSize="14" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                            <TextBlock Grid.Column="2" Text="{Binding Value}" Foreground="#FFFFFFFF" FontSize="14"
+                                       FontWeight="SemiBold" Margin="6,0,0,0" VerticalAlignment="Center" />
+                        </Grid>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+        </StackPanel>
+    </Border>
+</UserControl>

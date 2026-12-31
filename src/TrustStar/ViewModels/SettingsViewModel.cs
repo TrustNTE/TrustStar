@@ -31,6 +31,7 @@ namespace TrustStar.ViewModels
 
         [ObservableProperty] private string _appTheme = "深色";
         [ObservableProperty] private bool _isAutoStartEnabled;
+        [ObservableProperty] private bool _exitToTray;
         [ObservableProperty] private bool _autoStartCaptureOnProgramStart;
         [ObservableProperty] private IReadOnlyList<UiFontInfo> _uiFonts = Array.Empty<UiFontInfo>();
         [ObservableProperty] private UiFontInfo? _selectedUiFont;
@@ -47,6 +48,7 @@ namespace TrustStar.ViewModels
         [ObservableProperty] private bool _rankingShowUid = true;
         [ObservableProperty] private bool _rankingShowProfession = true;
         [ObservableProperty] private bool _rankingShowSchool = true;
+        [ObservableProperty] private bool _rankingShowWill = true;
         [ObservableProperty] private bool _rankingShowSeasonLevel = true;
         [ObservableProperty] private bool _rankingShowSeasonStrength = true;
         [ObservableProperty] private bool _rankingShowFightPoint = true;
@@ -59,6 +61,7 @@ namespace TrustStar.ViewModels
         [ObservableProperty] private double _rankingColUidWeight = AppConfig.DefaultRankingColUidWeight;
         [ObservableProperty] private double _rankingColProfessionWeight = AppConfig.DefaultRankingColProfessionWeight;
         [ObservableProperty] private double _rankingColSchoolWeight = AppConfig.DefaultRankingColSchoolWeight;
+        [ObservableProperty] private double _rankingColWillWeight = AppConfig.DefaultRankingColWillWeight;
         [ObservableProperty] private double _rankingColSeasonLevelWeight = AppConfig.DefaultRankingColSeasonLevelWeight;
         [ObservableProperty] private double _rankingColSeasonStrengthWeight = AppConfig.DefaultRankingColSeasonStrengthWeight;
         [ObservableProperty] private double _rankingColFightPointWeight = AppConfig.DefaultRankingColFightPointWeight;
@@ -113,6 +116,7 @@ namespace TrustStar.ViewModels
             EnableDebugLog = c.EnableDebugLog;
             EnablePacketLog = c.EnablePacketLog;
             SelfOnlyMode = c.SelfOnlyMode;
+            ExitToTray = c.ExitToTray;
             AutoStartCaptureOnProgramStart = c.AutoStartCaptureOnProgramStart;
             UpdateDummyHint();
 
@@ -123,6 +127,7 @@ namespace TrustStar.ViewModels
             RankingShowUid = c.RankingShowUid;
             RankingShowProfession = c.RankingShowProfession;
             RankingShowSchool = c.RankingShowSchool;
+            RankingShowWill = c.RankingShowWill;
             RankingShowSeasonLevel = c.RankingShowSeasonLevel;
             RankingShowSeasonStrength = c.RankingShowSeasonStrength;
             RankingShowFightPoint = c.RankingShowFightPoint;
@@ -133,6 +138,7 @@ namespace TrustStar.ViewModels
             RankingColUidWeight = c.RankingColUidWeight;
             RankingColProfessionWeight = c.RankingColProfessionWeight;
             RankingColSchoolWeight = c.RankingColSchoolWeight;
+            RankingColWillWeight = c.RankingColWillWeight;
             RankingColSeasonLevelWeight = c.RankingColSeasonLevelWeight;
             RankingColSeasonStrengthWeight = c.RankingColSeasonStrengthWeight;
             RankingColFightPointWeight = c.RankingColFightPointWeight;
@@ -257,6 +263,7 @@ namespace TrustStar.ViewModels
         partial void OnRankingShowUidChanged(bool value) => PersistRankingColumn(c => c.RankingShowUid = value, "UID", value);
         partial void OnRankingShowProfessionChanged(bool value) => PersistRankingColumn(c => c.RankingShowProfession = value, "职业", value);
         partial void OnRankingShowSchoolChanged(bool value) => PersistRankingColumn(c => c.RankingShowSchool = value, "流派", value);
+        partial void OnRankingShowWillChanged(bool value) => PersistRankingColumn(c => c.RankingShowWill = value, "意志", value);
         partial void OnRankingShowSeasonLevelChanged(bool value) => PersistRankingColumn(c => c.RankingShowSeasonLevel = value, "赛季等级", value);
         partial void OnRankingShowSeasonStrengthChanged(bool value) => PersistRankingColumn(c => c.RankingShowSeasonStrength = value, "巡游强度", value);
         partial void OnRankingShowFightPointChanged(bool value) => PersistRankingColumn(c => c.RankingShowFightPoint = value, "能力评分", value);
@@ -278,6 +285,9 @@ namespace TrustStar.ViewModels
         partial void OnRankingColSchoolWeightChanged(double value) =>
             PersistRankingColumnWeight("流派", value, AppConfig.DefaultRankingColSchoolWeight,
                 v => RankingColSchoolWeight = v, (c, v) => c.RankingColSchoolWeight = v);
+        partial void OnRankingColWillWeightChanged(double value) =>
+            PersistRankingColumnWeight("意志", value, AppConfig.DefaultRankingColWillWeight,
+                v => RankingColWillWeight = v, (c, v) => c.RankingColWillWeight = v);
         partial void OnRankingColSeasonLevelWeightChanged(double value) =>
             PersistRankingColumnWeight("赛季等级", value, AppConfig.DefaultRankingColSeasonLevelWeight,
                 v => RankingColSeasonLevelWeight = v, (c, v) => c.RankingColSeasonLevelWeight = v);
@@ -324,6 +334,7 @@ namespace TrustStar.ViewModels
             RankingColUidWeight = AppConfig.DefaultRankingColUidWeight;
             RankingColProfessionWeight = AppConfig.DefaultRankingColProfessionWeight;
             RankingColSchoolWeight = AppConfig.DefaultRankingColSchoolWeight;
+            RankingColWillWeight = AppConfig.DefaultRankingColWillWeight;
             RankingColSeasonLevelWeight = AppConfig.DefaultRankingColSeasonLevelWeight;
             RankingColSeasonStrengthWeight = AppConfig.DefaultRankingColSeasonStrengthWeight;
             RankingColFightPointWeight = AppConfig.DefaultRankingColFightPointWeight;
@@ -337,6 +348,7 @@ namespace TrustStar.ViewModels
             c.RankingColUidWeight = AppConfig.DefaultRankingColUidWeight;
             c.RankingColProfessionWeight = AppConfig.DefaultRankingColProfessionWeight;
             c.RankingColSchoolWeight = AppConfig.DefaultRankingColSchoolWeight;
+            c.RankingColWillWeight = AppConfig.DefaultRankingColWillWeight;
             c.RankingColSeasonLevelWeight = AppConfig.DefaultRankingColSeasonLevelWeight;
             c.RankingColSeasonStrengthWeight = AppConfig.DefaultRankingColSeasonStrengthWeight;
             c.RankingColFightPointWeight = AppConfig.DefaultRankingColFightPointWeight;
@@ -390,6 +402,7 @@ namespace TrustStar.ViewModels
             RankingShowUid = visible;
             RankingShowProfession = visible;
             RankingShowSchool = visible;
+            RankingShowWill = visible;
             RankingShowSeasonLevel = visible;
             RankingShowSeasonStrength = visible;
             RankingShowFightPoint = visible;
@@ -402,6 +415,7 @@ namespace TrustStar.ViewModels
             c.RankingShowUid = visible;
             c.RankingShowProfession = visible;
             c.RankingShowSchool = visible;
+            c.RankingShowWill = visible;
             c.RankingShowSeasonLevel = visible;
             c.RankingShowSeasonStrength = visible;
             c.RankingShowFightPoint = visible;
@@ -433,6 +447,15 @@ namespace TrustStar.ViewModels
             }
             SaveStatusText = value ? "已开启开机自启动" : "已关闭开机自启动";
             _log.Log($"[设置] 开机自启动已{(value ? "开启" : "关闭")}");
+        }
+
+        partial void OnExitToTrayChanged(bool value)
+        {
+            if (_isInitializing) return;
+            _config.Current.ExitToTray = value;
+            _config.Save();
+            SaveStatusText = value ? "已开启退出时最小化到系统托盘" : "已关闭退出时最小化到系统托盘";
+            _log.Log($"[设置] 退出时最小化到系统托盘：{(value ? "开启" : "关闭")}");
         }
 
         partial void OnAutoStartCaptureOnProgramStartChanged(bool value)
@@ -619,7 +642,7 @@ namespace TrustStar.ViewModels
         {
             int s = Math.Clamp(DummyTimerSeconds, 10, 7200);
             int minutes = s / 60, seconds = s % 60;
-            DummyTimerHint = $"默认 180 秒（3 分钟），从出现第一条伤害开始计时 · 当前：{minutes} 分 {seconds} 秒";
+            DummyTimerHint = $"默认 180 秒（3 分钟），开启打桩模式后从出现第一条伤害开始计时 · 当前：{minutes} 分 {seconds} 秒";
         }
 
         [RelayCommand]

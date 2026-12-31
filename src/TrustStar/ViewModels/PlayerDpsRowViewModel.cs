@@ -35,6 +35,10 @@ namespace TrustStar.ViewModels
         [ObservableProperty] private string _metricRateCompactText = "0";
         /// <summary>当前口径占团队总值的百分比文本。</summary>
         [ObservableProperty] private string _metricShareText = "0.0%";
+        /// <summary>阵亡页：阵亡次数、最近一次阵亡原因、阵亡前受到最大单次伤害。</summary>
+        [ObservableProperty] private string _deathCountText = "0";
+        [ObservableProperty] private string _deathCauseText = "—";
+        [ObservableProperty] private string _maxHitBeforeDeathText = "—";
         /// <summary>带前三名奖牌前缀的显示名：🥇 / 🥈 / 🥉。</summary>
         [ObservableProperty] private string _displayName = string.Empty;
         [ObservableProperty] private string _rawName = string.Empty;
@@ -44,6 +48,10 @@ namespace TrustStar.ViewModels
         [ObservableProperty] private string? _playerIconPath;
         /// <summary>流派：自己的精确流派或「xx流（推断）」；未识别为 "—"。</summary>
         [ObservableProperty] private string _schoolText = "—";
+        /// <summary>玩家携带/观测到的两个意志图标本地路径与悬停名称。</summary>
+        [ObservableProperty] private string? _willIcon1Path;
+        [ObservableProperty] private string? _willIcon2Path;
+        [ObservableProperty] private string _willSummaryText = string.Empty;
         [ObservableProperty] private string _seasonStrengthText = "—";
         [ObservableProperty] private string _seasonLevelText = "—";
         [ObservableProperty] private string _fightPointText = "—";
@@ -77,19 +85,22 @@ namespace TrustStar.ViewModels
             long metricTotal = metric switch
             {
                 RankingMetric.DamageTaken => p.TotalTakenDamage,
-                RankingMetric.Healing => p.TotalHealing,
+                RankingMetric.Healing => p.TeamHealing,
+                RankingMetric.Deaths => p.DeathCount,
                 _ => p.TotalDamage
             };
             double metricRate = metric switch
             {
                 RankingMetric.DamageTaken => p.RealTimeTakenDps,
-                RankingMetric.Healing => p.RealTimeHps,
+                RankingMetric.Healing => p.RealTimeTeamHps,
+                RankingMetric.Deaths => 0,
                 _ => p.RealTimeDps
             };
             double metricShare = metric switch
             {
                 RankingMetric.DamageTaken => p.TakenSharePercent,
                 RankingMetric.Healing => p.HealingSharePercent,
+                RankingMetric.Deaths => 0,
                 _ => p.DamageSharePercent
             };
             if (topValue <= 0) topValue = metricTotal;
@@ -107,6 +118,25 @@ namespace TrustStar.ViewModels
             ProfessionIconPath = p.ProfessionId != 0 ? catalog?.GetProfessionIcon(p.ProfessionId) : null;
             PlayerIconPath = catalog?.GetSchoolIcon(p.SchoolId, p.ProfessionId);
             SchoolText = p.SchoolName == null ? "—" : (p.SchoolInferred ? p.SchoolName + "（推断）" : p.SchoolName);
+            var willIconPaths = new List<string>(2);
+            var willNames = new List<string>(2);
+            if (catalog != null)
+            {
+                foreach (int skillId in p.WillSkillIds.Take(2))
+                {
+                    string? iconPath = catalog.GetWillIconPath(skillId);
+                    if (string.IsNullOrWhiteSpace(iconPath)) continue;
+                    var will = catalog.GetWillSkill(skillId);
+                    string name = will == null
+                        ? $"技能 {skillId}"
+                        : (string.IsNullOrWhiteSpace(will.ShortSkillName) ? will.Name : $"{will.Name} · {will.ShortSkillName}");
+                    willIconPaths.Add(iconPath);
+                    willNames.Add(name);
+                }
+            }
+            WillIcon1Path = willIconPaths.Count > 0 ? willIconPaths[0] : null;
+            WillIcon2Path = willIconPaths.Count > 1 ? willIconPaths[1] : null;
+            WillSummaryText = string.Join(" / ", willNames);
             SeasonStrengthText = p.SeasonStrength > 0 ? p.SeasonStrength.ToString() : "—";
             SeasonLevelText = RankFormatter.FormatSeasonLevel(p.RoleLevel, p.SeasonLevel);
             FightPointText = p.FightPoint > 0 ? p.FightPoint.ToString() : "—";
@@ -117,7 +147,42 @@ namespace TrustStar.ViewModels
             if (p.SeasonStrength > 0) metaParts.Add($"巡游强度 {p.SeasonStrength}");
             if (p.FightPoint > 0) metaParts.Add($"能力评分 {p.FightPoint}");
             MetaText = string.Join(" · ", metaParts);
-            ToolTipText = $"UID {p.Uid} · {ProfessionText}\n流派：{SchoolText} · 赛季等级：{SeasonLevelText} · 巡游强度：{SeasonStrengthText} · 能力评分：{FightPointText}\n点击打开独立详细伤害窗口";
+            var lastDeath = p.Deaths.Count > 0 ? p.Deaths[^1] : null;
+            DeathCountText = p.DeathCount.ToString();
+            DeathCauseText = lastDeath == null
+                ? "—"
+                : $"{lastDeath.CauseName}{(lastDeath.IsCrit ? "（暴击）" : "")}";
+            MaxHitBeforeDeathText = p.MaxHitBeforeDeath > 0
+                ? RankFormatter.FormatNumber(p.MaxHitBeforeDeath)
+                : "—";
+
+            var tooltip = new List<string>
+            {
+                $"UID {p.Uid} · {ProfessionText}",
+                $"流派：{SchoolText} · 赛季等级：{SeasonLevelText} · 巡游强度：{SeasonStrengthText} · 能力评分：{FightPointText}"
+            };
+            if (!string.IsNullOrEmpty(WillSummaryText))
+                tooltip.Add($"{(p.IsCurrentPlayer ? "当前装备意志" : "本局释放意志")}：{WillSummaryText}");
+            if (p.TotalHealing > 0)
+                tooltip.Add($"治疗：团队 {RankFormatter.FormatNumber(p.TeamHealing)} · 自身 {RankFormatter.FormatNumber(p.SelfHealing)} · 总计 {RankFormatter.FormatNumber(p.TotalHealing)}");
+            if (p.TotalTakenDamage > 0 || p.SelfDamage > 0)
+            {
+                string takenLine = $"承伤：原始 {RankFormatter.FormatNumber(p.TotalTakenDamage)} · 实际掉血 {RankFormatter.FormatNumber(p.EffectiveTakenDamage)}";
+                if (p.SelfDamage > 0)
+                    takenLine += $" · 自身技能掉血 {RankFormatter.FormatNumber(p.SelfDamage)}（不计入承伤）";
+                tooltip.Add(takenLine);
+            }
+            if (p.DeathCount > 0)
+            {
+                tooltip.Add($"阵亡 {p.DeathCount} 次 · 最近原因：{DeathCauseText} · 阵亡前最大：{MaxHitBeforeDeathText}");
+                foreach (var d in p.Deaths.TakeLast(5))
+                {
+                    string time = RankFormatter.FormatDuration(TimeSpan.FromSeconds(Math.Max(0, d.CombatSecond)));
+                    tooltip.Add($"#{d.Index} {time} {d.CauseName}{(d.IsCrit ? "（暴击）" : "")} · 致命 {RankFormatter.FormatNumber(d.FatalDamage)} / 掉血 {RankFormatter.FormatNumber(d.FatalHpLoss)} · 阵亡前最大 {RankFormatter.FormatNumber(d.MaxHitBeforeDeath)} / 掉血 {RankFormatter.FormatNumber(d.MaxHpLossBeforeDeath)}");
+                }
+            }
+            tooltip.Add("点击打开独立详细窗口（当前页签口径）");
+            ToolTipText = string.Join("\n", tooltip);
             MetricTotalCompactText = RankFormatter.FormatCompactUpper(metricTotal);
             MetricRateCompactText = RankFormatter.FormatCompactPlain(metricRate);
             MetricShareText = metricShare.ToString("0.0") + "%";
@@ -145,13 +210,26 @@ namespace TrustStar.ViewModels
         public string Name { get; init; } = string.Empty;
         public string Description { get; init; } = string.Empty;
         public string IconInitial { get; init; } = "技";
-        public string DamageText { get; init; } = "0";
+        /// <summary>当前页签主数值：伤害 / 团队治疗 / 实际掉血。</summary>
+        public string ValueText { get; init; } = "0";
         public string ShareText { get; init; } = "0.0%";
         public double SharePercent { get; init; }
         public string HitCountText { get; init; } = "0";
         public string CritRateText { get; init; } = "0.0%";
         public string MaxHitText { get; init; } = "0";
-        public string HealingText { get; init; } = "0";
+        /// <summary>补充数值：伤害页为总治疗，治疗页为自身治疗，承伤/阵亡页为原始承伤。</summary>
+        public string ExtraText { get; init; } = "0";
+    }
+
+    /// <summary>详细窗口中的单条阵亡记录。</summary>
+    public sealed class DeathDetailRowViewModel
+    {
+        public string IndexText { get; init; } = string.Empty;
+        public string TimeText { get; init; } = "00:00";
+        public string CauseText { get; init; } = "—";
+        public string FatalDamageText { get; init; } = "0";
+        public string MaxHitBeforeDeathText { get; init; } = "0";
+        public string DetailToolTip { get; init; } = string.Empty;
     }
 
     /// <summary>详细伤害面板中的流派推荐天赋（带解包图标）。</summary>

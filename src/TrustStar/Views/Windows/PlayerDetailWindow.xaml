@@ -4,8 +4,8 @@
                  xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
                  xmlns:controls="clr-namespace:TrustStar.Controls"
                  xmlns:helpers="clr-namespace:TrustStar.Helpers"
-                 Title="玩家详细伤害 · TrustStar-Trust与你同在！"
-                 Width="1240" Height="800" MinWidth="1060" MinHeight="680"
+                 Title="{Binding WindowTitle}"
+                 Width="1240" Height="920" MinWidth="1060" MinHeight="760"
                  WindowStartupLocation="CenterScreen"
                  ShowInTaskbar="True"
                  ExtendsContentIntoTitleBar="True"
@@ -72,11 +72,12 @@
             <RowDefinition Height="*" />
         </Grid.RowDefinitions>
 
-        <ui:TitleBar Grid.Row="0" Title="玩家详细伤害 · TrustStar-Trust与你同在！" Icon="/Assets/titlelogo.png"
+        <ui:TitleBar Grid.Row="0" Title="{Binding WindowTitle}" Icon="/Assets/titlelogo.png"
                      ShowMinimize="True" ShowMaximize="True" ShowClose="True" />
 
         <Grid Grid.Row="1" Margin="22,12,22,20">
             <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
                 <RowDefinition Height="Auto" />
                 <RowDefinition Height="Auto" />
                 <RowDefinition Height="*" />
@@ -108,6 +109,9 @@
                             <Border Background="#2D2238" CornerRadius="8" Padding="10,3" Margin="12,0,0,0" VerticalAlignment="Center">
                                 <TextBlock Text="{Binding RankText}" Foreground="{StaticResource AppAccentBrush}" FontSize="13" FontWeight="SemiBold" />
                             </Border>
+                            <Border Background="#3A2026" CornerRadius="8" Padding="10,3" Margin="8,0,0,0" VerticalAlignment="Center">
+                                <TextBlock Text="{Binding DeathBadgeText}" Foreground="#FF9B9B" FontSize="13" FontWeight="SemiBold" />
+                            </Border>
                         </StackPanel>
                         <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
                             <Border Style="{StaticResource MetaChip}">
@@ -134,20 +138,20 @@
                     <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
                         <Border Width="126" Background="#20202D" CornerRadius="11" Padding="14,11">
                             <StackPanel>
-                                <TextBlock Style="{StaticResource MetricLabel}" Text="总伤害" />
-                                <TextBlock Style="{StaticResource MetricValue}" Foreground="{StaticResource AppAccentBrush}" Text="{Binding TotalDamageText}" />
+                                <TextBlock Style="{StaticResource MetricLabel}" Text="{Binding MetricLabel1}" />
+                                <TextBlock Style="{StaticResource MetricValue}" Foreground="{StaticResource AppAccentBrush}" Text="{Binding MetricText1}" />
                             </StackPanel>
                         </Border>
                         <Border Width="126" Background="#20202D" CornerRadius="11" Padding="14,11" Margin="9,0,0,0">
                             <StackPanel>
-                                <TextBlock Style="{StaticResource MetricLabel}" Text="平均秒伤" />
-                                <TextBlock Style="{StaticResource MetricValue}" Text="{Binding TotalDpsText}" />
+                                <TextBlock Style="{StaticResource MetricLabel}" Text="{Binding MetricLabel2}" />
+                                <TextBlock Style="{StaticResource MetricValue}" Text="{Binding MetricText2}" />
                             </StackPanel>
                         </Border>
                         <Border Width="126" Background="#20202D" CornerRadius="11" Padding="14,11" Margin="9,0,0,0">
                             <StackPanel>
-                                <TextBlock Style="{StaticResource MetricLabel}" Text="最高秒伤" />
-                                <TextBlock Style="{StaticResource MetricValue}" Text="{Binding PeakDpsText}" />
+                                <TextBlock Style="{StaticResource MetricLabel}" Text="{Binding MetricLabel3}" />
+                                <TextBlock Style="{StaticResource MetricValue}" Text="{Binding MetricText3}" />
                             </StackPanel>
                         </Border>
                         <Border Width="110" Background="#20202D" CornerRadius="11" Padding="14,11" Margin="9,0,0,0">
@@ -162,7 +166,8 @@
 
             <!-- 时间曲线图 -->
             <Border Grid.Row="1" Background="{StaticResource AppCardBrush}" BorderBrush="{StaticResource AppCardBorderBrush}"
-                    BorderThickness="1" CornerRadius="14" Padding="16,12,12,8" Margin="0,12,0,0">
+                    BorderThickness="1" CornerRadius="14" Padding="16,12,12,8" Margin="0,12,0,0"
+                    Visibility="{Binding IsDamageChartVisible, Converter={StaticResource BoolToVis}}">
                 <Grid>
                     <Grid.RowDefinitions>
                         <RowDefinition Height="Auto" />
@@ -188,8 +193,73 @@
                 </Grid>
             </Border>
 
+            <!-- 阵亡详情：有阵亡记录时显示，列出每次阵亡原因、致命伤害与阵亡前最大单次承伤 -->
+            <Border Grid.Row="2" Background="{StaticResource AppCardBrush}" BorderBrush="{StaticResource AppCardBorderBrush}"
+                    BorderThickness="1" CornerRadius="14" Padding="14,12" Margin="0,12,0,0"
+                    Visibility="{Binding HasDeathRecords, Converter={StaticResource BoolToVis}}">
+                <StackPanel>
+                    <Grid Margin="2,0,2,6">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Text="阵亡详情" Foreground="{StaticResource AppTextPrimaryBrush}" FontSize="17" FontWeight="SemiBold" />
+                        <TextBlock Grid.Column="1" Text="{Binding DeathSummaryText}" Foreground="{StaticResource AppTextSecondaryBrush}"
+                                   FontSize="12.5" VerticalAlignment="Center" />
+                    </Grid>
+
+                    <Grid Margin="6,2,6,6">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="52" />
+                            <ColumnDefinition Width="64" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="136" />
+                            <ColumnDefinition Width="164" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Grid.Column="0" Style="{StaticResource HeaderText}" Text="次数" />
+                        <TextBlock Grid.Column="1" Style="{StaticResource HeaderText}" Text="时间" />
+                        <TextBlock Grid.Column="2" Style="{StaticResource HeaderText}" Text="阵亡原因" />
+                        <TextBlock Grid.Column="3" Style="{StaticResource HeaderText}" Text="致命伤害 / 实际掉血" HorizontalAlignment="Right" />
+                        <TextBlock Grid.Column="4" Style="{StaticResource HeaderText}" Text="阵亡前最大 / 实际掉血" HorizontalAlignment="Right" />
+                    </Grid>
+                    <Border Height="1" Background="{StaticResource AppCardBorderBrush}" />
+
+                    <ListBox ItemsSource="{Binding DeathRecords}" MaxHeight="132" Margin="0,4,0,0"
+                             Background="Transparent" BorderThickness="0" Padding="0"
+                             SelectionMode="Single"
+                             VirtualizingStackPanel.IsVirtualizing="True"
+                             VirtualizingStackPanel.VirtualizationMode="Recycling"
+                             ScrollViewer.VerticalScrollBarVisibility="Auto"
+                             ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                             ItemContainerStyle="{StaticResource SkillRowContainer}">
+                        <ListBox.ItemTemplate>
+                            <DataTemplate>
+                                <Grid ToolTip="{Binding DetailToolTip}">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="52" />
+                                        <ColumnDefinition Width="64" />
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="136" />
+                                        <ColumnDefinition Width="164" />
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Grid.Column="0" Style="{StaticResource CellText}" Foreground="#FF9B9B"
+                                               FontWeight="SemiBold" Text="{Binding IndexText}" />
+                                    <TextBlock Grid.Column="1" Style="{StaticResource CellText}" Text="{Binding TimeText}" />
+                                    <TextBlock Grid.Column="2" Style="{StaticResource CellText}" Text="{Binding CauseText}"
+                                               Margin="0,0,8,0" />
+                                    <TextBlock Grid.Column="3" Style="{StaticResource CellText}" Text="{Binding FatalDamageText}"
+                                               FontWeight="SemiBold" HorizontalAlignment="Right" />
+                                    <TextBlock Grid.Column="4" Style="{StaticResource CellText}" Text="{Binding MaxHitBeforeDeathText}"
+                                               HorizontalAlignment="Right" />
+                                </Grid>
+                            </DataTemplate>
+                        </ListBox.ItemTemplate>
+                    </ListBox>
+                </StackPanel>
+            </Border>
+
             <!-- 下半区：技能伤害明细 + 流派推荐天赋 -->
-            <Grid Grid.Row="2" Margin="0,14,0,0">
+            <Grid Grid.Row="3" Margin="0,14,0,0">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*" MinWidth="620" />
                     <ColumnDefinition Width="14" />
@@ -209,8 +279,8 @@
                                 <ColumnDefinition Width="*" />
                                 <ColumnDefinition Width="Auto" />
                             </Grid.ColumnDefinitions>
-                            <TextBlock Text="技能伤害明细" Foreground="{StaticResource AppTextPrimaryBrush}" FontSize="17" FontWeight="SemiBold" />
-                            <TextBlock Grid.Column="1" Text="按总伤害排序" Foreground="{StaticResource AppTextSecondaryBrush}" FontSize="12.5" VerticalAlignment="Center" />
+                            <TextBlock Text="{Binding SkillSectionTitle}" Foreground="{StaticResource AppTextPrimaryBrush}" FontSize="17" FontWeight="SemiBold" />
+                            <TextBlock Grid.Column="1" Text="{Binding SkillSectionHint}" Foreground="{StaticResource AppTextSecondaryBrush}" FontSize="12.5" VerticalAlignment="Center" />
                         </Grid>
 
                         <Grid Grid.Row="1" Margin="6,2,6,6">
@@ -225,12 +295,12 @@
                                 <ColumnDefinition Width="80" />
                             </Grid.ColumnDefinitions>
                             <TextBlock Grid.Column="1" Style="{StaticResource HeaderText}" Text="技能" />
-                            <TextBlock Grid.Column="2" Style="{StaticResource HeaderText}" Text="总伤害" />
+                            <TextBlock Grid.Column="2" Style="{StaticResource HeaderText}" Text="{Binding SkillValueHeader}" />
                             <TextBlock Grid.Column="3" Style="{StaticResource HeaderText}" Text="占比" />
-                            <TextBlock Grid.Column="4" Style="{StaticResource HeaderText}" Text="命中" />
-                            <TextBlock Grid.Column="5" Style="{StaticResource HeaderText}" Text="暴击率" />
-                            <TextBlock Grid.Column="6" Style="{StaticResource HeaderText}" Text="最大伤害" />
-                            <TextBlock Grid.Column="7" Style="{StaticResource HeaderText}" Text="治疗" />
+                            <TextBlock Grid.Column="4" Style="{StaticResource HeaderText}" Text="{Binding SkillHitHeader}" />
+                            <TextBlock Grid.Column="5" Style="{StaticResource HeaderText}" Text="{Binding SkillCritHeader}" />
+                            <TextBlock Grid.Column="6" Style="{StaticResource HeaderText}" Text="{Binding SkillMaxHeader}" />
+                            <TextBlock Grid.Column="7" Style="{StaticResource HeaderText}" Text="{Binding SkillExtraHeader}" />
                         </Grid>
                         <Border Grid.Row="1" Height="1" Background="{StaticResource AppCardBorderBrush}" VerticalAlignment="Bottom" />
 
@@ -262,7 +332,7 @@
                                                            FontSize="11" HorizontalAlignment="Center" VerticalAlignment="Center" />
                                             </Border>
                                             <TextBlock Grid.Column="1" Style="{StaticResource CellText}" Text="{Binding Name}" Margin="0,0,8,0" />
-                                            <TextBlock Grid.Column="2" Style="{StaticResource CellText}" Text="{Binding DamageText}" FontWeight="SemiBold" />
+                                            <TextBlock Grid.Column="2" Style="{StaticResource CellText}" Text="{Binding ValueText}" FontWeight="SemiBold" />
                                             <Grid Grid.Column="3" Margin="0,0,12,0">
                                                 <Grid.ColumnDefinitions>
                                                     <ColumnDefinition Width="*" />
@@ -276,7 +346,7 @@
                                             <TextBlock Grid.Column="4" Style="{StaticResource CellText}" Text="{Binding HitCountText}" FontSize="13" />
                                             <TextBlock Grid.Column="5" Style="{StaticResource CellText}" Text="{Binding CritRateText}" FontSize="13" />
                                             <TextBlock Grid.Column="6" Style="{StaticResource CellText}" Text="{Binding MaxHitText}" FontSize="13" />
-                                            <TextBlock Grid.Column="7" Style="{StaticResource CellText}" Text="{Binding HealingText}" FontSize="13" />
+                                            <TextBlock Grid.Column="7" Style="{StaticResource CellText}" Text="{Binding ExtraText}" FontSize="13" />
                                         </Grid>
                                     </DataTemplate>
                                 </ListBox.ItemTemplate>

@@ -62,7 +62,7 @@
                             <ColumnDefinition Width="Auto" />
                         </Grid.ColumnDefinitions>
                         <TextBlock Grid.Column="0" Text="运行模式：" Style="{StaticResource ParamLabel}" />
-                        <ComboBox Grid.Column="1" Width="160" Height="32" VerticalContentAlignment="Center"
+                        <ComboBox Grid.Column="1" Width="160" VerticalAlignment="Center"
                                   ItemsSource="{Binding ModeOptions}"
                                   SelectedItem="{Binding SelectedMode, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
                     </Grid>
@@ -73,7 +73,7 @@
                             <ColumnDefinition Width="Auto" />
                         </Grid.ColumnDefinitions>
                         <TextBlock Grid.Column="0" Text="执行模式：" Style="{StaticResource ParamLabel}" />
-                        <ComboBox Grid.Column="1" Width="160" Height="32" VerticalContentAlignment="Center"
+                        <ComboBox Grid.Column="1" Width="160" VerticalAlignment="Center"
                                   ItemsSource="{Binding FarmModeOptions}"
                                   SelectedItem="{Binding SelectedFarmMode, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
                     </Grid>
@@ -105,6 +105,11 @@
                                  Text="{Binding OpenEndText, UpdateSourceTrigger=PropertyChanged}" />
                         <Button Content="保存" Command="{Binding SaveOpenTimeCommand}" Padding="14,4" Margin="12,0,0,0" />
                     </StackPanel>
+
+                    <!-- 游戏内状态遮罩：默认勾选 -->
+                    <CheckBox Content="在游戏窗口内显示遮罩（活动名 / 当前执行策略 / 当前执行进度）"
+                              IsChecked="{Binding OverlayEnabled, Mode=TwoWay}"
+                              Margin="0,12,0,0" VerticalAlignment="Center" />
 
                     <TextBlock Text="{Binding OperationMessage}" Foreground="#FFD166" FontSize="12.5" Margin="0,10,0,0" TextWrapping="Wrap" />
                 </StackPanel>

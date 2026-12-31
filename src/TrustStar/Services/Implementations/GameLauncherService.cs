@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.IO;
 using TrustStar.Helpers;
 using TrustStar.Services.Capture;
+using TrustStar.Services.ChildSession;
 using TrustStar.Services.Interfaces;
 
 namespace TrustStar.Services.Implementations
@@ -23,33 +24,9 @@ namespace TrustStar.Services.Implementations
             _log = log;
         }
 
-        public bool IsGameRunning()
-        {
-            try
-            {
-                var processes = Process.GetProcessesByName(GameConstants.GameProcessName);
-                foreach (var p in processes) p.Dispose();
-                return processes.Length > 0;
-            }
-            catch
-            {
-                return false;
-            }
-        }
+        public bool IsGameRunning() => WeGameSessionGuard.IsGameRunningInCurrentSession();
 
-        public bool IsWeGameRunning()
-        {
-            try
-            {
-                var processes = Process.GetProcessesByName("wegame");
-                foreach (var p in processes) p.Dispose();
-                return processes.Length > 0;
-            }
-            catch
-            {
-                return false;
-            }
-        }
+        public bool IsWeGameRunning() => WeGameSessionGuard.IsWeGameRunningInCurrentSession();
 
         public bool TryLaunchGame(string? configuredLauncherPath)
         {
@@ -60,6 +37,22 @@ namespace TrustStar.Services.Implementations
                     _log.LogInfo("[启动器] 《星痕共鸣》已在运行，跳过启动 WeGame。");
                     return true;
                 }
+
+                string? launcherPath = configuredLauncherPath?.Trim().Trim('"');
+                if (string.IsNullOrWhiteSpace(launcherPath) || !File.Exists(launcherPath))
+                    launcherPath = RegistryHelper.FindWeGamePath();
+                if (string.IsNullOrWhiteSpace(launcherPath) || !File.Exists(launcherPath))
+                    launcherPath = WeGameSessionGuard.TryGetRunningWeGamePath();
+
+                // 同一个用户下 WeGame 的浏览器缓存不能跨 Windows 会话共用：
+                // 主桌面与桌面分身同时运行 WeGame 会导致界面黑屏/报错，启动前先处理跨会话冲突。
+                var guardResult = WeGameSessionGuard.EnsureCanLaunch(
+                    WeGameSessionGuard.GetCurrentSessionId(),
+                    launcherPath,
+                    "[启动器]",
+                    _log);
+                if (guardResult != WeGameSessionLaunchGuardResult.Ready)
+                    return false;
 
                 // WeGame 已在运行（可能在托盘/任务栏/别的页面）：先唤醒已有窗口，再发送 /StartFor=2001991
                 // 让 WeGame 切换到《星痕共鸣》启动页，不能只唤醒就返回，否则可能停留在别的页面导致误点或黑屏。
@@ -79,11 +72,8 @@ namespace TrustStar.Services.Implementations
                     }
                 }
 
-                string? launcherPath = configuredLauncherPath?.Trim().Trim('"');
                 if (string.IsNullOrWhiteSpace(launcherPath) || !File.Exists(launcherPath))
-                    launcherPath = RegistryHelper.FindWeGamePath();
-                if (string.IsNullOrWhiteSpace(launcherPath) || !File.Exists(launcherPath))
-                    launcherPath = TryGetRunningWeGamePath();
+                    launcherPath = WeGameSessionGuard.TryGetRunningWeGamePath();
 
                 if (string.IsNullOrWhiteSpace(launcherPath) || !File.Exists(launcherPath))
                 {
@@ -121,34 +111,6 @@ namespace TrustStar.Services.Implementations
                     return false;
                 }
             }
-        }
-
-        /// <summary>WeGame 进程已运行但配置/注册表路径失效时，从运行中的进程取出 wegame.exe 路径。</summary>
-        private static string? TryGetRunningWeGamePath()
-        {
-            try
-            {
-                foreach (var process in Process.GetProcessesByName("wegame"))
-                {
-                    using (process)
-                    {
-                        try
-                        {
-                            string? path = process.MainModule?.FileName;
-                            if (!string.IsNullOrWhiteSpace(path) && File.Exists(path)) return path;
-                        }
-                        catch
-                        {
-                            // 进程权限不足时忽略，继续尝试下一个
-                        }
-                    }
-                }
-            }
-            catch
-            {
-                // 枚举进程失败时返回空，由上层给出提示
-            }
-            return null;
         }
     }
 }

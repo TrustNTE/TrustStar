@@ -1,0 +1,931 @@
+{
+  "3701": {
+    "name": "薇尔达",
+    "skillName": "思念乐章",
+    "type": "奥义",
+    "quality": "金",
+    "skillPreview": "Assets/Icons/Wills/SkillPreview/skill_aoyi_advanced_texture103.png",
+    "productIcon": "Assets/Icons/Wills/ProductIcon/skill_aoyi_product_icon_103.png",
+    "materialIcon": "Assets/Icons/Wills/MaterialIcon/skill_aoyi_draw_icon_103.png"
+  },
+  "3702": {
+    "name": "达雅",
+    "skillName": "幸运共犯",
+    "type": "奥义",
+    "quality": "金",
+    "skillPreview": "Assets/Icons/Wills/SkillPreview/skill_aoyi_advanced_texture104.png",
+    "productIcon": "Assets/Icons/Wills/ProductIcon/skill_aoyi_product_icon_104.png",
+    "materialIcon": "Assets/Icons/Wills/MaterialIcon/skill_aoyi_draw_icon_104.png"
+  },
+  "3703": {
+    "name": "杰拉德",
+    "skillName": "风暴旋涡",
+    "type": "奥义",
+    "quality": "金",
+    "skillPreview": "Assets/Icons/Wills/SkillPreview/skill_aoyi_advanced_texture105.png",
+    "productIcon": "Assets/Icons/Wills/ProductIcon/skill_aoyi_product_icon_105.png",
+    "materialIcon": "Assets/Icons/Wills/MaterialIcon/skill_aoyi_draw_icon_105.png"
+  },
+  "3704": {
+    "name": "罗特罗亚尼",
+    "skillName": "百兽之誓",
+    "type": "奥义",
+    "quality": "金",
+    "skillPreview": "Assets/Icons/Wills/SkillPreview/skill_aoyi_advanced_texture106.png",
+    "productIcon": "Assets/Icons/Wills/ProductIcon/skill_aoyi_product_icon_106.png",
+    "materialIcon": "Assets/Icons/Wills/MaterialIcon/skill_aoyi_draw_icon_106.png"
+  },
+  "3705": {
+    "name": "多戈尔曼之王",
+    "skillName": "元素统御",
+    "type": "奥义",
+    "quality": "金",
+    "skillPreview": "Assets/Icons/Wills/SkillPreview/skill_aoyi_advanced_texture107.png",
+    "productIcon": "Assets/Icons/Wills/ProductIcon/skill_aoyi_product_icon_107.png",
+    "materialIcon": "Assets/Icons/Wills/MaterialIcon/skill_aoyi_draw_icon_107.png"
+  },
+  "3706": {
+    "name": "繁花之啄击",
+    "skillName": "春庭礼赞",
+    "type": "奥义",
+    "quality": "金",
+    "skillPreview": "Assets/Icons/Wills/SkillPreview/skill_aoyi_advanced_texture108.png",
+    "productIcon": "Assets/Icons/Wills/ProductIcon/skill_aoyi_product_icon_108.png",
+    "materialIcon": "Assets/Icons/Wills/MaterialIcon/skill_aoyi_draw_icon_108.png"
+  },
+  "3707": {
+    "name": "疾风之蓝晶",
+    "skillName": "命运绽放",
+    "type": "奥义",
+    "quality": "金",
+    "skillPreview": "Assets/Icons/Wills/SkillPreview/skill_aoyi_advanced_texture109.png",
+    "productIcon": "Assets/Icons/Wills/ProductIcon/skill_aoyi_product_icon_109.png",
+    "materialIcon": "Assets/Icons/Wills/MaterialIcon/skill_aoyi_draw_icon_109.png"
+  },
+  "3708": {
+    "name": "山贼袭击者",
+    "skillName": "狂怒追袭",
+    "type": "奥义",
+    "quality": "金",
+    "skillPreview": "Assets/Icons/Wills/SkillPreview/skill_aoyi_advanced_texture110.png",
+    "productIcon": "Assets/Icons/Wills/ProductIcon/skill_aoyi_product_icon_110.png",
+    "materialIcon": "Assets/Icons/Wills/MaterialIcon/skill_aoyi_draw_icon_110.png"
+  },
+  "3709": {
+    "name": "幻妖乱破",
+    "skillName": "百相乱舞",
+    "type": "奥义",
+    "quality": "金",
+    "skillPreview": "Assets/Icons/Wills/SkillPreview/skill_aoyi_advanced_texture111.png",
+    "productIcon": "Assets/Icons/Wills/ProductIcon/skill_aoyi_product_icon_111.png",
+    "materialIcon": "Assets/Icons/Wills/MaterialIcon/skill_aoyi_draw_icon_111.png"
+  },
+  "3710": {
+    "name": "巨型蟹蛛",
+    "skillName": "巢群伪装",
+    "type": "绝技",
+    "quality": "紫",
+    "skillPreview": "Assets/Icons/Wills/SkillPreview/skill_aoyi_advanced_texture112.png",
+    "productIcon": "Assets/Icons/Wills/ProductIcon/skill_aoyi_product_icon_112.png",
+    "materialIcon": "Assets/Icons/Wills/MaterialIcon/skill_aoyi_draw_icon_112.png"
+  },
+  "3711": {
+    "name": "山贼猎手",
+    "skillName": "一网打尽",
+    "type": "绝技",
+    "quality": "紫",
+    "skillPreview": "Assets/Icons/Wills/SkillPreview/skill_aoyi_advanced_texture113.png",
+    "productIcon": "Assets/Icons/Wills/ProductIcon/skill_aoyi_product_icon_113.png",
+    "materialIcon": "Assets/Icons/Wills/MaterialIcon/skill_aoyi_draw_icon_113.png"
+  },
+  "3712": {
+    "name": "炽地狐",
+    "skillName": "荒野盟誓",
+    "type": "绝技",
+    "quality": "紫",
+    "skillPreview": "Assets/Icons/Wills/SkillPreview/skill_aoyi_advanced_texture114.png",
+    "productIcon": "Assets/Icons/Wills/ProductIcon/skill_aoyi_product_icon_114.png",
+    "materialIcon": "Assets/Icons/Wills/MaterialIcon/skill_aoyi_draw_icon_114.png"
+  },
+  "3713": {
+    "name": "暗影之啄击",
+    "skillName": "夜幕无踪",
+    "type": "绝技",
+    "quality": "紫",
+    "skillPreview": "Assets/Icons/Wills/SkillPreview/skill_aoyi_advanced_texture115.png",
+    "productIcon": "Assets/Icons/Wills/ProductIcon/skill_aoyi_product_icon_115.png",
+    "materialIcon": "Assets/Icons/Wills/MaterialIcon/skill_aoyi_draw_icon_115.png"
+  },
+  "3714": {
+    "name": "刚腕的霸者",
+    "skillName": "横行无阻",
+    "type": "绝技",
+    "quality": "紫",
+    "skillPreview": "Assets/Icons/Wills/SkillPreview/skill_aoyi_advanced_texture116.png",
+    "productIcon": "Assets/Icons/Wills/ProductIcon/skill_aoyi_product_icon_116.png",
+    "materialIcon": "Assets/Icons/Wills/MaterialIcon/skill_aoyi_draw_icon_116.png"
+  },
+  "3894": {
+    "name": "暴风龙维鲁德拉",
+    "skillName": "龙威解放",
+    "type": "联动",
+    "quality": "金",
+    "skillPreview": "Assets/Icons/Wills/SkillPreview/skill_aoyi_advanced_texture102.png",
+    "productIcon": "Assets/Icons/Wills/ProductIcon/skill_aoyi_product_icon_102.png",
+    "materialIcon": "Assets/Icons/Wills/MaterialIcon/skill_aoyi_draw_icon_102.png",
+    "note": "意志材料ID未在ItemTable中找到，材料图标按技能预览图同编号推断"
+  },
+  "3896": {
+    "name": "利姆鲁",
+    "skillName": "利姆鲁之姿",
+    "type": "联动",
+    "quality": "金",
+    "skillPreview": "Assets/Icons/Wills/SkillPreview/skill_aoyi_advanced_texture101.png",
+    "productIcon": "Assets/Icons/Wills/ProductIcon/skill_aoyi_product_icon_101.png",
+    "materialIcon": "Assets/Icons/Wills/MaterialIcon/skill_aoyi_draw_icon_101.png",
+    "note": "意志材料ID未在ItemTable中找到，材料图标按技能预览图同编号推断"
+  },
+  "3898": {
+    "name": "溪谷斗技者",
+    "skillName": "寒风旋涡",
+    "type": "绝技",
+    "quality": "紫",
+    "skillPreview": "Assets/Icons/Wills/SkillPreview/skill_aoyi_advanced_texture099.png",
+    "productIcon": "Assets/Icons/Wills/ProductIcon/skill_aoyi_product_icon_099.png",
+    "materialIcon": "Assets/Icons/Wills/MaterialIcon/skill_aoyi_draw_icon_099.png"
+  },
+  "3899": {
+    "name": "哥布林贤者",
+    "skillName": "烈焰驱散",
+    "type": "绝技",
+    "quality": "紫",
+    "skillPreview": "Assets/Icons/Wills/SkillPreview/skill_aoyi_advanced_texture100.png",
+    "productIcon": "Assets/Icons/Wills/ProductIcon/skill_aoyi_product_icon_100.png",
+    "materialIcon": "Assets/Icons/Wills/MaterialIcon/skill_aoyi_draw_icon_100.png"
+  },
+  "3901": {
+    "name": "火焰食人魔",
+    "skillName": "琉火咆哮",
+    "type": "奥义",
+    "quality": "金",
+    "skillPreview": "Assets/Icons/Wills/SkillPreview/skill_aoyi_advanced_texture017.png",
+    "productIcon": "Assets/Icons/Wills/ProductIcon/skill_aoyi_product_icon_017.png",
+    "materialIcon": "Assets/Icons/Wills/MaterialIcon/skill_aoyi_draw_icon_017.png"
+  },
+  "3902": {
+    "name": "雷电食人魔",
+    "skillName": "雷霆天引",
+    "type": "奥义",
+    "quality": "金",
+    "skillPreview": "Assets/Icons/Wills/SkillPreview/skill_aoyi_advanced_texture014.png",
+    "productIcon": "Assets/Icons/Wills/ProductIcon/skill_aoyi_product_icon_014.png",
+    "materialIcon": "Assets/Icons/Wills/MaterialIcon/skill_aoyi_draw_icon_014.png"
+  },
+  "3903": {
+    "name": "山贼头目",
+    "skillName": "炽炎战斧",
+    "type": "奥义",
+    "quality": "金",
+    "skillPreview": "Assets/Icons/Wills/SkillPreview/skill_aoyi_advanced_texture018.png",
+    "productIcon": "Assets/Icons/Wills/ProductIcon/skill_aoyi_product_icon_018.png",
+    "materialIcon": "Assets/Icons/Wills/MaterialIcon/skill_aoyi_draw_icon_018.png"
+  },
+  "3904": {
+    "name": "姆克兵长",
+    "skillName": "超会心",
+    "type": "绝技",
+    "quality": "紫",
+    "skillPreview": "Assets/Icons/Wills/SkillPreview/skill_aoyi_advanced_texture026.png",
+    "productIcon": "Assets/Icons/Wills/ProductIcon/skill_aoyi_product_icon_026.png",
+    "materialIcon": "Assets/Icons/Wills/MaterialIcon/skill_aoyi_draw_icon_026.png"
+  },
+  "3905": {
+    "name": "威猛野猪",
+    "skillName": "猪突猛进",
+    "type": "绝技",
+    "quality": "紫",
+    "skillPreview": "Assets/Icons/Wills/SkillPreview/skill_aoyi_advanced_texture001.png",
+    "productIcon": "Assets/Icons/Wills/ProductIcon/skill_aoyi_product_icon_001.png",
+    "materialIcon": "Assets/Icons/Wills/MaterialIcon/skill_aoyi_draw_icon_001.png"
+  },
+  "3906": {
+    "name": "寒霜食人魔",
+    "skillName": "冰霜震荡",
+    "type": "奥义",
+    "quality": "金",
+    "skillPreview": "Assets/Icons/Wills/SkillPreview/skill_aoyi_advanced_texture015.png",
+    "productIcon": "Assets/Icons/Wills/ProductIcon/skill_aoyi_product_icon_015.png",
+    "materialIcon": "Assets/Icons/Wills/MaterialIcon/skill_aoyi_draw_icon_015.png"
+  },
+  "3907": {
+    "name": "火焰哥布林巫师",
+    "skillName": "碎星陨落",
+    "type": "绝技",
+    "quality": "紫",
+    "skillPreview": "Assets/Icons/Wills/SkillPreview/skill_aoyi_advanced_texture008.png",
+    "productIcon": "Assets/Icons/Wills/ProductIcon/skill_aoyi_product_icon_008.png",
+    "materialIcon": "Assets/Icons/Wills/MaterialIcon/skill_aoyi_draw_icon_008.png"
+  },
+  "3908": {
+    "name": "姆克王",
+    "skillName": "脉冲祝祷",
+    "type": "奥义",
+    "quality": "金",
+    "skillPreview": "Assets/Icons/Wills/SkillPreview/skill_aoyi_advanced_texture012.png",
+    "productIcon": "Assets/Icons/Wills/ProductIcon/skill_aoyi_product_icon_012.png",
+    "materialIcon": "Assets/Icons/Wills/MaterialIcon/skill_aoyi_draw_icon_012.png"
+  },
+  "3910": {
+    "name": "虚蚀食人魔",
+    "skillName": "缭乱飞弹",
+    "type": "绝技",
+    "quality": "紫",
+    "skillPreview": "Assets/Icons/Wills/SkillPreview/skill_aoyi_advanced_texture009.png",
+    "productIcon": "Assets/Icons/Wills/ProductIcon/skill_aoyi_product_icon_009.png",
+    "materialIcon": "Assets/Icons/Wills/MaterialIcon/skill_aoyi_draw_icon_009.png"
+  },
+  "3911": {
+    "name": "塔塔",
+    "skillName": "烈焰之心",
+    "type": "奥义",
+    "quality": "金",
+    "skillPreview": "Assets/Icons/Wills/SkillPreview/skill_aoyi_advanced_texture042.png",
+    "productIcon": "Assets/Icons/Wills/ProductIcon/skill_aoyi_product_icon_042.png",
+    "materialIcon": "Assets/Icons/Wills/MaterialIcon/skill_aoyi_draw_icon_042.png"
+  },
+  "3913": {
+    "name": "黯影枪手队长",
+    "skillName": "电磁爆弹",
+    "type": "绝技",
+    "quality": "紫",
+    "skillPreview": "Assets/Icons/Wills/SkillPreview/skill_aoyi_advanced_texture010.png",
+    "productIcon": "Assets/Icons/Wills/ProductIcon/skill_aoyi_product_icon_010.png",
+    "materialIcon": "Assets/Icons/Wills/MaterialIcon/skill_aoyi_draw_icon_010.png"
+  },
+  "3914": {
+    "name": "哥布林护卫",
+    "skillName": "剑刃横扫",
+    "type": "绝技",
+    "quality": "紫",
+    "skillPreview": "Assets/Icons/Wills/SkillPreview/skill_aoyi_advanced_texture019.png",
+    "productIcon": "Assets/Icons/Wills/ProductIcon/skill_aoyi_product_icon_019.png",
+    "materialIcon": "Assets/Icons/Wills/MaterialIcon/skill_aoyi_draw_icon_019.png"
+  },
+  "3915": {
+    "name": "哥布林弩手",
+    "skillName": "乱射",
+    "type": "绝技",
+    "quality": "紫",
+    "skillPreview": "Assets/Icons/Wills/SkillPreview/skill_aoyi_advanced_texture020.png",
+    "productIcon": "Assets/Icons/Wills/ProductIcon/skill_aoyi_product_icon_020.png",
+    "materialIcon": "Assets/Icons/Wills/MaterialIcon/skill_aoyi_draw_icon_020.png"
+  },
+  "3917": {
+    "name": "黯影剑士队长",
+    "skillName": "超重斩",
+    "type": "绝技",
+    "quality": "紫",
+    "skillPreview": "Assets/Icons/Wills/SkillPreview/skill_aoyi_advanced_texture022.png",
+    "productIcon": "Assets/Icons/Wills/ProductIcon/skill_aoyi_product_icon_022.png",
+    "materialIcon": "Assets/Icons/Wills/MaterialIcon/skill_aoyi_draw_icon_022.png"
+  },
+  "3920": {
+    "name": "艾露娜",
+    "skillName": "生命祈愿",
+    "type": "奥义",
+    "quality": "金",
+    "skillPreview": "Assets/Icons/Wills/SkillPreview/skill_aoyi_advanced_texture013.png",
+    "productIcon": "Assets/Icons/Wills/ProductIcon/skill_aoyi_product_icon_013.png",
+    "materialIcon": "Assets/Icons/Wills/MaterialIcon/skill_aoyi_draw_icon_013.png"
+  },
+  "3921": {
+    "name": "蒂娜",
+    "skillName": "时间法令",
+    "type": "奥义",
+    "quality": "金",
+    "skillPreview": "Assets/Icons/Wills/SkillPreview/skill_aoyi_advanced_texture016.png",
+    "productIcon": "Assets/Icons/Wills/ProductIcon/skill_aoyi_product_icon_016.png",
+    "materialIcon": "Assets/Icons/Wills/MaterialIcon/skill_aoyi_draw_icon_016.png"
+  },
+  "3922": {
+    "name": "奥尔维拉",
+    "skillName": "瞬即斩",
+    "type": "奥义",
+    "quality": "金",
+    "skillPreview": "Assets/Icons/Wills/SkillPreview/skill_aoyi_advanced_texture025.png",
+    "productIcon": "Assets/Icons/Wills/ProductIcon/skill_aoyi_product_icon_025.png",
+    "materialIcon": "Assets/Icons/Wills/MaterialIcon/skill_aoyi_draw_icon_025.png"
+  },
+  "3923": {
+    "name": "姆克头目",
+    "skillName": "重锤狂袭",
+    "type": "奥义",
+    "quality": "金",
+    "skillPreview": "Assets/Icons/Wills/SkillPreview/skill_aoyi_advanced_texture005.png",
+    "productIcon": "Assets/Icons/Wills/ProductIcon/skill_aoyi_product_icon_005.png",
+    "materialIcon": "Assets/Icons/Wills/MaterialIcon/skill_aoyi_draw_icon_005.png"
+  },
+  "3925": {
+    "name": "巨魔",
+    "skillName": "无形冲击",
+    "type": "绝技",
+    "quality": "紫",
+    "skillPreview": "Assets/Icons/Wills/SkillPreview/skill_aoyi_advanced_texture034.png",
+    "productIcon": "Assets/Icons/Wills/ProductIcon/skill_aoyi_product_icon_034.png",
+    "materialIcon": "Assets/Icons/Wills/MaterialIcon/skill_aoyi_draw_icon_034.png"
+  },
+  "3926": {
+    "name": "飓风哥布林王",
+    "skillName": "流星陨落",
+    "type": "奥义",
+    "quality": "金",
+    "skillPreview": "Assets/Icons/Wills/SkillPreview/skill_aoyi_advanced_texture029.png",
+    "productIcon": "Assets/Icons/Wills/ProductIcon/skill_aoyi_product_icon_029.png",
+    "materialIcon": "Assets/Icons/Wills/MaterialIcon/skill_aoyi_draw_icon_029.png"
+  },
+  "3927": {
+    "name": "丛林哥布林战士",
+    "skillName": "怒吼指令",
+    "type": "绝技",
+    "quality": "紫",
+    "skillPreview": "Assets/Icons/Wills/SkillPreview/skill_aoyi_advanced_texture030.png",
+    "productIcon": "Assets/Icons/Wills/ProductIcon/skill_aoyi_product_icon_030.png",
+    "materialIcon": "Assets/Icons/Wills/MaterialIcon/skill_aoyi_draw_icon_030.png"
+  },
+  "3928": {
+    "name": "姆克尖兵",
+    "skillName": "追猎猛斩",
+    "type": "绝技",
+    "quality": "紫",
+    "skillPreview": "Assets/Icons/Wills/SkillPreview/skill_aoyi_advanced_texture031.png",
+    "productIcon": "Assets/Icons/Wills/ProductIcon/skill_aoyi_product_icon_031.png",
+    "materialIcon": "Assets/Icons/Wills/MaterialIcon/skill_aoyi_draw_icon_031.png"
+  },
+  "3929": {
+    "name": "污染蟹蛛",
+    "skillName": "缩壳防御",
+    "type": "绝技",
+    "quality": "紫",
+    "skillPreview": "Assets/Icons/Wills/SkillPreview/skill_aoyi_advanced_texture032.png",
+    "productIcon": "Assets/Icons/Wills/ProductIcon/skill_aoyi_product_icon_032.png",
+    "materialIcon": "Assets/Icons/Wills/MaterialIcon/skill_aoyi_draw_icon_032.png"
+  },
+  "3930": {
+    "name": "山贼护卫队长",
+    "skillName": "大地之盾",
+    "type": "绝技",
+    "quality": "紫",
+    "skillPreview": "Assets/Icons/Wills/SkillPreview/skill_aoyi_advanced_texture033.png",
+    "productIcon": "Assets/Icons/Wills/ProductIcon/skill_aoyi_product_icon_033.png",
+    "materialIcon": "Assets/Icons/Wills/MaterialIcon/skill_aoyi_draw_icon_033.png"
+  },
+  "3934": {
+    "name": "山贼斥候队长",
+    "skillName": "瞬步奇袭",
+    "type": "绝技",
+    "quality": "紫",
+    "skillPreview": "Assets/Icons/Wills/SkillPreview/skill_aoyi_advanced_texture037.png",
+    "productIcon": "Assets/Icons/Wills/ProductIcon/skill_aoyi_product_icon_037.png",
+    "materialIcon": "Assets/Icons/Wills/MaterialIcon/skill_aoyi_draw_icon_037.png"
+  },
+  "3935": {
+    "name": "凶猛金牙",
+    "skillName": "雷霆咆哮",
+    "type": "奥义",
+    "quality": "金",
+    "skillPreview": "Assets/Icons/Wills/SkillPreview/skill_aoyi_advanced_texture038.png",
+    "productIcon": "Assets/Icons/Wills/ProductIcon/skill_aoyi_product_icon_038.png",
+    "materialIcon": "Assets/Icons/Wills/MaterialIcon/skill_aoyi_draw_icon_038.png"
+  },
+  "3936": {
+    "name": "蜥蜴人法师",
+    "skillName": "静默之水",
+    "type": "绝技",
+    "quality": "紫",
+    "skillPreview": "Assets/Icons/Wills/SkillPreview/skill_aoyi_advanced_texture039.png",
+    "productIcon": "Assets/Icons/Wills/ProductIcon/skill_aoyi_product_icon_039.png",
+    "materialIcon": "Assets/Icons/Wills/MaterialIcon/skill_aoyi_draw_icon_039.png"
+  },
+  "3937": {
+    "name": "蜥蜴人猎手",
+    "skillName": "强压之雷",
+    "type": "绝技",
+    "quality": "紫",
+    "skillPreview": "Assets/Icons/Wills/SkillPreview/skill_aoyi_advanced_texture040.png",
+    "productIcon": "Assets/Icons/Wills/ProductIcon/skill_aoyi_product_icon_040.png",
+    "materialIcon": "Assets/Icons/Wills/MaterialIcon/skill_aoyi_draw_icon_040.png"
+  },
+  "3938": {
+    "name": "幻妖蟹蛛",
+    "skillName": "茧房术",
+    "type": "奥义",
+    "quality": "金",
+    "skillPreview": "Assets/Icons/Wills/SkillPreview/skill_aoyi_advanced_texture041.png",
+    "productIcon": "Assets/Icons/Wills/ProductIcon/skill_aoyi_product_icon_041.png",
+    "materialIcon": "Assets/Icons/Wills/MaterialIcon/skill_aoyi_draw_icon_041.png"
+  },
+  "3939": {
+    "name": "雷光野猪",
+    "skillName": "雷光球",
+    "type": "绝技",
+    "quality": "紫",
+    "skillPreview": "Assets/Icons/Wills/SkillPreview/skill_aoyi_advanced_texture043.png",
+    "productIcon": "Assets/Icons/Wills/ProductIcon/skill_aoyi_product_icon_043.png",
+    "materialIcon": "Assets/Icons/Wills/MaterialIcon/skill_aoyi_draw_icon_043.png"
+  },
+  "3940": {
+    "name": "飓风哥布林战士",
+    "skillName": "旋风打击",
+    "type": "绝技",
+    "quality": "紫",
+    "skillPreview": "Assets/Icons/Wills/SkillPreview/skill_aoyi_advanced_texture044.png",
+    "productIcon": "Assets/Icons/Wills/ProductIcon/skill_aoyi_product_icon_044.png",
+    "materialIcon": "Assets/Icons/Wills/MaterialIcon/skill_aoyi_draw_icon_044.png"
+  },
+  "3941": {
+    "name": "变异蜂",
+    "skillName": "变身蜜蜂",
+    "type": "绝技",
+    "quality": "紫",
+    "skillPreview": "Assets/Icons/Wills/SkillPreview/skill_aoyi_advanced_texture045.png",
+    "productIcon": "Assets/Icons/Wills/ProductIcon/skill_aoyi_product_icon_045.png",
+    "materialIcon": "Assets/Icons/Wills/MaterialIcon/skill_aoyi_draw_icon_045.png"
+  },
+  "3942": {
+    "name": "剧毒蜂巢",
+    "skillName": "毒爆",
+    "type": "奥义",
+    "quality": "金",
+    "skillPreview": "Assets/Icons/Wills/SkillPreview/skill_aoyi_advanced_texture046.png",
+    "productIcon": "Assets/Icons/Wills/ProductIcon/skill_aoyi_product_icon_046.png",
+    "materialIcon": "Assets/Icons/Wills/MaterialIcon/skill_aoyi_draw_icon_046.png"
+  },
+  "3943": {
+    "name": "铁牙",
+    "skillName": "地狱突刺",
+    "type": "奥义",
+    "quality": "金",
+    "skillPreview": "Assets/Icons/Wills/SkillPreview/skill_aoyi_advanced_texture047.png",
+    "productIcon": "Assets/Icons/Wills/ProductIcon/skill_aoyi_product_icon_047.png",
+    "materialIcon": "Assets/Icons/Wills/MaterialIcon/skill_aoyi_draw_icon_047.png"
+  },
+  "3944": {
+    "name": "圣域飞鱼",
+    "skillName": "沧澜风啸",
+    "type": "奥义",
+    "quality": "金",
+    "skillPreview": "Assets/Icons/Wills/SkillPreview/skill_aoyi_advanced_texture048.png",
+    "productIcon": "Assets/Icons/Wills/ProductIcon/skill_aoyi_product_icon_048.png",
+    "materialIcon": "Assets/Icons/Wills/MaterialIcon/skill_aoyi_draw_icon_048.png"
+  },
+  "3945": {
+    "name": "蜥蜴人王",
+    "skillName": "静默潮汐",
+    "type": "奥义",
+    "quality": "金",
+    "skillPreview": "Assets/Icons/Wills/SkillPreview/skill_aoyi_advanced_texture049.png",
+    "productIcon": "Assets/Icons/Wills/ProductIcon/skill_aoyi_product_icon_049.png",
+    "materialIcon": "Assets/Icons/Wills/MaterialIcon/skill_aoyi_draw_icon_049.png"
+  },
+  "3946": {
+    "name": "哥布林王",
+    "skillName": "哥布林大行军",
+    "type": "奥义",
+    "quality": "金",
+    "skillPreview": "Assets/Icons/Wills/SkillPreview/skill_aoyi_advanced_texture050.png",
+    "productIcon": "Assets/Icons/Wills/ProductIcon/skill_aoyi_product_icon_050.png",
+    "materialIcon": "Assets/Icons/Wills/MaterialIcon/skill_aoyi_draw_icon_050.png"
+  },
+  "3947": {
+    "name": "姆克狂战士",
+    "skillName": "螺旋断界",
+    "type": "绝技",
+    "quality": "紫",
+    "skillPreview": "Assets/Icons/Wills/SkillPreview/skill_aoyi_advanced_texture051.png",
+    "productIcon": "Assets/Icons/Wills/ProductIcon/skill_aoyi_product_icon_051.png",
+    "materialIcon": "Assets/Icons/Wills/MaterialIcon/skill_aoyi_draw_icon_051.png"
+  },
+  "3948": {
+    "name": "罗罗拉",
+    "skillName": "神灵依凭",
+    "type": "奥义",
+    "quality": "金",
+    "skillPreview": "Assets/Icons/Wills/SkillPreview/skill_aoyi_advanced_texture052.png",
+    "productIcon": "Assets/Icons/Wills/ProductIcon/skill_aoyi_product_icon_052.png",
+    "materialIcon": "Assets/Icons/Wills/MaterialIcon/skill_aoyi_draw_icon_052.png"
+  },
+  "3949": {
+    "name": "陶洛斯",
+    "skillName": "幻象共鸣",
+    "type": "奥义",
+    "quality": "金",
+    "skillPreview": "Assets/Icons/Wills/SkillPreview/skill_aoyi_advanced_texture053.png",
+    "productIcon": "Assets/Icons/Wills/ProductIcon/skill_aoyi_product_icon_053.png",
+    "materialIcon": "Assets/Icons/Wills/MaterialIcon/skill_aoyi_draw_icon_053.png"
+  },
+  "3950": {
+    "name": "博伊斯",
+    "skillName": "万象升华",
+    "type": "奥义",
+    "quality": "金",
+    "skillPreview": "Assets/Icons/Wills/SkillPreview/skill_aoyi_advanced_texture055.png",
+    "productIcon": "Assets/Icons/Wills/ProductIcon/skill_aoyi_product_icon_055.png",
+    "materialIcon": "Assets/Icons/Wills/MaterialIcon/skill_aoyi_draw_icon_055.png"
+  },
+  "3951": {
+    "name": "法法菈",
+    "skillName": "佑世边界",
+    "type": "奥义",
+    "quality": "金",
+    "skillPreview": "Assets/Icons/Wills/SkillPreview/skill_aoyi_advanced_texture054.png",
+    "productIcon": "Assets/Icons/Wills/ProductIcon/skill_aoyi_product_icon_054.png",
+    "materialIcon": "Assets/Icons/Wills/MaterialIcon/skill_aoyi_draw_icon_054.png"
+  },
+  "3952": {
+    "name": "黑石军团卫队长",
+    "skillName": "熊熊烈焰",
+    "type": "奥义",
+    "quality": "金",
+    "skillPreview": "Assets/Icons/Wills/SkillPreview/skill_aoyi_advanced_texture060.png",
+    "productIcon": "Assets/Icons/Wills/ProductIcon/skill_aoyi_product_icon_060.png",
+    "materialIcon": "Assets/Icons/Wills/MaterialIcon/skill_aoyi_draw_icon_060.png"
+  },
+  "3953": {
+    "name": "哥布林首领",
+    "skillName": "无双突刺",
+    "type": "奥义",
+    "quality": "金",
+    "skillPreview": "Assets/Icons/Wills/SkillPreview/skill_aoyi_advanced_texture063.png",
+    "productIcon": "Assets/Icons/Wills/ProductIcon/skill_aoyi_product_icon_063.png",
+    "materialIcon": "Assets/Icons/Wills/MaterialIcon/skill_aoyi_draw_icon_063.png"
+  },
+  "3954": {
+    "name": "赤玉地狐",
+    "skillName": "魅影奇袭",
+    "type": "奥义",
+    "quality": "金",
+    "skillPreview": "Assets/Icons/Wills/SkillPreview/skill_aoyi_advanced_texture068.png",
+    "productIcon": "Assets/Icons/Wills/ProductIcon/skill_aoyi_product_icon_068.png",
+    "materialIcon": "Assets/Icons/Wills/MaterialIcon/skill_aoyi_draw_icon_068.png"
+  },
+  "3955": {
+    "name": "天才卷心菜大王",
+    "skillName": "卷心菜重锤",
+    "type": "奥义",
+    "quality": "金",
+    "skillPreview": "Assets/Icons/Wills/SkillPreview/skill_aoyi_advanced_texture066.png",
+    "productIcon": "Assets/Icons/Wills/ProductIcon/skill_aoyi_product_icon_066.png",
+    "materialIcon": "Assets/Icons/Wills/MaterialIcon/skill_aoyi_draw_icon_066.png"
+  },
+  "3956": {
+    "name": "炎角",
+    "skillName": "炎灵之幸",
+    "type": "奥义",
+    "quality": "金",
+    "skillPreview": "Assets/Icons/Wills/SkillPreview/skill_aoyi_advanced_texture070.png",
+    "productIcon": "Assets/Icons/Wills/ProductIcon/skill_aoyi_product_icon_070.png",
+    "materialIcon": "Assets/Icons/Wills/MaterialIcon/skill_aoyi_draw_icon_070.png"
+  },
+  "3957": {
+    "name": "巴西利斯克",
+    "skillName": "绝命螺旋",
+    "type": "奥义",
+    "quality": "金",
+    "skillPreview": "Assets/Icons/Wills/SkillPreview/skill_aoyi_advanced_texture057.png",
+    "productIcon": "Assets/Icons/Wills/ProductIcon/skill_aoyi_product_icon_057.png",
+    "materialIcon": "Assets/Icons/Wills/MaterialIcon/skill_aoyi_draw_icon_057.png"
+  },
+  "3958": {
+    "name": "蓝脊巨蜥",
+    "skillName": "寒霜喷吐",
+    "type": "绝技",
+    "quality": "紫",
+    "skillPreview": "Assets/Icons/Wills/SkillPreview/skill_aoyi_advanced_texture056.png",
+    "productIcon": "Assets/Icons/Wills/ProductIcon/skill_aoyi_product_icon_056.png",
+    "materialIcon": "Assets/Icons/Wills/MaterialIcon/skill_aoyi_draw_icon_056.png"
+  },
+  "3959": {
+    "name": "黑石军团执勤官",
+    "skillName": "落雷惩戒",
+    "type": "绝技",
+    "quality": "紫",
+    "skillPreview": "Assets/Icons/Wills/SkillPreview/skill_aoyi_advanced_texture058.png",
+    "productIcon": "Assets/Icons/Wills/ProductIcon/skill_aoyi_product_icon_058.png",
+    "materialIcon": "Assets/Icons/Wills/MaterialIcon/skill_aoyi_draw_icon_058.png"
+  },
+  "3960": {
+    "name": "黑石军团先锋官",
+    "skillName": "剑刃风暴",
+    "type": "绝技",
+    "quality": "紫",
+    "skillPreview": "Assets/Icons/Wills/SkillPreview/skill_aoyi_advanced_texture059.png",
+    "productIcon": "Assets/Icons/Wills/ProductIcon/skill_aoyi_product_icon_059.png",
+    "materialIcon": "Assets/Icons/Wills/MaterialIcon/skill_aoyi_draw_icon_059.png"
+  },
+  "3961": {
+    "name": "哥布林欺诈师",
+    "skillName": "全场轰炸",
+    "type": "绝技",
+    "quality": "紫",
+    "skillPreview": "Assets/Icons/Wills/SkillPreview/skill_aoyi_advanced_texture061.png",
+    "productIcon": "Assets/Icons/Wills/ProductIcon/skill_aoyi_product_icon_061.png",
+    "materialIcon": "Assets/Icons/Wills/MaterialIcon/skill_aoyi_draw_icon_061.png"
+  },
+  "3962": {
+    "name": "哥布林巫医",
+    "skillName": "治疗爆弹",
+    "type": "绝技",
+    "quality": "紫",
+    "skillPreview": "Assets/Icons/Wills/SkillPreview/skill_aoyi_advanced_texture062.png",
+    "productIcon": "Assets/Icons/Wills/ProductIcon/skill_aoyi_product_icon_062.png",
+    "materialIcon": "Assets/Icons/Wills/MaterialIcon/skill_aoyi_draw_icon_062.png"
+  },
+  "3963": {
+    "name": "黑焰地狐",
+    "skillName": "灵动出击",
+    "type": "绝技",
+    "quality": "紫",
+    "skillPreview": "Assets/Icons/Wills/SkillPreview/skill_aoyi_advanced_texture067.png",
+    "productIcon": "Assets/Icons/Wills/ProductIcon/skill_aoyi_product_icon_067.png",
+    "materialIcon": "Assets/Icons/Wills/MaterialIcon/skill_aoyi_draw_icon_067.png"
+  },
+  "3964": {
+    "name": "忧郁卷心菜",
+    "skillName": "卷心菜回旋刃",
+    "type": "绝技",
+    "quality": "紫",
+    "skillPreview": "Assets/Icons/Wills/SkillPreview/skill_aoyi_advanced_texture064.png",
+    "productIcon": "Assets/Icons/Wills/ProductIcon/skill_aoyi_product_icon_064.png",
+    "materialIcon": "Assets/Icons/Wills/MaterialIcon/skill_aoyi_draw_icon_064.png"
+  },
+  "3965": {
+    "name": "冷酷卷心菜",
+    "skillName": "卷心菜霹雳闪",
+    "type": "绝技",
+    "quality": "紫",
+    "skillPreview": "Assets/Icons/Wills/SkillPreview/skill_aoyi_advanced_texture065.png",
+    "productIcon": "Assets/Icons/Wills/ProductIcon/skill_aoyi_product_icon_065.png",
+    "materialIcon": "Assets/Icons/Wills/MaterialIcon/skill_aoyi_draw_icon_065.png"
+  },
+  "3966": {
+    "name": "翡翠角羊",
+    "skillName": "双重牙",
+    "type": "绝技",
+    "quality": "紫",
+    "skillPreview": "Assets/Icons/Wills/SkillPreview/skill_aoyi_advanced_texture069.png",
+    "productIcon": "Assets/Icons/Wills/ProductIcon/skill_aoyi_product_icon_069.png",
+    "materialIcon": "Assets/Icons/Wills/MaterialIcon/skill_aoyi_draw_icon_069.png"
+  },
+  "3968": {
+    "name": "丹佛",
+    "skillName": "虚蚀劫刃",
+    "type": "奥义",
+    "quality": "金",
+    "skillPreview": "Assets/Icons/Wills/SkillPreview/skill_aoyi_advanced_texture071.png",
+    "productIcon": "Assets/Icons/Wills/ProductIcon/skill_aoyi_product_icon_071.png",
+    "materialIcon": "Assets/Icons/Wills/MaterialIcon/skill_aoyi_draw_icon_071.png"
+  },
+  "3969": {
+    "name": "伊戈雷乌斯",
+    "skillName": "裂空反冲",
+    "type": "奥义",
+    "quality": "金",
+    "skillPreview": "Assets/Icons/Wills/SkillPreview/skill_aoyi_advanced_texture072.png",
+    "productIcon": "Assets/Icons/Wills/ProductIcon/skill_aoyi_product_icon_072.png",
+    "materialIcon": "Assets/Icons/Wills/MaterialIcon/skill_aoyi_draw_icon_072.png"
+  },
+  "3970": {
+    "name": "幻祸娜宝",
+    "skillName": "指令象限",
+    "type": "奥义",
+    "quality": "金",
+    "skillPreview": "Assets/Icons/Wills/SkillPreview/skill_aoyi_advanced_texture073.png",
+    "productIcon": "Assets/Icons/Wills/ProductIcon/skill_aoyi_product_icon_073.png",
+    "materialIcon": "Assets/Icons/Wills/MaterialIcon/skill_aoyi_draw_icon_073.png"
+  },
+  "3971": {
+    "name": "卡特格里夫",
+    "skillName": "超导波动",
+    "type": "奥义",
+    "quality": "金",
+    "skillPreview": "Assets/Icons/Wills/SkillPreview/skill_aoyi_advanced_texture074.png",
+    "productIcon": "Assets/Icons/Wills/ProductIcon/skill_aoyi_product_icon_074.png",
+    "materialIcon": "Assets/Icons/Wills/MaterialIcon/skill_aoyi_draw_icon_074.png"
+  },
+  "3972": {
+    "name": "掠食蜘蛛",
+    "skillName": "梭行毒牙",
+    "type": "奥义",
+    "quality": "金",
+    "skillPreview": "Assets/Icons/Wills/SkillPreview/skill_aoyi_advanced_texture075.png",
+    "productIcon": "Assets/Icons/Wills/ProductIcon/skill_aoyi_product_icon_075.png",
+    "materialIcon": "Assets/Icons/Wills/MaterialIcon/skill_aoyi_draw_icon_075.png"
+  },
+  "3973": {
+    "name": "狂悖之王",
+    "skillName": "瞬空践踏",
+    "type": "奥义",
+    "quality": "金",
+    "skillPreview": "Assets/Icons/Wills/SkillPreview/skill_aoyi_advanced_texture076.png",
+    "productIcon": "Assets/Icons/Wills/ProductIcon/skill_aoyi_product_icon_076.png",
+    "materialIcon": "Assets/Icons/Wills/MaterialIcon/skill_aoyi_draw_icon_076.png"
+  },
+  "3974": {
+    "name": "空洞监察者",
+    "skillName": "精准点射",
+    "type": "奥义",
+    "quality": "金",
+    "skillPreview": "Assets/Icons/Wills/SkillPreview/skill_aoyi_advanced_texture077.png",
+    "productIcon": "Assets/Icons/Wills/ProductIcon/skill_aoyi_product_icon_077.png",
+    "materialIcon": "Assets/Icons/Wills/MaterialIcon/skill_aoyi_draw_icon_077.png"
+  },
+  "3975": {
+    "name": "山脊之牙",
+    "skillName": "穿透怒吼",
+    "type": "奥义",
+    "quality": "金",
+    "skillPreview": "Assets/Icons/Wills/SkillPreview/skill_aoyi_advanced_texture078.png",
+    "productIcon": "Assets/Icons/Wills/ProductIcon/skill_aoyi_product_icon_078.png",
+    "materialIcon": "Assets/Icons/Wills/MaterialIcon/skill_aoyi_draw_icon_078.png"
+  },
+  "3976": {
+    "name": "嗜血毛球",
+    "skillName": "疾风连喰",
+    "type": "奥义",
+    "quality": "金",
+    "skillPreview": "Assets/Icons/Wills/SkillPreview/skill_aoyi_advanced_texture079.png",
+    "productIcon": "Assets/Icons/Wills/ProductIcon/skill_aoyi_product_icon_079.png",
+    "materialIcon": "Assets/Icons/Wills/MaterialIcon/skill_aoyi_draw_icon_079.png"
+  },
+  "3977": {
+    "name": "杀手蟹蛛",
+    "skillName": "隐匿藏击",
+    "type": "绝技",
+    "quality": "紫",
+    "skillPreview": "Assets/Icons/Wills/SkillPreview/skill_aoyi_advanced_texture080.png",
+    "productIcon": "Assets/Icons/Wills/ProductIcon/skill_aoyi_product_icon_080.png",
+    "materialIcon": "Assets/Icons/Wills/MaterialIcon/skill_aoyi_draw_icon_080.png"
+  },
+  "3978": {
+    "name": "深绿之牙",
+    "skillName": "绝对零度",
+    "type": "绝技",
+    "quality": "紫",
+    "skillPreview": "Assets/Icons/Wills/SkillPreview/skill_aoyi_advanced_texture081.png",
+    "productIcon": "Assets/Icons/Wills/ProductIcon/skill_aoyi_product_icon_081.png",
+    "materialIcon": "Assets/Icons/Wills/MaterialIcon/skill_aoyi_draw_icon_081.png"
+  },
+  "3979": {
+    "name": "食人毛球",
+    "skillName": "深渊吐息",
+    "type": "绝技",
+    "quality": "紫",
+    "skillPreview": "Assets/Icons/Wills/SkillPreview/skill_aoyi_advanced_texture082.png",
+    "productIcon": "Assets/Icons/Wills/ProductIcon/skill_aoyi_product_icon_082.png",
+    "materialIcon": "Assets/Icons/Wills/MaterialIcon/skill_aoyi_draw_icon_082.png"
+  },
+  "3980": {
+    "name": "多戈尔曼",
+    "skillName": "捶地猛击",
+    "type": "绝技",
+    "quality": "紫",
+    "skillPreview": "Assets/Icons/Wills/SkillPreview/skill_aoyi_advanced_texture083.png",
+    "productIcon": "Assets/Icons/Wills/ProductIcon/skill_aoyi_product_icon_083.png",
+    "materialIcon": "Assets/Icons/Wills/MaterialIcon/skill_aoyi_draw_icon_083.png"
+  },
+  "3981": {
+    "name": "圣堂之眼",
+    "skillName": "锁定射击",
+    "type": "绝技",
+    "quality": "紫",
+    "skillPreview": "Assets/Icons/Wills/SkillPreview/skill_aoyi_advanced_texture084.png",
+    "productIcon": "Assets/Icons/Wills/ProductIcon/skill_aoyi_product_icon_084.png",
+    "materialIcon": "Assets/Icons/Wills/MaterialIcon/skill_aoyi_draw_icon_084.png"
+  },
+  "3982": {
+    "name": "露西",
+    "skillName": "星灵魔导士",
+    "type": "联动",
+    "quality": "金",
+    "skillPreview": "Assets/Icons/Wills/SkillPreview/skill_aoyi_advanced_texture086.png",
+    "productIcon": "Assets/Icons/Wills/ProductIcon/skill_aoyi_product_icon_086.png",
+    "materialIcon": "Assets/Icons/Wills/MaterialIcon/skill_aoyi_draw_icon_086.png"
+  },
+  "3983": {
+    "name": "纳兹",
+    "skillName": "灭龙魔导士",
+    "type": "联动",
+    "quality": "金",
+    "skillPreview": "Assets/Icons/Wills/SkillPreview/skill_aoyi_advanced_texture085.png",
+    "productIcon": "Assets/Icons/Wills/ProductIcon/skill_aoyi_product_icon_085.png",
+    "materialIcon": "Assets/Icons/Wills/MaterialIcon/skill_aoyi_draw_icon_085.png"
+  },
+  "3988": {
+    "name": "托纳蒂乌",
+    "skillName": "圣焰龙息",
+    "type": "奥义",
+    "quality": "金",
+    "skillPreview": "Assets/Icons/Wills/SkillPreview/skill_aoyi_advanced_texture087.png",
+    "productIcon": "Assets/Icons/Wills/ProductIcon/skill_aoyi_product_icon_087.png",
+    "materialIcon": "Assets/Icons/Wills/MaterialIcon/skill_aoyi_draw_icon_087.png"
+  },
+  "3989": {
+    "name": "阳炎&月影",
+    "skillName": "双星角斗",
+    "type": "奥义",
+    "quality": "金",
+    "skillPreview": "Assets/Icons/Wills/SkillPreview/skill_aoyi_advanced_texture088.png",
+    "productIcon": "Assets/Icons/Wills/ProductIcon/skill_aoyi_product_icon_088.png",
+    "materialIcon": "Assets/Icons/Wills/MaterialIcon/skill_aoyi_draw_icon_088.png"
+  },
+  "3990": {
+    "name": "幻花的陈骸",
+    "skillName": "裂石风暴",
+    "type": "奥义",
+    "quality": "金",
+    "skillPreview": "Assets/Icons/Wills/SkillPreview/skill_aoyi_advanced_texture089.png",
+    "productIcon": "Assets/Icons/Wills/ProductIcon/skill_aoyi_product_icon_089.png",
+    "materialIcon": "Assets/Icons/Wills/MaterialIcon/skill_aoyi_draw_icon_089.png"
+  },
+  "3991": {
+    "name": "蚀花的残影",
+    "skillName": "终焉化身",
+    "type": "奥义",
+    "quality": "金",
+    "skillPreview": "Assets/Icons/Wills/SkillPreview/skill_aoyi_advanced_texture090.png",
+    "productIcon": "Assets/Icons/Wills/ProductIcon/skill_aoyi_product_icon_090.png",
+    "materialIcon": "Assets/Icons/Wills/MaterialIcon/skill_aoyi_draw_icon_090.png"
+  },
+  "3992": {
+    "name": "拾贝异教徒",
+    "skillName": "堕落一击",
+    "type": "奥义",
+    "quality": "金",
+    "skillPreview": "Assets/Icons/Wills/SkillPreview/skill_aoyi_advanced_texture091.png",
+    "productIcon": "Assets/Icons/Wills/ProductIcon/skill_aoyi_product_icon_091.png",
+    "materialIcon": "Assets/Icons/Wills/MaterialIcon/skill_aoyi_draw_icon_091.png"
+  },
+  "3993": {
+    "name": "溪谷尖兵",
+    "skillName": "逆刃极冻斩",
+    "type": "奥义",
+    "quality": "金",
+    "skillPreview": "Assets/Icons/Wills/SkillPreview/skill_aoyi_advanced_texture092.png",
+    "productIcon": "Assets/Icons/Wills/ProductIcon/skill_aoyi_product_icon_092.png",
+    "materialIcon": "Assets/Icons/Wills/MaterialIcon/skill_aoyi_draw_icon_092.png"
+  },
+  "3994": {
+    "name": "流浪的游子",
+    "skillName": "斩铁式",
+    "type": "奥义",
+    "quality": "金",
+    "skillPreview": "Assets/Icons/Wills/SkillPreview/skill_aoyi_advanced_texture093.png",
+    "productIcon": "Assets/Icons/Wills/ProductIcon/skill_aoyi_product_icon_093.png",
+    "materialIcon": "Assets/Icons/Wills/MaterialIcon/skill_aoyi_draw_icon_093.png"
+  },
+  "3995": {
+    "name": "涧流的异影",
+    "skillName": "鲛旋湍流",
+    "type": "奥义",
+    "quality": "金",
+    "skillPreview": "Assets/Icons/Wills/SkillPreview/skill_aoyi_advanced_texture094.png",
+    "productIcon": "Assets/Icons/Wills/ProductIcon/skill_aoyi_product_icon_094.png",
+    "materialIcon": "Assets/Icons/Wills/MaterialIcon/skill_aoyi_draw_icon_094.png"
+  },
+  "3996": {
+    "name": "梦现宿主",
+    "skillName": "泡影之息",
+    "type": "奥义",
+    "quality": "金",
+    "skillPreview": "Assets/Icons/Wills/SkillPreview/skill_aoyi_advanced_texture095.png",
+    "productIcon": "Assets/Icons/Wills/ProductIcon/skill_aoyi_product_icon_095.png",
+    "materialIcon": "Assets/Icons/Wills/MaterialIcon/skill_aoyi_draw_icon_095.png"
+  },
+  "3997": {
+    "name": "麻痹虾菇",
+    "skillName": "连挟潮柱",
+    "type": "绝技",
+    "quality": "紫",
+    "skillPreview": "Assets/Icons/Wills/SkillPreview/skill_aoyi_advanced_texture096.png",
+    "productIcon": "Assets/Icons/Wills/ProductIcon/skill_aoyi_product_icon_096.png",
+    "materialIcon": "Assets/Icons/Wills/MaterialIcon/skill_aoyi_draw_icon_096.png"
+  },
+  "3998": {
+    "name": "暗河之鳍",
+    "skillName": "鳍锤重击",
+    "type": "绝技",
+    "quality": "紫",
+    "skillPreview": "Assets/Icons/Wills/SkillPreview/skill_aoyi_advanced_texture097.png",
+    "productIcon": "Assets/Icons/Wills/ProductIcon/skill_aoyi_product_icon_097.png",
+    "materialIcon": "Assets/Icons/Wills/MaterialIcon/skill_aoyi_draw_icon_097.png"
+  },
+  "3999": {
+    "name": "溪谷游猎者",
+    "skillName": "爆裂水弹",
+    "type": "绝技",
+    "quality": "紫",
+    "skillPreview": "Assets/Icons/Wills/SkillPreview/skill_aoyi_advanced_texture098.png",
+    "productIcon": "Assets/Icons/Wills/ProductIcon/skill_aoyi_product_icon_098.png",
+    "materialIcon": "Assets/Icons/Wills/MaterialIcon/skill_aoyi_draw_icon_098.png"
+  }
+}

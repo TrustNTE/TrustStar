@@ -9,8 +9,15 @@ namespace TrustStar.Models
         /// <summary>“不再提示”忽略到的版本：远端版本不高于该版本时，启动自动检查不再弹窗。</summary>
         public string? NotShowNewVersionNoticeEndVersion { get; set; }
 
-        /// <summary>打桩计时时长（秒），默认 3 分钟；从出现第一条伤害开始计时。</summary>
+        /// <summary>打桩模式开关：默认关闭，必须手动开启；开启后从出现第一条伤害开始打桩倒计时。</summary>
+        public bool DummyTimerEnabled { get; set; }
+
+        /// <summary>打桩计时时长（秒），默认 3 分钟；打桩模式开启后从出现第一条伤害开始计时。</summary>
         public int DummyTimerSeconds { get; set; } = 180;
+
+        /// <summary>战斗历史默认保留份数：保存满后自动覆盖最旧一份。</summary>
+        public const int DefaultBattleHistoryMaxCount = 5;
+        public int BattleHistoryMaxCount { get; set; } = DefaultBattleHistoryMaxCount;
 
         // ───────────── 设置页外观（移植自 TrustSP）─────────────
 
@@ -33,6 +40,9 @@ namespace TrustStar.Models
 
         /// <summary>开发者模式（日志窗口右上角开关；开启后输出 DEBUG 级日志）。</summary>
         public bool IsDeveloperMode { get; set; }
+
+        /// <summary>退出时最小化到系统托盘：开启后点击主窗口关闭按钮只隐藏到托盘，进程继续运行。</summary>
+        public bool ExitToTray { get; set; }
 
         /// <summary>日志默认文本颜色。</summary>
         public string LogColorDefault { get; set; } = "#00FFFF";
@@ -123,6 +133,9 @@ namespace TrustStar.Models
         /// <summary>伤害排行是否显示流派列。</summary>
         public bool RankingShowSchool { get; set; } = true;
 
+        /// <summary>伤害排行是否显示意志列（携带/本局释放的意志图标）。</summary>
+        public bool RankingShowWill { get; set; } = true;
+
         /// <summary>伤害排行是否显示赛季等级列。</summary>
         public bool RankingShowSeasonLevel { get; set; } = true;
 
@@ -146,6 +159,7 @@ namespace TrustStar.Models
         public const double DefaultRankingColUidWeight = 0.75;
         public const double DefaultRankingColProfessionWeight = 0.82;
         public const double DefaultRankingColSchoolWeight = 1.1;
+        public const double DefaultRankingColWillWeight = 0.78;
         public const double DefaultRankingColSeasonLevelWeight = 0.85;
         public const double DefaultRankingColSeasonStrengthWeight = 0.85;
         public const double DefaultRankingColFightPointWeight = 0.85;
@@ -166,6 +180,9 @@ namespace TrustStar.Models
 
         /// <summary>流派列宽度权重（默认 1.10）。</summary>
         public double RankingColSchoolWeight { get; set; } = DefaultRankingColSchoolWeight;
+
+        /// <summary>意志列宽度权重（默认 0.78）。</summary>
+        public double RankingColWillWeight { get; set; } = DefaultRankingColWillWeight;
 
         /// <summary>赛季等级列宽度权重（默认 0.85）。</summary>
         public double RankingColSeasonLevelWeight { get; set; } = DefaultRankingColSeasonLevelWeight;
@@ -190,9 +207,6 @@ namespace TrustStar.Models
 
         /// <summary>键鼠驱动方式：默认物理键鼠；星痕共鸣不支持通用键鼠 / 后台键鼠。</summary>
         public string MouseDriveType { get; set; } = "物理键鼠";
-
-        /// <summary>截图引擎卡片是否展开。</summary>
-        public bool CaptureCardExpanded { get; set; } = true;
 
         /// <summary>画中画：截图引擎运行时游戏切到后台，在桌面置顶显示游戏画面。</summary>
         public bool PipEnabled { get; set; }
@@ -278,6 +292,71 @@ namespace TrustStar.Models
         /// <summary>敌人技能倒计时遮罩自定义位置 Y（相对游戏客户区左上角，DIP）；null = 默认顶部偏移。</summary>
         public double? DungeonMonitorEnemyOverlayY { get; set; }
 
+        // ───────────── 战斗监控台 · 游戏内遮罩模式 ─────────────
+
+        /// <summary>战斗监控台顶部「游戏内遮罩」总开关（默认关闭，避免启动后突然出现遮罩）。</summary>
+        public bool BattleMonitorOverlayEnabled { get; set; }
+
+        /// <summary>遮罩：人物属性（勾选的人物属性 + 透明度设置）。</summary>
+        public bool BattleMonitorAttributeOverlayEnabled { get; set; } = true;
+
+        /// <summary>遮罩：增幅意志（实时抓包 Buff + 倒计时进度条 + 内置 CD）。</summary>
+        public bool BattleMonitorWillOverlayEnabled { get; set; } = true;
+
+        /// <summary>遮罩：队友意志监控（队友增益意志 / 哥布林巫医危险标记）。</summary>
+        public bool BattleMonitorTeamOverlayEnabled { get; set; } = true;
+
+        /// <summary>遮罩触发意志时语音播报阶数（0~5 阶，阶数来自抓包；未知不猜）。</summary>
+        public bool BattleMonitorVoiceEnabled { get; set; } = true;
+
+        /// <summary>人物属性遮罩透明度（0.2~1.0，默认 0.85）。</summary>
+        public double BattleMonitorAttributeOverlayOpacity { get; set; } = 0.85;
+
+        /// <summary>三个战斗遮罩卡片的背景不透明度（0~1，默认 0.2，即 20% 背景透明度）。</summary>
+        public double BattleMonitorOverlayBackgroundOpacity { get; set; } = 0.2;
+
+        /// <summary>队友意志监控勾选的意志 ID 列表（逗号分隔）；null = 默认全选，空字符串 = 全部未选。</summary>
+        public string? BattleMonitorTeamWillSelectedIds { get; set; }
+
+        public double? BattleMonitorAttributeOverlayX { get; set; }
+        public double? BattleMonitorAttributeOverlayY { get; set; }
+        public double? BattleMonitorWillOverlayX { get; set; }
+        public double? BattleMonitorWillOverlayY { get; set; }
+        public double? BattleMonitorTeamOverlayX { get; set; }
+        public double? BattleMonitorTeamOverlayY { get; set; }
+
+        /// <summary>遮罩：技能CD（实时抓包中技能冷却标记 Buff 的剩余时间）。</summary>
+        public bool BattleMonitorSkillCooldownOverlayEnabled { get; set; } = true;
+
+        /// <summary>遮罩：天赋CD（实时抓包中天赋冷却标记 Buff 的剩余时间）。</summary>
+        public bool BattleMonitorTalentCooldownOverlayEnabled { get; set; } = true;
+
+        /// <summary>遮罩：赛季天赋CD（实时抓包中赛季刻痕冷却标记 Buff 的剩余时间）。</summary>
+        public bool BattleMonitorSeasonCooldownOverlayEnabled { get; set; } = true;
+
+        /// <summary>遮罩：S5 赛季刻痕（8 个刻痕的层数 / 触发 / 掉层 / 冷却倒计时，全部来自实时抓包）。</summary>
+        public bool BattleMonitorSeasonMarkOverlayEnabled { get; set; } = true;
+
+        /// <summary>赛季刻痕遮罩中未勾选（隐藏）的刻痕 CoreId 列表（逗号分隔）；null 或空 = 默认全部显示。</summary>
+        public string? BattleMonitorSeasonMarkHiddenCoreIds { get; set; }
+
+        /// <summary>冷却监控中取消勾选的 BuffID 列表（逗号分隔）；null 或空 = 全部默认勾选。</summary>
+        public string? BattleMonitorCooldownHiddenBuffIds { get; set; }
+
+        /// <summary>遮罩文字/整体缩放倍率（0.8~1.5），默认 1.0；由顶部「遮罩文字大小」滑块调节。</summary>
+        public double BattleMonitorOverlayTextScale { get; set; } = 1.0;
+
+        public double? BattleMonitorCooldownOverlayX { get; set; }
+        public double? BattleMonitorCooldownOverlayY { get; set; }
+
+        public double? BattleMonitorSeasonMarkOverlayX { get; set; }
+        public double? BattleMonitorSeasonMarkOverlayY { get; set; }
+
+        // ───────────── 冒险索引 · 任务追踪 ─────────────
+
+        /// <summary>任务追踪设置：主界面按住 V 键追踪时长、主界面轮询间隔。</summary>
+        public TrustStar.Models.AdventureIndex.QuestTrackingConfig QuestTracking { get; set; } = new();
+
         // ───────────── 实时触发（自动剧情 + 不稳定空间）─────────────
 
         /// <summary>自动剧情：识别到 but_pass.bmp 时按 ESC 跳过对话。</summary>
@@ -297,6 +376,15 @@ namespace TrustStar.Models
 
         /// <summary>不稳定空间入口触发半径（XZ 平面，覆盖抓包全部 110 个可触发点并留余量）。</summary>
         public double RealtimeEntranceRadius { get; set; } = 3.5;
+
+        /// <summary>自动 C 本：通过抓包获取副本读秒与开场通知，开场瞬间自动按人物面板键打开/关闭人物页（默认关闭，避免升级后自动按键）。</summary>
+        public bool RealtimeDungeonOpeningEnabled { get; set; } = false;
+
+        /// <summary>自动 C 本人物面板键：A–Z、0–9、F1–F12 共 48 个单键，默认 C；脚本不会修改游戏键位。</summary>
+        public string RealtimeDungeonOpeningKey { get; set; } = DungeonOpeningKeyCatalog.DefaultKey;
+
+        /// <summary>自动 C 本首按延迟（毫秒，0–400，默认 0）；修改后从下次读秒生效。</summary>
+        public int RealtimeDungeonOpeningFirstDelayMs { get; set; } = 0;
 
         public const string RealtimeNotForegroundPause = "暂停等待";
         public const string RealtimeNotForegroundActivate = "临时置顶";
@@ -338,6 +426,15 @@ namespace TrustStar.Models
 
         /// <summary>刷经验模式执行次数（默认 0 = 无限循环）。</summary>
         public int YiciyuanExpRunCount { get; set; } = 0;
+
+        /// <summary>在游戏窗口内显示异次元惩戒状态遮罩（活动名 / 当前执行策略 / 当前执行进度），默认开启。</summary>
+        public bool YiciyuanOverlayEnabled { get; set; } = true;
+
+        /// <summary>异次元惩戒状态遮罩自定义位置 X（相对游戏客户区左上角，DIP）；null = 默认贴客户区右边。</summary>
+        public double? YiciyuanOverlayX { get; set; }
+
+        /// <summary>异次元惩戒状态遮罩自定义位置 Y（相对游戏客户区左上角，DIP）；null = 默认顶部偏移。</summary>
+        public double? YiciyuanOverlayY { get; set; }
 
         // ───────────── 桌面分身 ─────────────
 

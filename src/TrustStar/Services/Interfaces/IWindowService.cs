@@ -11,17 +11,28 @@ namespace TrustStar.Services.Interfaces
         bool ShowMirrorDisclaimerDialog();
         string? ShowMirrorCdkInputDialog();
         void ShowMainWindow();
+        void HideMainWindow();
+        void ExitApplication();
 
         /// <summary>打开「关于 TrustStar」窗口（移植自 TrustSP 设置页）。</summary>
         void ShowAboutWindow();
 
         /// <summary>打开字体包下载进度窗口（移植自 TrustSP 设置页）。</summary>
         void ShowFontDownloadDialog(ViewModels.FontDownloadWindowViewModel viewModel);
-        void ShowPlayerDetailWindow(PlayerStatData player);
+        void ShowPlayerDetailWindow(PlayerStatData player, RankingMetric metric, int rank);
         void ShowRankingWindow();
+
+        /// <summary>打开独立战斗历史窗口（排行顶栏「历史」入口）：查看已保存的场地 ID / Boss 名 / 玩家数据。</summary>
+        void ShowBattleHistoryWindow();
 
         /// <summary>打开独立的模组计算器窗口（不挂 Owner，作为顶层窗口存在并显示任务栏按钮）。</summary>
         void ShowModuleCalculatorWindow();
+
+        /// <summary>
+        /// 打开「战斗监控台」独立窗口（工具箱「战斗监控台」卡片直接进入）：
+        /// 信息面板（人物属性 / 职业流派）、Buff 监控、技能监控、赛季因子监控、副本监控（队友列表 / 敌人技能倒计时）。
+        /// </summary>
+        void ShowPersonalPanelWindow();
 
         void ShowCapturePreviewWindow(ViewModels.CaptureEngineViewModel viewModel);
         void CloseCapturePreviewWindow();

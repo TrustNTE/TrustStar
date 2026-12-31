@@ -1,5 +1,7 @@
 using System.Text;
 using TrustStar.Models;
+using TrustStar.Models.AdventureIndex;
+using TrustStar.Models.PlayerState;
 using TrustStar.Services.Implementations;
 using TrustStar.Services.Interfaces;
 using ZstdSharp;
@@ -36,8 +38,13 @@ namespace TrustStar.Services.Protocol
         private const int MethodShowMessage = 0x08;
         private const int MethodSyncContainerData = 0x15;
         private const int MethodSyncContainerDirtyData = 0x16;
+        private const int MethodSyncDungeonData = 0x17;
+        private const int MethodSyncDungeonDirtyData = 0x18;
         private const int MethodSyncNearDeltaInfo = 0x2d;
         private const int MethodSyncToMeDeltaInfo = 0x2e;
+        private const int MethodQuestAccepted = 0x4b;
+        private const int MethodQuestStepChanged = 0x4c;
+        private const int MethodQuestCompleted = 0x4e;
 
         private readonly DpsStatistics _stats;
         private readonly ILogService _log;
@@ -54,6 +61,20 @@ namespace TrustStar.Services.Protocol
         private bool _hasSelfSceneBasicId;
         private bool _hasSelfSceneUuid;
         private bool _hasSelfSceneChannel;
+
+        // 自身人物属性累计（个人面板 · 信息面板用）：0x03 SyncSceneInfo 的 self.attrs 全量替换（约 200 条，
+        // FightAttrTable 里 IsSyncMe=true 的暴击/暴击伤害等都在里面），0x2e 自身 delta 里的属性增量按 attrId 合并。
+        private readonly object _selfAttrGate = new();
+        private readonly Dictionary<int, byte[]> _selfAttrs = new();
+        /// <summary>最近一次对外发出的自身属性快照；窗口打开时用 GetSelfAttributesSnapshot 立刻回填，不用等下一条 0x03。</summary>
+        private SelfAttributesSnapshot _lastSelfAttrsSnapshot = SelfAttributesSnapshot.Empty;
+        // 角色配置快照（0x15 CharSerialize：意志 / 技能栏 / 天赋 / 心相仪 / 映痕）
+        private readonly object _loadoutGate = new();
+        private CharacterLoadoutSnapshot _lastLoadoutSnapshot = CharacterLoadoutSnapshot.Empty;
+        /// <summary>不属于人物属性的自身属性：名字(1)、坐标/朝向(52/53)、场景属性(340~343)，不纳入人物属性快照。</summary>
+        private static readonly HashSet<int> NonFightSelfAttrIds = new() { AttrName, AttrPosition, AttrForwardPoint, AttrSceneName, AttrSceneBasicId, AttrSceneUuid, AttrSceneChannel };
+        /// <summary>0x03 全量属性到达时写一条 DEBUG 明细，方便核对暴击 / 暴击伤害等关键属性是否真的下发。</summary>
+        private static readonly int[] KeySelfAttrIdsForLog = { 11110, 11710, 12510, 12520, 12740, 11320, 11330 };
 
         // Boss 等非玩家实体的读条状态：属性增量只带变化字段，这里按实体 UUID 累积成完整状态再对外发事件
         private sealed class EnemyEntityState
@@ -78,6 +99,18 @@ namespace TrustStar.Services.Protocol
 
         /// <summary>场景服 0x15 SyncContainerData 原始字节（已解压）。在抓包线程触发。</summary>
         public event Action<byte[]>? SyncContainerDataReceived;
+
+        /// <summary>场景服 0x16 SyncContainerDirtyData 原始字节（已解压）。在抓包线程触发，订阅方不得阻塞。</summary>
+        public event Action<byte[]>? SyncContainerDirtyDataReceived;
+
+        /// <summary>场景服 0x4b 新任务加入。在抓包线程触发。</summary>
+        public event Action<QuestAcceptedEvent>? QuestAccepted;
+
+        /// <summary>场景服 0x4c 任务步骤切换。在抓包线程触发。</summary>
+        public event Action<QuestStepChangedEvent>? QuestStepChanged;
+
+        /// <summary>场景服 0x4e 任务完成。在抓包线程触发。</summary>
+        public event Action<QuestCompletedEvent>? QuestCompleted;
 
         /// <summary>场景服 0x05 传送通知（异次元惩戒进场 295 / 出场 298，带落点坐标）。在抓包线程触发。</summary>
         public event Action<TeleportNoticeEvent>? TeleportNoticeReceived;
@@ -106,6 +139,12 @@ namespace TrustStar.Services.Protocol
         /// <summary>自身实体的场景属性变化（attr 340/341/342/343）。在抓包线程触发。</summary>
         public event Action<SelfSceneInfo>? SelfSceneUpdated;
 
+        /// <summary>自身人物属性快照（0x03 SyncSceneInfo 的 self.attrs 全量 + 0x2e 自身 delta 增量；暴击/暴击伤害等）。在抓包线程触发。</summary>
+        public event Action<SelfAttributesSnapshot>? SelfAttributesUpdated;
+
+        /// <summary>角色配置快照（0x15 SyncContainerData：意志 / 技能栏 / 天赋 / 心相仪 / 映痕）。在抓包线程触发。</summary>
+        public event Action<CharacterLoadoutSnapshot>? CharacterLoadoutUpdated;
+
         /// <summary>其他玩家实体（type=10，uuid≠自己）的观测：0x06 近邻快照 / 0x2d 增量。在抓包线程触发。</summary>
         public event Action<OtherPlayerObservedEvent>? OtherPlayerObserved;
 
@@ -121,6 +160,9 @@ namespace TrustStar.Services.Protocol
         /// <summary>TeamNtf 队员确认/取消结果。在抓包线程触发。</summary>
         public event Action<TeamVoteResultEvent>? TeamVoteResultReceived;
 
+        /// <summary>场景服副本流程通知（0x17 / 0x18 与 0x03 场景重置）。在抓包线程触发，订阅方不得阻塞。</summary>
+        public event Action<DungeonFlowEvent>? DungeonFlowUpdated;
+
         public PacketProcessor(DpsStatistics stats, ILogService log)
         {
             _stats = stats;
@@ -134,7 +176,41 @@ namespace TrustStar.Services.Protocol
             _currentUserUuid = 0;
             _stats.CurrentPlayerUid = null;
             lock (_enemyGate) _enemyStates.Clear();
+            ResetSelfAttrs();
+            ResetLoadout();
             ResetSelfSceneContext();
+        }
+
+        /// <summary>清空已缓存的角色配置快照，并通知订阅方回到等待 0x15 状态（抓包清空时调用）。</summary>
+        private void ResetLoadout()
+        {
+            lock (_loadoutGate) _lastLoadoutSnapshot = CharacterLoadoutSnapshot.Empty;
+            try { CharacterLoadoutUpdated?.Invoke(CharacterLoadoutSnapshot.Empty); }
+            catch (Exception ex) { LogEventHandlerError("CharacterLoadout", ex); }
+        }
+
+        /// <summary>最近一次角色配置快照（还没收到 0x15 或抓包已清空时为空快照）；战斗监控台打开时立刻回填。</summary>
+        public CharacterLoadoutSnapshot GetCharacterLoadoutSnapshot()
+        {
+            lock (_loadoutGate) return _lastLoadoutSnapshot;
+        }
+
+        /// <summary>清空已累计的自身人物属性，并通知订阅方回到「等待自身属性包」状态（抓包清空时调用）。</summary>
+        private void ResetSelfAttrs()
+        {
+            lock (_selfAttrGate)
+            {
+                _selfAttrs.Clear();
+                _lastSelfAttrsSnapshot = SelfAttributesSnapshot.Empty;
+            }
+            try { SelfAttributesUpdated?.Invoke(SelfAttributesSnapshot.Empty); }
+            catch (Exception ex) { LogEventHandlerError("SelfAttributes", ex); }
+        }
+
+        /// <summary>最近一次自身人物属性快照（还没收到 0x03 时返回空快照）；个人面板打开时用来立刻回填当前人物属性。</summary>
+        public SelfAttributesSnapshot GetSelfAttributesSnapshot()
+        {
+            lock (_selfAttrGate) return _lastSelfAttrsSnapshot;
         }
 
         /// <summary>清空已累计的自身场景属性，换场景后等待新场景的首包属性重新建立状态。</summary>
@@ -157,6 +233,13 @@ namespace TrustStar.Services.Protocol
                 _hasSelfSceneUuid = false;
                 _hasSelfSceneChannel = false;
             }
+            RaiseDungeonFlowEvent(new DungeonFlowEvent { Kind = DungeonFlowKind.SceneReset });
+        }
+
+        private void RaiseDungeonFlowEvent(DungeonFlowEvent evt)
+        {
+            try { DungeonFlowUpdated?.Invoke(evt); }
+            catch (Exception ex) { LogEventHandlerError("DungeonFlow", ex); }
         }
 
         private static string ServiceDisplayName(ulong serviceUuid) => serviceUuid switch
@@ -193,8 +276,13 @@ namespace TrustStar.Services.Protocol
                 MethodShowMessage => "ShowMessage",
                 MethodSyncContainerData => "SyncContainerData",
                 MethodSyncContainerDirtyData => "SyncContainerDirtyData",
+                MethodSyncDungeonData => "SyncDungeon",
+                MethodSyncDungeonDirtyData => "SyncDungeonDirtyData",
                 MethodSyncNearDeltaInfo => "SyncNearDeltaInfo",
                 MethodSyncToMeDeltaInfo => "SyncToMeDeltaInfo",
+                MethodQuestAccepted => "QuestAccepted",
+                MethodQuestStepChanged => "QuestStepChanged",
+                MethodQuestCompleted => "QuestCompleted",
                 _ => "Unknown"
             };
         }
@@ -346,8 +434,13 @@ namespace TrustStar.Services.Protocol
                 case MethodShowMessage: ProcessShowMessage(payload); break;
                 case MethodSyncContainerData: ProcessSyncContainerData(payload); break;
                 case MethodSyncContainerDirtyData: ProcessSyncContainerDirtyData(payload); break;
+                case MethodSyncDungeonData: ProcessSyncDungeonData(payload); break;
+                case MethodSyncDungeonDirtyData: ProcessSyncDungeonDirtyData(payload); break;
                 case MethodSyncNearDeltaInfo: ProcessSyncNearDeltaInfo(payload); break;
                 case MethodSyncToMeDeltaInfo: ProcessSyncToMeDeltaInfo(payload); break;
+                case MethodQuestAccepted: ProcessQuestAccepted(payload); break;
+                case MethodQuestStepChanged: ProcessQuestStepChanged(payload); break;
+                case MethodQuestCompleted: ProcessQuestCompleted(payload); break;
                 default:
                     _log.LogPacket($"跳过未知 Notify method=0x{methodId:X} len={payload.Length} payload={HexPreview(payload)}");
                     break;
@@ -463,8 +556,8 @@ namespace TrustStar.Services.Protocol
 
         /// <summary>
         /// 场景服 Notify method 0x03：场景全量同步（切图 / 回到大世界 / 场景重载时下发）。
-        /// field1 是场景属性（340 场景名 / 341 场景基础 ID / 342 场景实例 UUID / 343 分线），
-        /// field2 是自身实体全量属性（含 attr 52 坐标、attr 53 朝向、场景属性等）。
+        /// 消息体（旧格式直接、新格式多包一层 field1）里的 field1 是场景属性（340 场景名 / 341 场景基础 ID / 342 场景实例 UUID / 343 分线），
+        /// field2 是自身实体全量属性（含 attr 52 坐标、attr 53 朝向）。
         /// 注意：其他地图切到游星岛后 0x2e 不会带场景属性，场景/坐标就靠这里的全量同步刷新。
         /// </summary>
         private void ProcessSyncSceneInfo(byte[] payload)
@@ -478,6 +571,18 @@ namespace TrustStar.Services.Protocol
                 return;
             }
             _log.LogPacket($"SyncSceneInfo sceneAttrs={info.SceneAttrs?.Attrs.Count ?? 0} self={(info.Self != null ? $"uuid={info.Self.Uuid} type={info.Self.EntType} attrs={info.Self.Attrs?.Attrs.Count ?? 0}" : "无")}");
+            // 场景全量同步（切图 / 重新进本）：清空副本读秒与开场状态
+            RaiseDungeonFlowEvent(new DungeonFlowEvent { Kind = DungeonFlowKind.SceneReset });
+            if (info.SceneAttrs != null && info.SceneAttrs.Attrs.Count > 0)
+            {
+                var attrParts = new List<string>(info.SceneAttrs.Attrs.Count);
+                foreach (var attr in info.SceneAttrs.Attrs)
+                {
+                    byte[] raw = attr.RawData ?? Array.Empty<byte>();
+                    attrParts.Add($"id={attr.Id} len={raw.Length} hex={HexPreview(raw)}");
+                }
+                _log.LogDebug($"[PROTO] SyncSceneInfo 场景属性明细：{string.Join(" | ", attrParts)}");
+            }
 
             if (info.SceneAttrs != null)
                 ExtractSelfSceneFromAttrs(info.SceneAttrs);
@@ -493,10 +598,58 @@ namespace TrustStar.Services.Protocol
                 }
                 // 自身实体的场景属性 / 坐标与 0x2e 同一份格式，复用同一套处理（同一份属性只通知一次）
                 ExtractSelfSceneFromAttrs(info.Self.Attrs);
+                // 0x03 的自身属性集合是全量人物属性（暴击 / 暴击伤害 / 生命 / 攻击等），整包替换后发给个人面板
+                RecordSelfAttrs(info.Self.Uuid, info.Self.Attrs, fullReplace: true);
                 var selfDelta = new AoiSyncDelta { Uuid = info.Self.Uuid, Attrs = info.Self.Attrs };
                 ProcessAoiSyncDelta(selfDelta);
                 ExtractSelfPose(selfDelta);
             }
+        }
+
+        /// <summary>
+        /// 场景服 Notify method 0x17 SyncDungeon（2026-12-31 C本.pcapng 实测）：
+        /// 外层 field1 → 内层 field1 scene_id（varint） + field2 FlowInfo{1 phase, 3 ready_s, 4 play_s}。
+        /// 解码失败只记 DEBUG，不影响其他抓包功能。
+        /// </summary>
+        private void ProcessSyncDungeonData(byte[] payload)
+        {
+            if (!DungeonFlowDecoder.TryDecodeFullSync(payload, out DungeonFlowDecodeResult decoded))
+            {
+                _log.LogDebug($"[PROTO] SyncDungeon 解码失败，已忽略：{decoded.Error} len={payload.Length}");
+                _log.LogPacket($"SyncDungeon 解码失败 len={payload.Length} payload={HexPreview(payload)}");
+                return;
+            }
+            _log.LogDebug($"[PROTO] SyncDungeon scene={decoded.SceneId} phase={decoded.Phase?.ToString() ?? "-"} ready={decoded.ReadySeconds?.ToString() ?? "-"} play={decoded.PlaySeconds?.ToString() ?? "-"}");
+            RaiseDungeonFlowEvent(new DungeonFlowEvent
+            {
+                Kind = DungeonFlowKind.FullSync,
+                SceneId = decoded.SceneId,
+                Phase = decoded.Phase,
+                ReadySeconds = decoded.ReadySeconds,
+                PlaySeconds = decoded.PlaySeconds
+            });
+        }
+
+        /// <summary>
+        /// 场景服 Notify method 0x18 SyncDungeonDirtyData：容器增量里偶尔带 FlowInfo（读秒 / 开场），
+        /// 大多是与副本流程无关的容器字段，解码成功但没有 phase 时直接忽略，不触发事件。
+        /// </summary>
+        private void ProcessSyncDungeonDirtyData(byte[] payload)
+        {
+            if (!DungeonFlowDecoder.TryDecodeDirty(payload, out DungeonFlowDecodeResult decoded))
+            {
+                _log.LogDebug($"[PROTO] SyncDungeonDirtyData 解码失败，已忽略：{decoded.Error} len={payload.Length}");
+                return;
+            }
+            if (!decoded.HasFlow) return;
+            _log.LogDebug($"[PROTO] SyncDungeonDirtyData phase={decoded.Phase} ready={decoded.ReadySeconds?.ToString() ?? "-"} play={decoded.PlaySeconds?.ToString() ?? "-"}");
+            RaiseDungeonFlowEvent(new DungeonFlowEvent
+            {
+                Kind = DungeonFlowKind.Dirty,
+                Phase = decoded.Phase,
+                ReadySeconds = decoded.ReadySeconds,
+                PlaySeconds = decoded.PlaySeconds
+            });
         }
 
         private void ProcessTeleportNotice(byte[] payload)
@@ -730,9 +883,13 @@ namespace TrustStar.Services.Protocol
         private void ProcessAoiSyncDelta(AoiSyncDelta delta)
         {
             if (delta.Uuid == 0) return;
-            // 自身场景属性偶尔会跟在 0x2d / 0x06 的自身实体里，统一在这里兜底提取
+            // 自身场景属性偶尔会跟在 0x2d / 0x06 的自身实体里，统一在这里兜底提取；
+            // 其中属于人物属性的条目（暴击 / 暴击伤害 / 生命等）同时合并进个人面板的自身属性快照
             if (_currentUserUuid != 0 && delta.Uuid == _currentUserUuid)
+            {
                 ExtractSelfSceneFromAttrs(delta.Attrs);
+                RecordSelfAttrs(delta.Uuid, delta.Attrs, fullReplace: false);
+            }
             bool isTargetPlayer = IsUuidPlayer(delta.Uuid);
             long targetUid = delta.Uuid >> 16;
 
@@ -750,7 +907,7 @@ namespace TrustStar.Services.Protocol
                 long hostUuid = buff.HostUuid != 0 ? buff.HostUuid : delta.Uuid;
                 if (!IsUuidPlayer(hostUuid)) continue;
                 long hostUid = hostUuid >> 16;
-                _stats.ApplyBuffEffect(hostUid, buff.Type, buff.BuffUuid, buff.BuffId);
+                int resolvedBuffId = _stats.ApplyBuffEffect(hostUid, buff.Type, buff.BuffUuid, buff.BuffId, out bool buffRemoved);
                 if (buff.BuffId > 0) _stats.AddBuffHint(hostUid, buff.BuffId);
                 try
                 {
@@ -759,7 +916,9 @@ namespace TrustStar.Services.Protocol
                         HostUid = hostUid,
                         Type = buff.Type,
                         BuffUuid = buff.BuffUuid,
-                        BuffId = buff.BuffId,
+                        BuffId = buff.BuffId > 0 ? buff.BuffId : resolvedBuffId,
+                        IsRemoved = buffRemoved,
+                        SourceUid = buff.SourceUuid > 0 ? buff.SourceUuid >> 16 : 0,
                         TriggerTime = buff.TriggerTime
                     });
                 }
@@ -778,6 +937,8 @@ namespace TrustStar.Services.Protocol
                 if (attackerUuid == 0) continue;
                 bool isAttackerPlayer = IsUuidPlayer(attackerUuid);
                 long attackerUid = attackerUuid >> 16;
+                // 队友的意志不随社交资料下发，但意志技能造成伤害/治疗时 owner_id 就是意志技能 ID
+                if (isAttackerPlayer) _stats.RecordWillSkillUse(attackerUid, skillId);
 
                 long damage = dmg.HasValue ? dmg.Value : (dmg.HasLuckyValue ? dmg.LuckyValue : 0);
                 if (damage == 0) continue;
@@ -791,11 +952,11 @@ namespace TrustStar.Services.Protocol
                 {
                     if (isHeal)
                     {
-                        if (isAttackerPlayer) _stats.AddHealing(attackerUid, skillId, damage, isCrit, isLucky);
+                        if (isAttackerPlayer) _stats.AddHealing(attackerUid, targetUid, skillId, damage, isCrit, isLucky);
                     }
                     else
                     {
-                        _stats.AddTakenDamage(targetUid, damage);
+                        _stats.AddTakenDamage(targetUid, attackerUid, skillId, damage, hpLessen, isCrit, dmg.IsDead);
                         // 敌方实体（Boss/召唤体）打向玩家的伤害里，owner_id 是 BuffID 的就是给这名玩家上的 Debuff（普通技能伤害 owner_id 是技能 ID）
                         if (!isAttackerPlayer)
                         {
@@ -819,7 +980,8 @@ namespace TrustStar.Services.Protocol
                         _stats.AddDamage(attackerUid, skillId, damage, isCrit, isLucky, hpLessen);
                 }
 
-                _log.LogPacket($"{(isHeal ? "治疗" : "伤害")} src={attackerUid} tgt={targetUid} skill={skillId} value={damage} crit={isCrit} lucky={isLucky} hpLessen={hpLessen}");
+                if (_log.PacketEnabled)
+                    _log.LogPacket($"{(isHeal ? "治疗" : "伤害")} src={attackerUid} tgt={targetUid} skill={skillId} value={damage} crit={isCrit} lucky={isLucky} hpLessen={hpLessen} dead={dmg.IsDead}");
             }
         }
 
@@ -871,7 +1033,10 @@ namespace TrustStar.Services.Protocol
                     ApplyPlayerAttrs(playerUid, entity.Attrs);
                     RaiseOtherPlayerObserved(entity.Uuid, entity.Attrs);
                     if (_currentUserUuid != 0 && entity.Uuid == _currentUserUuid)
+                    {
                         ExtractSelfSceneFromAttrs(entity.Attrs);
+                        RecordSelfAttrs(entity.Uuid, entity.Attrs, fullReplace: false);
+                    }
                 }
                 else
                 {
@@ -1016,6 +1181,10 @@ namespace TrustStar.Services.Protocol
                         var name = DecodeAttrString(attr.RawData);
                         if (!string.IsNullOrEmpty(name)) _stats.SetName(playerUid, name);
                         break;
+                    case AttrCastSkillId:
+                        int castSkillId = DecodeAttrInt32(attr.RawData);
+                        if (castSkillId > 0) _stats.RecordWillSkillUse(playerUid, castSkillId);
+                        break;
                     case AttrProfessionId:
                         int professionId = DecodeAttrInt32(attr.RawData);
                         // 场景实体属性是当前实时职业，优先级高于可能滞后的队伍社交快照
@@ -1033,6 +1202,64 @@ namespace TrustStar.Services.Protocol
             }
         }
 
+        /// <summary>
+        /// 记录自身人物属性（个人面板 · 信息面板用）：fullReplace=true 时整包替换（0x03 SyncSceneInfo 的自身全量属性），
+        /// false 时按 attrId 合并（0x2e / 0x06 自身实体里出现的属性增量）。
+        /// 坐标 / 朝向 / 场景属性 / 名字不纳入；有变化才对外发一次新的不可变快照。
+        /// </summary>
+        private void RecordSelfAttrs(long selfUuid, AttrCollection? attrs, bool fullReplace)
+        {
+            if (attrs == null || attrs.Attrs.Count == 0) return;
+
+            SelfAttributesSnapshot? snapshot = null;
+            lock (_selfAttrGate)
+            {
+                bool changed = fullReplace;
+                if (fullReplace) _selfAttrs.Clear();
+                foreach (var attr in attrs.Attrs)
+                {
+                    if (attr.Id == 0) continue;
+                    if (attr.RawData == null || attr.RawData.Length == 0)
+                    {
+                        // 服务端用空值清除属性（例如下车时清空骑乘相关属性）；必须删除旧值并发布新快照
+                        if (_selfAttrs.Remove(attr.Id)) changed = true;
+                        continue;
+                    }
+                    if (NonFightSelfAttrIds.Contains(attr.Id)) continue;
+                    if (_selfAttrs.TryGetValue(attr.Id, out byte[]? old) && old.AsSpan().SequenceEqual(attr.RawData)) continue;
+                    _selfAttrs[attr.Id] = attr.RawData;
+                    changed = true;
+                }
+                if (!changed) return;
+
+                var values = new Dictionary<int, byte[]>(_selfAttrs.Count);
+                foreach (var kv in _selfAttrs) values[kv.Key] = kv.Value;
+                snapshot = new SelfAttributesSnapshot
+                {
+                    PlayerUuid = selfUuid,
+                    UpdatedAt = DateTimeOffset.Now,
+                    Values = values
+                };
+                _lastSelfAttrsSnapshot = snapshot;
+            }
+
+            if (fullReplace) LogSelfAttrPreview(snapshot);
+            try { SelfAttributesUpdated?.Invoke(snapshot); }
+            catch (Exception ex) { LogEventHandlerError("SelfAttributes", ex); }
+        }
+
+        /// <summary>0x03 全量属性到达时在 PKT 通道写一条关键属性明细（暴击 / 暴击伤害等原始值），便于核对字段与万分比换算。</summary>
+        private void LogSelfAttrPreview(SelfAttributesSnapshot snapshot)
+        {
+            var parts = new List<string>(KeySelfAttrIdsForLog.Length);
+            foreach (int id in KeySelfAttrIdsForLog)
+            {
+                if (snapshot.Values.TryGetValue(id, out byte[]? raw) && raw.Length > 0)
+                    parts.Add($"{id}={DecodeAttrInt32(raw)}");
+            }
+            _log.LogPacket($"SyncSceneInfo 自身人物属性 {snapshot.Count} 条，关键属性明细：{string.Join(" ", parts)}");
+        }
+
         private void ProcessSyncContainerData(byte[] payload)
         {
             try { SyncContainerDataReceived?.Invoke(payload); }
@@ -1046,6 +1273,23 @@ namespace TrustStar.Services.Protocol
             // 自己的 profession_list.cur_profession_id 是实时职业，作为权威来源
             if (info.CurProfessionId != 0) _stats.SetProfession(info.CharId, info.CurProfessionId, fromEntity: true);
             if (info.HasStageCfgId) _stats.SetStageCfgId(info.CharId, info.StageCfgId, info.CurProfessionId);
+
+            var loadout = info.Loadout;
+            if (loadout.HasData)
+            {
+                // 槽位 7=奥义意志、8=绝技意志（联动同样落在这两个槽位）；这是自己精确携带的意志
+                var equippedWillIds = new List<int>(2);
+                foreach (int slotId in new[] { 7, 8 })
+                {
+                    var slot = loadout.Slots.FirstOrDefault(s => s.SlotId == slotId);
+                    if (slot != null && slot.SkillId > 0) equippedWillIds.Add(slot.SkillId);
+                }
+                if (equippedWillIds.Count > 0) _stats.SetEquippedWills(info.CharId, equippedWillIds);
+
+                lock (_loadoutGate) _lastLoadoutSnapshot = loadout;
+                try { CharacterLoadoutUpdated?.Invoke(loadout); }
+                catch (Exception ex) { LogEventHandlerError("CharacterLoadout", ex); }
+            }
         }
 
         /// <summary>社交资料推送：一次补齐自己以及队伍列表里全部队友的名字、职业、流派阶段、巡游强度、能力评分。</summary>
@@ -1109,8 +1353,55 @@ namespace TrustStar.Services.Protocol
             _stats.SetName(sender.Uid, sender.Name);
         }
 
+        private void ProcessQuestAccepted(byte[] payload)
+        {
+            if (!QuestProtoDecoder.TryDecodeQuestAccepted(payload, out var evt))
+            {
+                _log.LogDebug($"[PROTO] QuestAccepted 解码失败，已忽略 len={payload.Length}");
+                _log.LogPacket($"QuestAccepted 解码失败 len={payload.Length} payload={HexPreview(payload)}");
+                return;
+            }
+            _log.LogPacket($"QuestAccepted questId={evt.QuestId}");
+            _log.LogDebug($"[PROTO] 新任务加入 questId={evt.QuestId}");
+            try { QuestAccepted?.Invoke(evt); }
+            catch (Exception ex) { LogEventHandlerError("QuestAccepted", ex); }
+        }
+
+        private void ProcessQuestStepChanged(byte[] payload)
+        {
+            if (!QuestProtoDecoder.TryDecodeQuestStepChanged(payload, out var evt))
+            {
+                _log.LogDebug($"[PROTO] QuestStepChanged 解码失败，已忽略 len={payload.Length}");
+                _log.LogPacket($"QuestStepChanged 解码失败 len={payload.Length} payload={HexPreview(payload)}");
+                return;
+            }
+            _log.LogPacket($"QuestStepChanged questId={evt.QuestId} oldStep={evt.OldStepId} newStep={evt.NewStepId}");
+            _log.LogDebug($"[PROTO] 任务步骤切换 questId={evt.QuestId} {evt.OldStepId} → {evt.NewStepId}");
+            try { QuestStepChanged?.Invoke(evt); }
+            catch (Exception ex) { LogEventHandlerError("QuestStepChanged", ex); }
+        }
+
+        private void ProcessQuestCompleted(byte[] payload)
+        {
+            if (!QuestProtoDecoder.TryDecodeQuestCompleted(payload, out var evt))
+            {
+                _log.LogDebug($"[PROTO] QuestCompleted 解码失败，已忽略 len={payload.Length}");
+                _log.LogPacket($"QuestCompleted 解码失败 len={payload.Length} payload={HexPreview(payload)}");
+                return;
+            }
+            _log.LogPacket($"QuestCompleted questId={evt.QuestId}");
+            _log.LogDebug($"[PROTO] 任务完成 questId={evt.QuestId}");
+            try { QuestCompleted?.Invoke(evt); }
+            catch (Exception ex) { LogEventHandlerError("QuestCompleted", ex); }
+        }
+
         private void ProcessSyncContainerDirtyData(byte[] payload)
         {
+            // 0x16 原始脏容器先转发给需要的模块（任务追踪只解析小端全量任务列表，不阻塞抓包线程）；
+            // 与当前玩家 UID 无关，必须在 UID 尚未识别时也转发。
+            try { SyncContainerDirtyDataReceived?.Invoke(payload); }
+            catch (Exception ex) { LogEventHandlerError("SyncContainerDirtyData", ex); }
+
             if (_currentUserUuid == 0) return;
             var buffer = DecodeSyncContainerDirtyBuffer(payload);
             if (buffer == null || buffer.Length < 8) return;
