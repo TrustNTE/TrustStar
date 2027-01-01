@@ -1,7 +1,7 @@
 {
   "version": "0.0.14",
   "release_note": "版本 v0.0.14 更新\n1. 全新界面：重做设置页、个人面板、排行窗口与主界面布局，统一使用项目内消息弹窗\n2. 冒险索引新增不稳定空间筛选器：实时抓包匹配副本，至少勾选 2 个副本后启动筛选，支持通关计数与赛季商店购买\n3. 任务追踪升级：补齐全量任务表与目标坐标，支持 S5、支线与隐藏任务，按住 V 追踪；击败/破坏类步骤自动处理离开载具与自动战斗切换\n4. 战斗监控台增强：新增关键触发监控遮罩，负面 Debuff 按实时抓包动态识别并同步替换，赛季刻痕只显示当前携带项\n5. 修复任务追踪、战斗统计与界面细节问题，同步更新文档与自动更新配置",
-  "download_url_template": "https://github.com/TrustNTE/TrustStar/releases/download/v{version}/TrustStar_v{version}.zip",
+  "download_url_template": "https://cnb.cool/TrustNTE/TrustStar/-/releases/download/v{version}/TrustStar_v{version}.zip",
   "cnb_download_url_template": "https://cnb.cool/TrustNTE/TrustStar/-/releases/download/v{version}/TrustStar_v{version}.zip",
   "download_urls": {
     "github": "https://github.com/TrustNTE/TrustStar/releases/download/v{version}/TrustStar_v{version}.zip",
@@ -13,5 +13,9 @@
     "0.0.12": "2d0ef066a894ab08510221df84b578a0179bd1c99acab2fa57de811a8d33ac97",
     "0.0.13": "543c99941dc6d7b4beba540bf72ad10620f7c0e4ec3fc2b5007c5e9f4220d9b1",
     "0.0.14": "11ce300bace341f503fc405c06510fba8603a9b6027a625e5b67d8ab5c1eafef"
+  },
+  "manifest": {
+    "url": "https://cnb.cool/TrustNTE/TrustStar/-/git/raw/d80fc9eebbc07dff5be4f2312a24f60daf955a14/files.json",
+    "sha256": "783e9adef290cd9d9ba4ba6b2d664bb2a1a84957ee491775914b58231e09f149"
   }
 }
