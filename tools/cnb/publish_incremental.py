@@ -68,12 +68,44 @@ def github_headers(gh_token=""):
     return h
 
 
+def resolve_github_release_without_api(gh_repo, version=None):
+    """GitHub API 限流时改用网页重定向与 Release 资产直链，避免共享构建机 IP 被限流后发版失败。"""
+    headers = {"User-Agent": "TrustStar-Publisher/1.0"}
+    if version:
+        tag = f"v{version}"
+    else:
+        r = requests.get(f"https://github.com/{gh_repo}/releases/latest", headers=headers, timeout=30, allow_redirects=True)
+        r.raise_for_status()
+        tag = urllib.parse.urlparse(r.url).path.rstrip("/").rsplit("/", 1)[-1]
+        if not tag.startswith("v"):
+            raise SystemExit(f"无法从 GitHub Release 页面解析最新版本号: {r.url}")
+
+    ver = tag.lstrip("vV")
+    base = f"https://github.com/{gh_repo}/releases/download/{tag}"
+    assets = []
+    for name in (f"TrustStar_v{ver}.zip", f"TrustStar-setup-v{ver}.exe"):
+        url = f"{base}/{name}"
+        size = 0
+        try:
+            h = requests.head(url, headers=headers, timeout=30, allow_redirects=True)
+            if h.ok and h.headers.get("content-length"):
+                size = int(h.headers["content-length"])
+        except requests.RequestException:
+            pass
+        assets.append({"name": name, "browser_download_url": url, "size": size})
+    log(f"GitHub API 不可用，改用 Release 直链：{tag}")
+    return {"tag_name": tag, "name": tag, "body": "", "assets": assets}
+
+
 def get_github_release(gh_repo, gh_token, version=None):
     if version:
         url = f"{GITHUB_API}/repos/{gh_repo}/releases/tags/v{version}"
     else:
         url = f"{GITHUB_API}/repos/{gh_repo}/releases/latest"
     r = requests.get(url, headers=github_headers(gh_token), timeout=30)
+    if r.status_code in (403, 429):
+        log(f"GitHub API 返回 HTTP {r.status_code}，切换 Release 直链模式")
+        return resolve_github_release_without_api(gh_repo, version)
     r.raise_for_status()
     return r.json()
 
