@@ -60,3 +60,7 @@ __pycache__/
 .codex/
 .workbuddy/
 .gork/
+
+# 本地开发说明文档，仅保留在本机，不同步到仓库
+/AGENTS.md
+/PROJECT_REUSE_GUIDE.md
