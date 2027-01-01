@@ -14,6 +14,17 @@ namespace TrustStar.Services.Implementations
         private const long DeathDedupWindowMs = 2000;
         private const int MaxDeathsPerUser = 50;
 
+        /// <summary>
+        /// 不改职业 ID、只通过 Buff 替换战斗技能表现的变身意志：
+        /// 暴风龙维鲁德拉（3894）释放「龙威解放」后由 2110202「暴风龙-战斗技能替换」切换技能组，
+        /// 场景实体不会上报独立变身职业，因此用该 Buff 的存续状态驱动流派列显示。
+        /// </summary>
+        private static readonly IReadOnlyDictionary<int, int> SkillReplaceTransformBuffWillIds =
+            new Dictionary<int, int>
+            {
+                [2110202] = 3894,
+            };
+
         private sealed class DeathAgg
         {
             public int Index;
@@ -54,6 +65,10 @@ namespace TrustStar.Services.Implementations
         {
             public string? Name;
             public int ProfessionId;
+            /// <summary>当前变身形态 ID（8 陶洛斯 / 14 露西 / 15 纳兹 / 16 利姆鲁），非 0 时流派列显示变身意志名，基础职业与流派状态保持不变。</summary>
+            public int TemporaryProfessionId;
+            /// <summary>通过战斗技能替换 Buff 进入的变身意志 ID（3894 暴风龙维鲁德拉），非 0 时流派列显示该意志名，基础职业与流派状态保持不变。</summary>
+            public int TemporaryTransformWillId;
             /// <summary>职业来自场景实体实时属性（AttrProfessionId），队友的社交/队伍快照可能还是切职业前的旧值，不能反向覆盖。</summary>
             public bool ProfessionFromEntity;
             /// <summary>当前精确流派所属的职业 ID，用于职业变更后判断流派是否已经过期。</summary>
@@ -431,92 +446,146 @@ namespace TrustStar.Services.Implementations
         }
 
         /// <summary>
-        /// 14 起为联动/玩具的临时变身形态（14 露西、15 纳兹及后续形态），不是玩家基础职业：
-        /// 变身时场景属性会临时上报这些 ID，若当成职业会顶掉神射手/灵魂乐手等真实职业并显示成未知职业。
+        /// 8 为陶洛斯变身形态（ProfessionTable 的 AnimTemplate 为 taurus，技能 1801~1812 均为陶洛斯技能），不是可玩基础职业；
+        /// 14 起为联动变身形态（14 露西、15 纳兹、16 利姆鲁及后续形态）。这些 ID 都不是玩家基础职业，
+        /// 变身时场景属性会临时上报，若当成职业会顶掉神盾骑士等真实职业并显示成未知职业。
         /// </summary>
-        internal static bool IsTemporaryProfession(int professionId) => professionId >= 14;
+        internal static bool IsTemporaryProfession(int professionId) => professionId == 8 || professionId >= 14;
+
+        /// <summary>当前是否处于任意变身形态：变身期间流派列显示变身意志名，基础职业与基础流派状态保持不变。</summary>
+        private static bool IsTransforming(UserAgg u)
+            => u.TemporaryProfessionId != 0 || u.TemporaryTransformWillId != 0;
+
+        /// <summary>流派列显示值：变身期间显示变身意志名（陶洛斯 / 露西 / 纳兹 / 利姆鲁 / 暴风龙维鲁德拉），其余显示基础流派。</summary>
+        private string? GetDisplaySchoolName(UserAgg u)
+        {
+            if (u.TemporaryProfessionId != 0)
+                return _catalog.GetProfessionName(u.TemporaryProfessionId) ?? u.SchoolName;
+            if (u.TemporaryTransformWillId != 0)
+                return _catalog.GetWillSkill(u.TemporaryTransformWillId)?.Name ?? u.SchoolName;
+            return u.SchoolName;
+        }
+
+        /// <summary>把玩家当前的职业、变身流派显示同步到冻结快照中的对应行。</summary>
+        private void ApplyIdentityToFrozenRowLocked(long uid, UserAgg u)
+        {
+            string? professionName = _catalog.GetProfessionName(u.ProfessionId);
+            string? schoolName = GetDisplaySchoolName(u);
+            bool transforming = IsTransforming(u);
+            int schoolId = transforming ? 0 : u.SchoolId;
+            bool schoolInferred = !transforming && u.SchoolInferred;
+            PatchFrozenPlayerLocked(uid, row =>
+            {
+                row.ProfessionId = u.ProfessionId;
+                row.ProfessionName = professionName;
+                row.SchoolName = schoolName;
+                row.SchoolId = schoolId;
+                row.SchoolInferred = schoolInferred;
+            });
+        }
 
         /// <summary>
         /// 写入职业。fromEntity=true 表示来自场景实体实时属性（AttrProfessionId），优先级高于队伍社交资料：
         /// 玩家切换职业后，队伍快照里的 profession_data 可能还是旧职业，不能反向覆盖实时职业。
+        /// 8/14/15/16 分别是陶洛斯 / 露西 / 纳兹 / 利姆鲁变身形态，不覆盖基础职业，仅在流派列显示变身意志名。
         /// </summary>
         public void SetProfession(long uid, int professionId, bool fromEntity = false)
         {
             if (professionId <= 0) return;
             if (IsTemporaryProfession(professionId))
             {
+                // 变身形态以场景实体实时属性为准；社交快照可能滞后，不接收其中的变身职业
+                if (!fromEntity) return;
                 lock (_lock)
                 {
                     var current = GetOrAdd(uid);
-                    string tempName = _catalog.GetProfessionName(professionId) ?? "未知";
+                    string? tempName = _catalog.GetProfessionName(professionId);
+                    if (string.IsNullOrWhiteSpace(tempName))
+                    {
+                        _log.LogPacket($"[DPS] 忽略未知的临时变身职业：{professionId}（UID {uid}，来源={(fromEntity ? "场景实体" : "社交资料")}）");
+                        return;
+                    }
+                    if (current.TemporaryProfessionId == professionId) return;
+                    current.TemporaryProfessionId = professionId;
+                    ApplyIdentityToFrozenRowLocked(uid, current);
                     string baseProfession = current.ProfessionId > 0
                         ? (_catalog.GetProfessionName(current.ProfessionId) ?? current.ProfessionId.ToString())
                         : "尚未识别";
-                    _log.LogPacket($"[DPS] 忽略临时变身职业：{tempName}（ID {professionId}，UID {uid}，来源={(fromEntity ? "场景实体" : "社交资料")}，保留基础职业 {baseProfession}）");
+                    _log.LogPacket($"[DPS] 识别变身：{tempName}（ID {professionId}，UID {uid}，来源={(fromEntity ? "场景实体" : "社交资料")}，保留基础职业 {baseProfession}）");
                 }
                 return;
             }
             lock (_lock)
             {
                 var u = GetOrAdd(uid);
+                if (u.TemporaryProfessionId != 0)
+                {
+                    if (professionId == u.ProfessionId)
+                    {
+                        // 社交快照推基础职业不能退出变身；只有场景实体重新上报基础职业才表示变身结束
+                        if (!fromEntity) return;
+                        u.TemporaryProfessionId = 0;
+                        ApplyIdentityToFrozenRowLocked(uid, u);
+                        string? restoredProfession = _catalog.GetProfessionName(u.ProfessionId);
+                        if (u.TemporaryTransformWillId != 0)
+                        {
+                            string buffTransform = _catalog.GetWillSkill(u.TemporaryTransformWillId)?.Name ?? $"意志 {u.TemporaryTransformWillId}";
+                            _log.LogPacket($"[DPS] 退出变身形态：恢复基础职业 {restoredProfession ?? "未知"}（UID {uid}，仍由技能替换 Buff 显示 {buffTransform}）");
+                        }
+                        else
+                        {
+                            _log.LogPacket($"[DPS] 退出变身：恢复基础职业 {restoredProfession ?? "未知"}（UID {uid}，基础流派 {u.SchoolName ?? "未识别"}）");
+                        }
+                        return;
+                    }
+                    if (!fromEntity)
+                    {
+                        // 已知基础职业时忽略滞后的社交快照；基础职业未知时只补录基础职业，不覆盖变身显示
+                        if (u.ProfessionId != 0) return;
+                    }
+                    else
+                    {
+                        // 场景实体上报了不同的基础职业：变身结束并进入正常职业切换流程
+                        u.TemporaryProfessionId = 0;
+                    }
+                }
                 if (!fromEntity && u.ProfessionFromEntity && u.ProfessionId != 0 && u.ProfessionId != professionId)
                 {
                     _log.LogPacket($"[DPS] 忽略过期的社交职业：{professionId}（UID {uid}，当前实时职业 {u.ProfessionId}）");
                     return;
                 }
                 if (fromEntity) u.ProfessionFromEntity = true;
+
                 if (u.ProfessionId == professionId)
                 {
                     if (fromEntity) SyncCacheLocked(uid, u);
+                    ApplyIdentityToFrozenRowLocked(uid, u);
                     return;
                 }
 
-                // 职业变化后，旧职业的流派（无论精确还是推断）都不再可信，清空并留给新职业的 Buff 推断
-                int schoolOwnerProfession = u.SchoolInferred
-                    ? _catalog.GetSchoolProfessionId(u.SchoolId)
-                    : (u.ExactSchoolProfessionId != 0 ? u.ExactSchoolProfessionId : _catalog.GetSchoolProfessionId(u.SchoolId));
-                bool clearSchool = u.SchoolId != 0 && schoolOwnerProfession != professionId;
-                if (clearSchool)
-                {
-                    u.SchoolName = null;
-                    u.SchoolId = 0;
-                    u.SchoolInferred = false;
-                    u.ExactSchoolProfessionId = 0;
-                    u.StageCfgId = 0;
-                    u.SchoolHits.Clear();
-                }
+                // 职业变化后，旧职业的流派（无论精确还是推断）、阶段和 Buff 命中全部作废。
+                // 即使旧职业当时没有识别出流派（SchoolId=0），也必须清空命中记录，
+                // 否则切回原职业时会把上一职业期间累计的 Buff 命中误算进来，导致流派来回跳变。
+                u.SchoolName = null;
+                u.SchoolId = 0;
+                u.SchoolInferred = false;
+                u.ExactSchoolProfessionId = 0;
+                u.StageCfgId = 0;
+                u.StageIsFirst = false;
+                u.SchoolHits.Clear();
 
                 u.ProfessionId = professionId;
-                if (clearSchool)
+                // 用该玩家身上仍在生效的 Buff 立即重建新职业的流派候选（只统计属于当前职业的流派）
+                foreach (var kv in _activeBuffs)
                 {
-                    // 用该玩家身上仍在生效的 Buff 立即重建新职业的流派候选（只接受与当前职业匹配的流派）
-                    foreach (var kv in _activeBuffs)
-                    {
-                        if (kv.Key.Uid != uid || kv.Value.BuffId <= 0) continue;
-                        foreach (int sid in _catalog.GetSchoolsByBuff(kv.Value.BuffId))
-                        {
-                            u.SchoolHits.TryGetValue(sid, out int hits);
-                            u.SchoolHits[sid] = hits + 1;
-                        }
-                    }
-                    RecomputeInferredLocked(u, uid);
+                    if (kv.Key.Uid != uid || kv.Value.BuffId <= 0) continue;
+                    AddSchoolHitsLocked(u, kv.Value.BuffId);
                 }
-                string? professionName = _catalog.GetProfessionName(professionId);
-                string? schoolName = u.SchoolName;
-                int schoolId = u.SchoolId;
-                bool schoolInferred = u.SchoolInferred;
-                PatchFrozenPlayerLocked(uid, row =>
-                {
-                    row.ProfessionId = professionId;
-                    row.ProfessionName = professionName;
-                    if (clearSchool)
-                    {
-                        row.SchoolName = schoolName;
-                        row.SchoolId = schoolId;
-                        row.SchoolInferred = schoolInferred;
-                    }
-                });
+                RecomputeInferredLocked(u, uid);
+
+                ApplyIdentityToFrozenRowLocked(uid, u);
                 SyncCacheLocked(uid, u);
+                string? professionName = _catalog.GetProfessionName(professionId);
                 _log.LogPacket($"[DPS] 识别职业：{professionName ?? "未知"}（UID {uid}，来源={(fromEntity ? "场景实体" : "社交资料")}）");
             }
         }
@@ -602,6 +671,8 @@ namespace TrustStar.Services.Implementations
                 if (u.StageCfgId == stageCfgId && u.SchoolId != 0 && u.ExactSchoolProfessionId == ownerProfession) return;
                 u.StageCfgId = stageCfgId;
                 u.StageIsFirst = info?.IsFirstStage ?? false;
+                // 精确阶段到达后不再使用旧的 Buff 推断命中，避免后续命中打平时把精确流派冲掉
+                u.SchoolHits.Clear();
                 if (info != null && !info.IsFirstStage)
                 {
                     u.SchoolName = info.Name;
@@ -617,35 +688,46 @@ namespace TrustStar.Services.Implementations
                     u.ExactSchoolProfessionId = 0;
                     _log.LogPacket($"[DPS] 天赋阶段 {stageCfgId}（职业一阶，未选择流派，UID {uid}）");
                 }
-                string? schoolName = u.SchoolName;
-                int schoolId = u.SchoolId;
-                bool schoolInferred = u.SchoolInferred;
-                PatchFrozenPlayerLocked(uid, row =>
-                {
-                    row.SchoolName = schoolName;
-                    row.SchoolId = schoolId;
-                    row.SchoolInferred = schoolInferred;
-                });
+                ApplyIdentityToFrozenRowLocked(uid, u);
                 SyncCacheLocked(uid, u);
             }
         }
 
-        /// <summary>角色身上出现某个 Buff → 按「流派推荐天赋触发的 Buff」反推流派（队友流派的主要来源）。</summary>
-        public void AddBuffHint(long uid, int buffId)
+        /// <summary>
+        /// 角色身上出现一批 Buff → 按「流派推荐天赋触发的 Buff」反推流派（队友流派的主要来源）。
+        /// 同一批增量里的多个 Buff 合并记录后只重算一次，避免逐个累加时界面上的流派在中间状态来回跳变。
+        /// </summary>
+        public void AddBuffHints(long uid, IReadOnlyList<int> buffIds)
         {
-            var hitSchools = _catalog.GetSchoolsByBuff(buffId);
-            if (hitSchools.Count == 0) return;
+            ArgumentNullException.ThrowIfNull(buffIds);
+            if (uid <= 0 || buffIds.Count == 0) return;
 
             lock (_lock)
             {
                 var u = GetOrAdd(uid);
+                if (IsTransforming(u)) return; // 变身期间保留基础职业流派，不参与推断
                 if (u.SchoolName != null && !u.SchoolInferred) return; // 已有精确流派（自己）
-                foreach (int sid in hitSchools)
+                bool added = false;
+                foreach (int buffId in buffIds)
                 {
-                    u.SchoolHits.TryGetValue(sid, out int c);
-                    u.SchoolHits[sid] = c + 1;
+                    if (buffId <= 0) continue;
+                    if (_catalog.GetSchoolsByBuff(buffId).Count == 0) continue;
+                    AddSchoolHitsLocked(u, buffId);
+                    added = true;
                 }
-                RecomputeInferredLocked(u, uid);
+                if (added) RecomputeInferredLocked(u, uid);
+            }
+        }
+
+        /// <summary>按当前职业过滤 Buff 对应的流派，避免把其他职业的流派命中记进候选。</summary>
+        private void AddSchoolHitsLocked(UserAgg u, int buffId)
+        {
+            foreach (int sid in _catalog.GetSchoolsByBuff(buffId))
+            {
+                int ownerProfession = _catalog.GetSchoolProfessionId(sid);
+                if (u.ProfessionId > 0 && ownerProfession != 0 && ownerProfession != u.ProfessionId) continue;
+                u.SchoolHits.TryGetValue(sid, out int hits);
+                u.SchoolHits[sid] = hits + 1;
             }
         }
 
@@ -669,6 +751,7 @@ namespace TrustStar.Services.Implementations
             lock (_lock)
             {
                 var key = (uid, buffUuid);
+                bool affectsSkillReplaceTransform = false;
 
                 switch (type)
                 {
@@ -684,6 +767,8 @@ namespace TrustStar.Services.Implementations
                         if (_activeBuffs.TryGetValue(key, out var state))
                         {
                             // 同一 Uuid 的重复 AddTo（带 RawData 与空数据成对出现）：只补全 ID，不重复记事件
+                            affectsSkillReplaceTransform = SkillReplaceTransformBuffWillIds.ContainsKey(buffId)
+                                || SkillReplaceTransformBuffWillIds.ContainsKey(state.BuffId);
                             state.BuffId = buffId;
                             if (type == 3)
                             {
@@ -696,6 +781,7 @@ namespace TrustStar.Services.Implementations
 
                         _activeBuffs[key] = new BuffState { BuffId = buffId, StartMs = now };
                         RecordBuffEventLocked(uid, buffId, type == 3 ? "替换" : "获得", 1, 0, now);
+                        affectsSkillReplaceTransform = SkillReplaceTransformBuffWillIds.ContainsKey(buffId);
                         break;
                     }
                     case 2: // Remove
@@ -710,6 +796,7 @@ namespace TrustStar.Services.Implementations
                         _activeBuffs.Remove(key);
                         resolvedBuffId = state.BuffId;
                         removed = true;
+                        affectsSkillReplaceTransform = SkillReplaceTransformBuffWillIds.ContainsKey(state.BuffId);
                         break;
                     }
                     case 5: // StackLayer
@@ -735,12 +822,48 @@ namespace TrustStar.Services.Implementations
                             RecordBuffEventLocked(uid, state.BuffId, "移除", state.Stacks, duration, now);
                             _activeBuffs.Remove(key);
                             removed = true;
+                            affectsSkillReplaceTransform = SkillReplaceTransformBuffWillIds.ContainsKey(state.BuffId);
                         }
                         break;
                     }
                 }
+
+                if (affectsSkillReplaceTransform)
+                    SyncSkillReplaceTransformLocked(uid);
             }
             return resolvedBuffId;
+        }
+
+        /// <summary>
+        /// 根据当前仍生效的「战斗技能替换」Buff 刷新变身意志显示。
+        /// 目前对应暴风龙维鲁德拉：该意志不改变 AttrProfessionId，只替换技能组，结束（Buff 移除）后恢复基础流派。
+        /// </summary>
+        private void SyncSkillReplaceTransformLocked(long uid)
+        {
+            int transformWillId = 0;
+            foreach (var kv in _activeBuffs)
+            {
+                if (kv.Key.Uid != uid) continue;
+                if (SkillReplaceTransformBuffWillIds.TryGetValue(kv.Value.BuffId, out int willId))
+                {
+                    transformWillId = willId;
+                    break;
+                }
+            }
+
+            var u = GetOrAdd(uid);
+            if (u.TemporaryTransformWillId == transformWillId) return;
+            u.TemporaryTransformWillId = transformWillId;
+            ApplyIdentityToFrozenRowLocked(uid, u);
+            if (transformWillId != 0)
+            {
+                string transformName = _catalog.GetWillSkill(transformWillId)?.Name ?? $"意志 {transformWillId}";
+                _log.LogPacket($"[DPS] 识别技能替换变身：{transformName}（UID {uid}，保留基础职业 {_catalog.GetProfessionName(u.ProfessionId) ?? "尚未识别"}）");
+            }
+            else
+            {
+                _log.LogPacket($"[DPS] 结束技能替换变身：恢复基础流派 {u.SchoolName ?? "未识别"}（UID {uid}）");
+            }
         }
 
         private void RecordBuffEventLocked(long uid, int buffId, string action, int stacks, double durationSeconds, long now)
@@ -759,6 +882,7 @@ namespace TrustStar.Services.Implementations
 
         private void RecomputeInferredLocked(UserAgg u, long uid)
         {
+            if (IsTransforming(u)) return; // 变身期间流派列显示变身意志名，不改基础流派状态
             int bestSchool = 0, bestHits = 0, secondHits = 0;
             foreach (var kv in u.SchoolHits)
             {
@@ -768,20 +892,27 @@ namespace TrustStar.Services.Implementations
                 if (kv.Value > bestHits) { secondHits = bestHits; bestHits = kv.Value; bestSchool = kv.Key; }
                 else if (kv.Value > secondHits) secondHits = kv.Value;
             }
-            // 要求命中数严格领先，避免两个流派同时命中时误判
-            if (bestSchool == 0 || bestHits <= secondHits) return;
+            // 要求命中数严格领先，避免两个流派同时命中时误判；若已经显示过推断流派又被打平，
+            // 撤销旧的推断结果而不是继续保留上一次的流派。
+            if (bestSchool == 0 || bestHits <= secondHits)
+            {
+                if (u.SchoolInferred)
+                {
+                    u.SchoolInferred = false;
+                    u.SchoolName = null;
+                    u.SchoolId = 0;
+                    ApplyIdentityToFrozenRowLocked(uid, u);
+                    SyncCacheLocked(uid, u);
+                }
+                return;
+            }
             string? name = _catalog.GetSchoolName(bestSchool);
             if (string.IsNullOrEmpty(name)) return;
             if (u.SchoolName == name && u.SchoolInferred) return;
             u.SchoolName = name;
             u.SchoolId = bestSchool;
             u.SchoolInferred = true;
-            PatchFrozenPlayerLocked(uid, row =>
-            {
-                row.SchoolName = name;
-                row.SchoolId = bestSchool;
-                row.SchoolInferred = true;
-            });
+            ApplyIdentityToFrozenRowLocked(uid, u);
             SyncCacheLocked(uid, u);
             _log.LogPacket($"[DPS] 推断流派：{name}（UID {uid}，流派天赋 Buff 命中 {bestHits} 次）");
         }
@@ -1187,9 +1318,9 @@ namespace TrustStar.Services.Implementations
                         Name = string.IsNullOrWhiteSpace(u.Name) ? $"UID: {kv.Key}" : u.Name!,
                         ProfessionName = _catalog.GetProfessionName(u.ProfessionId),
                         ProfessionId = u.ProfessionId,
-                        SchoolName = u.SchoolName,
-                        SchoolId = u.SchoolId,
-                        SchoolInferred = u.SchoolInferred,
+                        SchoolName = GetDisplaySchoolName(u),
+                        SchoolId = IsTransforming(u) ? 0 : u.SchoolId,
+                        SchoolInferred = !IsTransforming(u) && u.SchoolInferred,
                         SeasonStrength = u.SeasonStrength,
                         FightPoint = u.FightPoint,
                         RoleLevel = u.RoleLevel,

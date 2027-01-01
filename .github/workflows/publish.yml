@@ -52,7 +52,7 @@ jobs:
       - name: 还原 NuGet 包
         run: dotnet restore TrustStar.sln
 
-      # 固定引导器模型（参考 TrustNTE）：更新器必须先编、先算哈希，再把哈希注入主程序。
+      # 固定引导器模型：更新器必须先编、先算哈希，再把哈希注入主程序。
       # 更新器版本固定 0.0.10，不随主程序版本重建（二进制稳定 → 哈希稳定）；
       # 主程序 csproj 在 UpdaterSha256 非空时跳过自己的 BuildAndCopyUpdater，避免二次编译产生不一致的更新器。
       - name: 编译更新器（第一阶段，固定版本 0.0.10）

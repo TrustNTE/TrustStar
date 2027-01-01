@@ -29,6 +29,7 @@ namespace TrustStar.Views.Windows
         private const double DesignWidth = 920d;
         private const double BaseFontSize = 14d;
         private const double MinFontSize = 10.5d;
+        private const double MinFitFontSize = 9.5d;
         private const double MaxFontSize = 20d;
         private const int WmNchittest = 0x0084;
         private const int Httransparent = -1;
@@ -39,12 +40,14 @@ namespace TrustStar.Views.Windows
         private const uint SwpNoSize = 0x0001;
         private const uint SwpNoZOrder = 0x0004;
         private const uint SwpNoActivate = 0x0010;
-        /// <summary>表头左右内边距合计（RankingColumnHeader Padding=7,5）。</summary>
-        private const double ColumnHeaderHorizontalPadding = 14d;
+        /// <summary>表头左右内边距合计（RankingColumnHeader Padding=5,5）。</summary>
+        private const double ColumnHeaderHorizontalPadding = 10d;
 
         private readonly Dictionary<(string Text, bool Bold), double> _textWidthCache = new();
         private double _cachedFontSize;
         private double _cachedPixelsPerDip;
+        private double _baseScaledFontSize = BaseFontSize;
+        private double _appliedFontSize;
 
         [StructLayout(LayoutKind.Sequential)]
         private struct NativePoint
@@ -640,17 +643,25 @@ namespace TrustStar.Views.Windows
             return null;
         }
 
-        /// <summary>窗口自由拖动缩放时，表头与所有行统一按窗口宽度缩放字号。</summary>
+        /// <summary>窗口自由拖动缩放时，表头与所有行按窗口宽度计算基准字号；实际字号还会在列排版时按需等比缩小以完整显示全部列。</summary>
         private void UpdateFontScale()
         {
             if (ContentRoot == null || RankingGrid == null || RefreshIcon == null || SettingsIcon == null) return;
             double width = ActualWidth > 0 ? ActualWidth : Width;
-            double fontSize = Math.Clamp(BaseFontSize * width / DesignWidth, MinFontSize, MaxFontSize);
+            _baseScaledFontSize = Math.Clamp(BaseFontSize * width / DesignWidth, MinFontSize, MaxFontSize);
+            ApplyFontSize(_baseScaledFontSize);
+        }
+
+        private void ApplyFontSize(double fontSize)
+        {
+            if (ContentRoot == null || RankingGrid == null || RefreshIcon == null || SettingsIcon == null) return;
+            if (Math.Abs(_appliedFontSize - fontSize) < 0.01 && Math.Abs(RankingGrid.FontSize - fontSize) < 0.01) return;
             TextElement.SetFontSize(ContentRoot, fontSize);
             // DataGrid 默认样式会固定自身字号，表头/单元格/姓名按钮统一从 DataGrid 继承缩放后的字号。
             RankingGrid.FontSize = fontSize;
             RefreshIcon.FontSize = fontSize * 1.15;
             SettingsIcon.FontSize = fontSize * 1.15;
+            _appliedFontSize = fontSize;
         }
 
         /// <summary>
@@ -669,24 +680,43 @@ namespace TrustStar.Views.Windows
             double available = Math.Max(0, RankingGrid.ActualWidth - 2 - verticalScrollWidth);
             if (available <= 1) return;
 
-            double fontSize = RankingGrid.FontSize > 0 ? RankingGrid.FontSize : BaseFontSize;
             double pixelsPerDip = VisualTreeHelper.GetDpi(this).PixelsPerDip;
-            EnsureTextMeasureCache(fontSize, pixelsPerDip);
             var normalTypeface = new Typeface(RankingGrid.FontFamily, FontStyles.Normal, FontWeights.Normal, FontStretches.Normal);
             var boldTypeface = new Typeface(RankingGrid.FontFamily, FontStyles.Normal, FontWeights.SemiBold, FontStretches.Normal);
 
             var visibleColumns = new List<DataGridColumn>(RankingGrid.Columns.Count);
-            var requiredWidths = new List<double>(RankingGrid.Columns.Count);
             var weights = new List<double>(RankingGrid.Columns.Count);
             var weightMap = BuildColumnWeightMap();
             foreach (var column in RankingGrid.Columns)
             {
                 if (column.Visibility != Visibility.Visible) continue;
                 visibleColumns.Add(column);
-                requiredWidths.Add(MeasureColumnRequired(column, fontSize, pixelsPerDip, normalTypeface, boldTypeface));
                 weights.Add(weightMap.TryGetValue(column, out double weight) ? weight : 1.0);
             }
             if (visibleColumns.Count == 0) return;
+
+            // 内容最小宽度总和超过可用宽度时先同步缩小字号再重新实测，尽量让所有列完整显示在窗口内；
+            // 只有缩到最小可读字号仍放不下时才启用横向滚动条兜底。
+            double minFont = Math.Min(_baseScaledFontSize, MinFitFontSize);
+            double fontSize = _baseScaledFontSize > 0 ? _baseScaledFontSize : BaseFontSize;
+            List<double> requiredWidths = new(visibleColumns.Count);
+            while (true)
+            {
+                EnsureTextMeasureCache(fontSize, pixelsPerDip);
+                requiredWidths = new List<double>(visibleColumns.Count);
+                double totalRequired = 0;
+                foreach (var column in visibleColumns)
+                {
+                    double required = MeasureColumnRequired(column, fontSize, pixelsPerDip, normalTypeface, boldTypeface);
+                    requiredWidths.Add(required);
+                    totalRequired += required;
+                }
+                if (totalRequired <= available + 0.5 || fontSize <= minFont + 0.001) break;
+                double nextFont = Math.Max(minFont, fontSize - 0.25);
+                if (nextFont >= fontSize - 0.001) break;
+                fontSize = nextFont;
+            }
+            ApplyFontSize(fontSize);
 
             var (widths, needsHorizontalScroll) = AdaptiveColumnLayout.Compute(available, requiredWidths, weights);
             for (int i = 0; i < visibleColumns.Count; i++)
@@ -764,12 +794,12 @@ namespace TrustStar.Views.Windows
         private double MeasureCellWidth(DataGridColumn column, PlayerDpsRowViewModel row, double fontSize,
             double pixelsPerDip, Typeface normalTypeface, Typeface boldTypeface)
         {
-            const double CellHorizontalPadding = 14d; // CellText Margin="7,7" 左右各 7
+            const double CellHorizontalPadding = 10d; // CellText Margin="5,7" 左右各 5
             if (ReferenceEquals(column, IndexColumn))
                 return MeasureText(row.RankText, true, normalTypeface, boldTypeface, fontSize, pixelsPerDip) + CellHorizontalPadding;
             if (ReferenceEquals(column, NameColumn))
             {
-                // 头像 32 + 右间距 8 + 姓名（SemiBold）+ PlayerLinkButton 左右内边距 14
+                // 头像 32 + 右间距 8 + 姓名（SemiBold）+ PlayerLinkButton 左右内边距 10
                 return 40 + MeasureText(row.RawName, true, normalTypeface, boldTypeface, fontSize, pixelsPerDip) + CellHorizontalPadding;
             }
             if (ReferenceEquals(column, UidColumn))
@@ -788,7 +818,7 @@ namespace TrustStar.Views.Windows
                     1 => 32,
                     _ => MeasureText("—", false, normalTypeface, boldTypeface, fontSize, pixelsPerDip)
                 };
-                return content + 12 + 2; // Grid Margin="6,4" 左右各 6
+                return content + 8 + 2; // Grid Margin="4,4" 左右各 4
             }
             if (ReferenceEquals(column, SeasonLevelColumn))
                 return MeasureText(row.SeasonLevelText, false, normalTypeface, boldTypeface, fontSize, pixelsPerDip) + CellHorizontalPadding;

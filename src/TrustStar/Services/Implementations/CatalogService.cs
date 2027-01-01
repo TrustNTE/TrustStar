@@ -29,6 +29,7 @@ namespace TrustStar.Services.Implementations
         private readonly List<WillBuffRule> _willBuffRuleList = new();
         private readonly Dictionary<int, CooldownBuffRule> _cooldownBuffRules = new();
         private readonly List<CooldownBuffRule> _cooldownBuffRuleList = new();
+        private readonly List<KeyTriggerInfo> _keyTriggerList = new();
         private readonly Dictionary<int, string> _skillDescriptions = new();
         /// <summary>伤害事件经常上报技能效果 ID（如 120401、250101），这里映射回所属技能 ID 才能查到名字。</summary>
         private readonly Dictionary<int, int> _skillEffectToSkill = new();
@@ -77,8 +78,9 @@ namespace TrustStar.Services.Implementations
             LoadCharacterLoadout(log);
             LoadBattleWillBuffRules(log);
             LoadBattleCooldownBuffRules(log);
+            LoadKeyTriggerRules(log);
 
-            log.LogDebug($"[CATALOG] 技能名 {_skillNames.Count} 条、技能效果关联 {_skillEffectToSkill.Count} 条、Buff名 {_buffNames.Count} 条、Buff全量 {_buffInfo.Count} 条、重点监控 {_watchBuffs.Count} 条、意志遮罩规则 {_willBuffRules.Count} 条、冷却监控规则 {_cooldownBuffRules.Count} 条、职业 {_professions.Count} 个、玩家ID名 {_playerIdNames.Count} 条、流派 {_schoolNames.Count} 个、阶段 {_stages.Count} 个、天赋 Buff 归属 {_buffSchools.Count} 条、赛季刻痕 {_seasonTalents.Count} 个、赛季刻痕监控 {_seasonMarkMonitors.Count} 个、意志 {_willSkills.Count} 条、意志图标 {_willIconPaths.Count} 个、天赋节点 {_talentNodes.Count} 条、心相仪模板 {_heartTemplates.Count} 个");
+            log.LogDebug($"[CATALOG] 技能名 {_skillNames.Count} 条、技能效果关联 {_skillEffectToSkill.Count} 条、Buff名 {_buffNames.Count} 条、Buff全量 {_buffInfo.Count} 条、重点监控 {_watchBuffs.Count} 条、意志遮罩规则 {_willBuffRules.Count} 条、冷却监控规则 {_cooldownBuffRules.Count} 条、关键触发监控 {_keyTriggerList.Count} 条、职业 {_professions.Count} 个、玩家ID名 {_playerIdNames.Count} 条、流派 {_schoolNames.Count} 个、阶段 {_stages.Count} 个、天赋 Buff 归属 {_buffSchools.Count} 条、赛季刻痕 {_seasonTalents.Count} 个、赛季刻痕监控 {_seasonMarkMonitors.Count} 个、意志 {_willSkills.Count} 条、意志图标 {_willIconPaths.Count} 个、天赋节点 {_talentNodes.Count} 条、心相仪模板 {_heartTemplates.Count} 个");
         }
 
         public string GetSkillName(int skillId)
@@ -190,6 +192,8 @@ namespace TrustStar.Services.Implementations
 
         public CooldownBuffRule? GetCooldownBuffRule(int buffId)
             => _cooldownBuffRules.TryGetValue(buffId, out var rule) ? rule : null;
+
+        public IReadOnlyList<KeyTriggerInfo> GetKeyTriggers() => _keyTriggerList;
 
         public int BuffTableCount => _buffInfo.Count;
 
@@ -464,6 +468,63 @@ namespace TrustStar.Services.Implementations
             catch (Exception ex)
             {
                 log.LogWarning($"[CATALOG] 读取 BattleMonitor/cooldown_rules.csv 失败：{ex.Message}");
+            }
+        }
+
+        /// <summary>读取关键触发监控静态映射：BuffID → 名称 / 分类 / 表内时长；运行状态由抓包实时驱动。</summary>
+        private void LoadKeyTriggerRules(ILogService log)
+        {
+            string path = Path.Combine(_dataDir, "BattleMonitor", "key_triggers.csv");
+            if (!File.Exists(path))
+            {
+                log.LogWarning("[CATALOG] 缺少战斗监控台关键触发映射表，关键触发监控无法显示");
+                log.LogDebug($"[CATALOG] 缺失文件：{path}");
+                return;
+            }
+
+            try
+            {
+                string[]? headers = null;
+                int sortOrder = 0;
+                foreach (string line in File.ReadLines(path))
+                {
+                    if (string.IsNullOrWhiteSpace(line)) continue;
+                    if (headers == null)
+                    {
+                        headers = SplitCsvLine(line.TrimStart('\uFEFF'));
+                        continue;
+                    }
+                    string[] parts = SplitCsvLine(line);
+                    int Col(string name)
+                    {
+                        string trimmed = name.Trim();
+                        for (int i = 0; i < headers.Length; i++)
+                            if (string.Equals(headers[i].Trim(), trimmed, StringComparison.OrdinalIgnoreCase)) return i;
+                        return -1;
+                    }
+                    string Get(string name)
+                    {
+                        int idx = Col(name);
+                        return idx >= 0 && idx < parts.Length ? parts[idx].Trim() : string.Empty;
+                    }
+
+                    if (!int.TryParse(Get("BuffId"), out int buffId) || buffId <= 0) continue;
+                    double.TryParse(Get("DurationSeconds"), System.Globalization.NumberStyles.Float,
+                        System.Globalization.CultureInfo.InvariantCulture, out double duration);
+                    _keyTriggerList.Add(new KeyTriggerInfo
+                    {
+                        BuffId = buffId,
+                        Name = Get("Name"),
+                        Category = Get("Category"),
+                        DurationSeconds = duration > 0 ? duration : 0,
+                        Note = Get("Note"),
+                        SortOrder = ++sortOrder,
+                    });
+                }
+            }
+            catch (Exception ex)
+            {
+                log.LogWarning($"[CATALOG] 读取 BattleMonitor/key_triggers.csv 失败：{ex.Message}");
             }
         }
 

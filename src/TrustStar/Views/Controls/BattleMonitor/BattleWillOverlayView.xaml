@@ -54,7 +54,7 @@
         </Style>
     </UserControl.Resources>
 
-    <!-- 增幅意志遮罩：实时抓包 ActiveBuff + 表内时长倒计时进度条 + 内置CD；危险（哥布林巫医等）置顶红框 -->
+    <!-- 增幅意志遮罩：实时抓包 ActiveBuff + 表内时长倒计时进度条 + 内置CD；危险（哥布林欺诈师等）置顶红框 -->
     <Border Width="332" Background="{Binding OverlayBackgroundBrush}" BorderBrush="#55FFFFFF" BorderThickness="1"
             CornerRadius="10" Padding="10,8">
         <Border.LayoutTransform>

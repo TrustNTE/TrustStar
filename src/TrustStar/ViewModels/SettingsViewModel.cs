@@ -79,6 +79,10 @@ namespace TrustStar.ViewModels
         [ObservableProperty] private bool _dungeonMonitorVoiceEnabled = true;
         [ObservableProperty] private string _dungeonMonitorPlayerNameColor = "#FFFFFF";
         [ObservableProperty] private string _dungeonMonitorAlertNameColor = "#FF5252";
+        [ObservableProperty] private bool _unstableSpacePurchaseEnabled;
+        [ObservableProperty] private int _unstableSpacePurchaseEveryNClears = 8;
+        [ObservableProperty] private int _unstableSpacePurchaseItemIndex = 1;
+        [ObservableProperty] private bool _unstableSpacePurchaseQuotaLimitedFirst = true;
 
         public SettingsViewModel(
             IConfigService config,
@@ -148,6 +152,11 @@ namespace TrustStar.ViewModels
             DungeonMonitorVoiceEnabled = c.DungeonMonitorVoiceEnabled;
             DungeonMonitorPlayerNameColor = c.DungeonMonitorPlayerNameColor;
             DungeonMonitorAlertNameColor = c.DungeonMonitorAlertNameColor;
+            var unstableSpace = c.UnstableSpace ?? new TrustStar.Models.AdventureIndex.UnstableSpaceConfig();
+            UnstableSpacePurchaseEnabled = unstableSpace.PurchaseEnabled;
+            UnstableSpacePurchaseEveryNClears = unstableSpace.PurchaseEveryNClears;
+            UnstableSpacePurchaseItemIndex = unstableSpace.PurchaseItemIndex;
+            UnstableSpacePurchaseQuotaLimitedFirst = unstableSpace.PurchaseQuotaLimitedFirst;
             IsAutoStartEnabled = _startup.IsEnabled();
             UiFonts = _font.GetFonts();
             SelectedUiFont = UiFonts.FirstOrDefault(f => f.Id == c.UiFontId)
@@ -303,6 +312,43 @@ namespace TrustStar.ViewModels
         partial void OnRankingColDpsWeightChanged(double value) =>
             PersistRankingColumnWeight("秒伤", value, AppConfig.DefaultRankingColDpsWeight,
                 v => RankingColDpsWeight = v, (c, v) => c.RankingColDpsWeight = v);
+
+        partial void OnUnstableSpacePurchaseEnabledChanged(bool value)
+        {
+            if (_isInitializing) return;
+            _config.Current.UnstableSpace.PurchaseEnabled = value;
+            _config.Save();
+            SaveStatusText = $"不稳定空间赛季商店购买已{(value ? "开启" : "关闭")}";
+            _log.Log($"[设置] 不稳定空间赛季商店自动购买已{(value ? "开启" : "关闭")}");
+        }
+
+        partial void OnUnstableSpacePurchaseEveryNClearsChanged(int value)
+        {
+            if (_isInitializing) return;
+            if (value < TrustStar.Models.AdventureIndex.UnstableSpaceConfig.MinPurchaseEveryNClears
+                || value > TrustStar.Models.AdventureIndex.UnstableSpaceConfig.MaxPurchaseEveryNClears) return;
+            _config.Current.UnstableSpace.PurchaseEveryNClears = value;
+            _config.Save();
+            SaveStatusText = $"不稳定空间赛季商店：每通关 {value} 次购买一次";
+        }
+
+        partial void OnUnstableSpacePurchaseItemIndexChanged(int value)
+        {
+            if (_isInitializing) return;
+            if (value < TrustStar.Models.AdventureIndex.UnstableSpaceConfig.MinPurchaseItemIndex
+                || value > TrustStar.Models.AdventureIndex.UnstableSpaceConfig.MaxPurchaseItemIndex) return;
+            _config.Current.UnstableSpace.PurchaseItemIndex = value;
+            _config.Save();
+            SaveStatusText = $"不稳定空间赛季商店：购买第 {value} 个商品";
+        }
+
+        partial void OnUnstableSpacePurchaseQuotaLimitedFirstChanged(bool value)
+        {
+            if (_isInitializing) return;
+            _config.Current.UnstableSpace.PurchaseQuotaLimitedFirst = value;
+            _config.Save();
+            SaveStatusText = $"不稳定空间赛季商店：{(value ? "优先购买本周限购" : "固定购买指定序号商品")}";
+        }
 
         private static double NormalizeRankingColumnWeight(double value, double fallback)
         {

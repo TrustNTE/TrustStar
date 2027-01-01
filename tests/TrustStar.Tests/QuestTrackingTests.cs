@@ -183,6 +183,193 @@ namespace TrustStar.Tests
         }
 
         [Fact]
+        public void CatalogLoader_LoadsActualFullResource_CoversBranchHiddenQuestsAndTargetPositions()
+        {
+            QuestCatalog catalog = LoadActualFullCatalog();
+
+            Assert.Equal(1369, catalog.TotalQuestCount);
+            Assert.Equal(80, catalog.S5QuestCount);
+            Assert.Equal(598, catalog.S5StepCount);
+            Assert.Equal(1364, catalog.FullQuestCount);
+            Assert.Equal(9337, catalog.FullStepCount);
+
+            // 隐藏任务 186211「解救工匠」：击败毛球怪物（137 怪物组）带 ScenePointInfo 点位
+            Assert.True(catalog.TryGet(186211, out var rescue));
+            Assert.Equal("解救工匠", rescue.Name);
+            var rescueStep = rescue.FindStep(186211001);
+            Assert.NotNull(rescueStep);
+            Assert.Equal("击败毛球怪物", rescueStep!.Title);
+            Assert.Equal(137, rescueStep.Goals[0].TargetType);
+            Assert.Single(rescueStep.Goals[0].Positions);
+            Assert.InRange(rescueStep.Goals[0].Positions[0].X, -48.1f, -48.0f);
+            Assert.InRange(rescueStep.Goals[0].Positions[0].Z, -22.8f, -22.6f);
+
+            // 普通支线 30043「绝路无处逢生」：进入区域 224/237 有区域中心坐标，结尾 NPC 对话有坐标
+            Assert.True(catalog.TryGet(30043, out var rescueQuest));
+            Assert.Equal(6, rescueQuest.Steps.Count);
+            var zoneStep = rescueQuest.FindStep(30043001);
+            Assert.NotNull(zoneStep);
+            Assert.Equal(208, zoneStep!.Goals[0].TargetType);
+            Assert.Equal(224, zoneStep.Goals[0].ZoneId);
+            Assert.Single(zoneStep.Goals[0].Positions);
+            Assert.InRange(zoneStep.Goals[0].Positions[0].X, -57.9f, -57.8f);
+            var talkStep = rescueQuest.FindStep(30043006);
+            Assert.NotNull(talkStep);
+            Assert.NotEmpty(talkStep!.Goals[0].Positions);
+
+            // 30044 的进入区域、30045 的连续 NPC 对话都有目标坐标
+            Assert.True(catalog.TryGet(30044, out var grassQuest));
+            var grassZone = grassQuest.FindStep(30044002);
+            Assert.NotNull(grassZone);
+            Assert.Single(grassZone!.Goals[0].Positions);
+            Assert.True(catalog.TryGet(30045, out var timeQuest));
+            Assert.Equal(3, timeQuest.Steps.Count);
+            var timeTalk = timeQuest.FindStep(30045001);
+            Assert.NotNull(timeTalk);
+            Assert.Single(timeTalk!.Goals[0].Positions);
+
+            // 30035「在最深处」：破坏附近的浮瞳（109 击杀怪物）带怪物刷新点坐标
+            Assert.True(catalog.TryGet(30035, out var deepQuest));
+            var destroyStep = deepQuest.FindStep(30035003);
+            Assert.NotNull(destroyStep);
+            Assert.Equal(109, destroyStep!.Goals[0].TargetType);
+            Assert.NotEmpty(destroyStep.Goals[0].Positions);
+            Assert.Equal(QuestStepActionKind.KillMonster, QuestStepActionClassifier.Classify(destroyStep));
+
+            // 30032 隐藏任务对话有坐标；500191 触发计数有步骤但没有坐标
+            Assert.True(catalog.TryGet(30032, out var hiddenTalk));
+            var hiddenTalkStep = hiddenTalk.FindStep(30032001);
+            Assert.NotNull(hiddenTalkStep);
+            Assert.Equal(92, hiddenTalkStep!.Goals[0].SceneId);
+            Assert.Single(hiddenTalkStep.Goals[0].Positions);
+            Assert.True(catalog.TryGet(500191, out var triggerQuest));
+            Assert.Equal("未命名任务 #500191", triggerQuest.Name);
+            var triggerStep = triggerQuest.FindStep(500191001);
+            Assert.NotNull(triggerStep);
+            Assert.Equal(24, triggerStep!.Goals[0].TargetType);
+            Assert.False(triggerStep.Goals[0].HasPosition);
+
+            // 30668 的多个场景交互目标都有各自坐标；S5 的 30907005 场景交互也能从完整库拿到坐标
+            Assert.True(catalog.TryGet(30668, out var mushroomQuest));
+            var interactStep = mushroomQuest.FindStep(30668006);
+            Assert.NotNull(interactStep);
+            Assert.Equal(3, interactStep!.Goals.Count);
+            Assert.All(interactStep.Goals, g => Assert.Single(g.Positions));
+            Assert.True(catalog.TryGet(30907, out var s5Quest));
+            var s5Operate = s5Quest.FindStep(30907005);
+            Assert.NotNull(s5Operate);
+            Assert.Equal(1755, s5Operate!.Goals[0].OperateId);
+            Assert.Single(s5Operate.Goals[0].Positions);
+
+            // 特殊剧情场景 51302 没有同场景 NPC 实体：target_positions 为空时不能回退到其他场景 NPC 坐标
+            Assert.True(catalog.TryGet(1851302, out var storyQuest));
+            var storyStep = storyQuest.FindStep(1851302001);
+            Assert.NotNull(storyStep);
+            Assert.Equal(51302, storyStep!.Goals[0].SceneId);
+            Assert.False(storyStep.Goals[0].HasPosition);
+        }
+
+        [Fact]
+        public void CatalogLoader_FullJsonTargetPositions_DoesNotFallbackWhenEmpty_AndSkipsInvalidPoints()
+        {
+            const string fullJson = """
+            {
+              "任务": [
+                {
+                  "quest_id": 41001, "name": "全量坐标测试", "category": "其他赛季/活动",
+                  "quest_type_name": "普通支线", "description": "说明", "start_step": 41001001, "step_count": 1,
+                  "steps": [
+                    {
+                      "step_id": 41001001, "title": "测试步骤", "next_step": 0,
+                      "goals": [
+                        {
+                          "goal_index": 1, "target_type": 310, "target_type_name": "TargetNpcFlow",
+                          "trigger_label": "与NPC对话", "desc": "与指定 NPC 对话", "npc_id": 1, "npc_name": "测试NPC",
+                          "scene_id": 10, "scene_name": "测试场景", "object_text": "测试NPC",
+                          "npc_entities_scene": [ { "uid": 1, "pos": [1.0, 2.0, 3.0] } ],
+                          "target_positions": []
+                        },
+                        {
+                          "goal_index": 2, "target_type": 208, "target_type_name": "TargetInZone",
+                          "trigger_label": "进入区域", "desc": "进入指定区域", "scene_id": 10, "zone_id": 2,
+                          "object_text": "进入区域 2",
+                          "target_positions": [
+                            { "uid": 2, "pos": [10.0, 20.0, 30.0] },
+                            { "uid": 3, "pos": [1.0, 2.0] },
+                            { "uid": 4, "pos": null }
+                          ]
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+            """;
+
+            QuestCatalog catalog = QuestCatalogLoader.Parse("{\"任务\":[]}", "[]", fullJson);
+
+            Assert.Equal(1, catalog.TotalQuestCount);
+            Assert.Equal(1, catalog.FullQuestCount);
+            Assert.Equal(1, catalog.FullStepCount);
+            Assert.True(catalog.TryGet(41001, out var quest));
+            var step = quest.FindStep(41001001);
+            Assert.NotNull(step);
+            // 显式给出空 target_positions 时，不能回退读取 npc_entities_scene
+            Assert.False(step!.Goals[0].HasPosition);
+            // 非法/不完整坐标被跳过，只保留有效坐标
+            Assert.Single(step.Goals[1].Positions);
+            Assert.Equal(10.0f, step.Goals[1].Positions[0].X, 3);
+            Assert.Equal(30.0f, step.Goals[1].Positions[0].Z, 3);
+
+            Assert.Throws<InvalidDataException>(() => QuestCatalogLoader.Parse("{\"任务\":[]}", "[]", "   "));
+            Assert.Throws<InvalidDataException>(() => QuestCatalogLoader.Parse("{\"任务\":[]}", "[]", "{}"));
+        }
+
+        [Fact]
+        public void State_FullCatalog_ComputesCombatAndDistanceForBranchAndHiddenQuests()
+        {
+            QuestCatalog catalog = LoadActualFullCatalog();
+            var state = new QuestTrackingState();
+            state.SetCatalog(catalog);
+
+            // 186211「解救工匠」击败毛球怪物：137 目标带怪物组点位，可计算距离且判定需要战斗
+            state.ApplyStepChanged(186211, 0, 186211001);
+            var rescuePlayer = new PlayerStateSnapshot
+            {
+                HasSceneInfo = true, SceneId = 91, SceneName = "陷落回廊",
+                HasPosition = true, X = -48.0f, Y = 52.0f, Z = -22.7f,
+            };
+            var rescueSnap = state.BuildSnapshot(rescuePlayer, "未启动");
+            Assert.True(state.CurrentStepNeedsCombat);
+            Assert.True(state.TryGetCurrentTargetDistance(rescuePlayer, out double rescueDistance));
+            Assert.InRange(rescueDistance, 0.0, 0.2);
+            Assert.Contains("米", rescueSnap.DistanceText);
+
+            // 30035「在最深处」破坏附近的浮瞳：109 目标带怪物刷新点坐标，可计算距离
+            state.ApplyStepChanged(30035, 0, 30035003);
+            var deepPlayer = new PlayerStateSnapshot
+            {
+                HasSceneInfo = true, SceneId = 92, SceneName = "晦暗之底",
+                HasPosition = true, X = -34.1f, Y = 151.0f, Z = -29.9f,
+            };
+            Assert.True(state.CurrentStepNeedsCombat);
+            Assert.True(state.TryGetCurrentTargetDistance(deepPlayer, out double deepDistance));
+            Assert.InRange(deepDistance, 0.0, 0.2);
+
+            // 30043「绝路无处逢生」进入区域 224：区域中心坐标可计算距离
+            state.ApplyStepChanged(30043, 0, 30043001);
+            var zonePlayer = new PlayerStateSnapshot
+            {
+                HasSceneInfo = true, SceneId = 91, SceneName = "陷落回廊",
+                HasPosition = true, X = -57.9f, Y = 58.0f, Z = -214.1f,
+            };
+            Assert.False(state.CurrentStepNeedsCombat);
+            Assert.True(state.TryGetCurrentTargetDistance(zonePlayer, out double zoneDistance));
+            Assert.InRange(zoneDistance, 0.0, 0.2);
+        }
+
+        [Fact]
         public void State_BeforeAndAfterCatalogLoad_ShowsUnpackedAndDistance()
         {
             var state = new QuestTrackingState();
@@ -292,6 +479,7 @@ namespace TrustStar.Tests
         public void State_DirtyQuestIds_OnlyAddsMissingWithoutOverwritingStep()
         {
             var state = new QuestTrackingState();
+            state.SetCatalog(LoadActualCatalog());
             state.ApplyFullSnapshot(new[] { new QuestTaskEntry { QuestId = 30906, StepId = 30906001, Status = 2 } });
             state.ApplyDirtyQuestIds(new[] { 30906, 30907 });
 
@@ -302,6 +490,16 @@ namespace TrustStar.Tests
             Assert.Contains("第 1/7 步", q1.StepText);
             var q2 = Assert.Single(snap.ActiveQuests, i => i.QuestId == 30907);
             Assert.Contains("等待步骤信息", q2.StepText);
+        }
+
+        private static QuestCatalog LoadActualFullCatalog()
+        {
+            string? assetDir = FindQuestAssetDirectory();
+            Assert.False(string.IsNullOrEmpty(assetDir));
+            return QuestCatalogLoader.LoadFromFiles(
+                Path.Combine(assetDir!, "quests_s5_full.json"),
+                Path.Combine(assetDir, "quests_all_basic.json"),
+                Path.Combine(assetDir, "quests_all_full.json"));
         }
 
         private static QuestCatalog LoadActualCatalog()

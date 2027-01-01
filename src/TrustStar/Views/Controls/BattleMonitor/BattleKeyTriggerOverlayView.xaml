@@ -1,0 +1,99 @@
+<UserControl x:Class="TrustStar.Views.Controls.BattleMonitor.BattleKeyTriggerOverlayView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             FontFamily="{StaticResource AppFontRegular}"
+             IsHitTestVisible="False" Focusable="False"
+             HorizontalAlignment="Left" VerticalAlignment="Top">
+    <UserControl.Resources>
+        <BooleanToVisibilityConverter x:Key="BoolToVis" />
+
+        <Style x:Key="KeyTriggerRowStyle" TargetType="Border">
+            <Setter Property="Background" Value="#10FFFFFF" />
+            <Setter Property="BorderBrush" Value="#1FFFFFFF" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="6" />
+            <Setter Property="Padding" Value="6,3" />
+            <Setter Property="Margin" Value="0,0,4,3" />
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding IsActive}" Value="True">
+                    <Setter Property="Background" Value="#1CFFC857" />
+                    <Setter Property="BorderBrush" Value="#44FFC857" />
+                </DataTrigger>
+                <DataTrigger Binding="{Binding IsFlashing}" Value="True">
+                    <Setter Property="Background" Value="#44FFC857" />
+                    <Setter Property="BorderBrush" Value="#D6FFC857" />
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
+
+        <Style x:Key="KeyTriggerStateTextStyle" TargetType="TextBlock">
+            <Setter Property="Foreground" Value="#88FFFFFF" />
+            <Setter Property="FontSize" Value="10" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+            <Setter Property="Margin" Value="5,0,0,0" />
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding IsActive}" Value="True">
+                    <Setter Property="Foreground" Value="#FFFFD86B" />
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
+
+        <DataTemplate x:Key="KeyTriggerRowTemplate">
+            <Border Style="{StaticResource KeyTriggerRowStyle}">
+                <Grid Height="26">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <Border Grid.Column="0" Width="3" Background="{Binding AccentBrush}" CornerRadius="2"
+                            Margin="0,1,0,1" VerticalAlignment="Stretch" />
+                    <TextBlock Grid.Column="1" Text="{Binding Name}" Foreground="#FFFFFFFF" FontSize="11.5"
+                               FontWeight="SemiBold" VerticalAlignment="Center" Margin="6,0,0,0"
+                               TextTrimming="CharacterEllipsis" />
+                    <TextBlock Grid.Column="2" Text="{Binding StateText}"
+                               Style="{StaticResource KeyTriggerStateTextStyle}" />
+                </Grid>
+            </Border>
+        </DataTemplate>
+    </UserControl.Resources>
+
+    <!-- 关键触发监控遮罩：8 项关键效果是否触发 + 倒计时 / 高亮，全部由实时抓包 BuffEffectSync 驱动 -->
+    <Border Width="420" Background="{Binding OverlayBackgroundBrush}" BorderBrush="#667EE0B8"
+            BorderThickness="1" CornerRadius="10" Padding="9,7">
+        <Border.LayoutTransform>
+            <ScaleTransform ScaleX="{Binding OverlayTextScale}" ScaleY="{Binding OverlayTextScale}" />
+        </Border.LayoutTransform>
+        <StackPanel>
+            <DockPanel LastChildFill="False" Margin="0,0,0,4">
+                <TextBlock DockPanel.Dock="Left" Text="{Binding KeyTriggerHeaderText}" Foreground="#FF9EF0D0"
+                           FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center" />
+                <TextBlock DockPanel.Dock="Right" Text="ALT+左键拖动" Foreground="#66FFFFFF"
+                           FontSize="9.5" Margin="0,1,0,0" VerticalAlignment="Center" />
+            </DockPanel>
+            <TextBlock Text="触发状态来自抓包；负面 Debuff 自动同步；已触发高亮 1.5 秒，倒计时取表内或实测时长"
+                       Foreground="#88FFFFFF" FontSize="9" TextWrapping="Wrap" Margin="0,0,0,5" />
+            <TextBlock Text="未勾选任何项：在战斗监控台「关键触发监控」勾选后显示"
+                       Foreground="#88FFFFFF" FontSize="10" TextWrapping="Wrap" Margin="0,2,0,2">
+                <TextBlock.Style>
+                    <Style TargetType="TextBlock">
+                        <Setter Property="Visibility" Value="Collapsed" />
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding HasKeyTriggerRows}" Value="False">
+                                <Setter Property="Visibility" Value="Visible" />
+                            </DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </TextBlock.Style>
+            </TextBlock>
+            <ItemsControl ItemsSource="{Binding KeyTriggerRows}" ItemTemplate="{StaticResource KeyTriggerRowTemplate}">
+                <ItemsControl.ItemsPanel>
+                    <ItemsPanelTemplate>
+                        <UniformGrid Columns="2" />
+                    </ItemsPanelTemplate>
+                </ItemsControl.ItemsPanel>
+            </ItemsControl>
+        </StackPanel>
+    </Border>
+</UserControl>

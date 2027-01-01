@@ -303,7 +303,7 @@ namespace TrustStar.Models
         /// <summary>遮罩：增幅意志（实时抓包 Buff + 倒计时进度条 + 内置 CD）。</summary>
         public bool BattleMonitorWillOverlayEnabled { get; set; } = true;
 
-        /// <summary>遮罩：队友意志监控（队友增益意志 / 哥布林巫医危险标记）。</summary>
+        /// <summary>遮罩：队友意志监控（队友增益意志 / 哥布林欺诈师危险标记）。</summary>
         public bool BattleMonitorTeamOverlayEnabled { get; set; } = true;
 
         /// <summary>遮罩触发意志时语音播报阶数（0~5 阶，阶数来自抓包；未知不猜）。</summary>
@@ -334,11 +334,17 @@ namespace TrustStar.Models
         /// <summary>遮罩：赛季天赋CD（实时抓包中赛季刻痕冷却标记 Buff 的剩余时间）。</summary>
         public bool BattleMonitorSeasonCooldownOverlayEnabled { get; set; } = true;
 
-        /// <summary>遮罩：S5 赛季刻痕（8 个刻痕的层数 / 触发 / 掉层 / 冷却倒计时，全部来自实时抓包）。</summary>
+        /// <summary>遮罩：S5 赛季刻痕（只显示 0x15 角色配置中当前携带的刻痕；层数 / 触发 / 掉层 / 冷却倒计时来自实时抓包）。</summary>
         public bool BattleMonitorSeasonMarkOverlayEnabled { get; set; } = true;
 
-        /// <summary>赛季刻痕遮罩中未勾选（隐藏）的刻痕 CoreId 列表（逗号分隔）；null 或空 = 默认全部显示。</summary>
-        public string? BattleMonitorSeasonMarkHiddenCoreIds { get; set; }
+        /// <summary>遮罩：关键触发监控（8 项关键效果是否触发 / 倒计时，全部来自实时抓包）。</summary>
+        public bool BattleMonitorKeyTriggerOverlayEnabled { get; set; } = true;
+
+        /// <summary>关键触发监控中未勾选（隐藏）的 BuffID 列表（逗号分隔）；null 或空 = 默认全部显示。</summary>
+        public string? BattleMonitorKeyTriggerHiddenBuffIds { get; set; }
+
+        /// <summary>关键触发监控中「负面 Debuff 自动同步」开关：按抓包实时识别，不写死具体 Debuff 名称。</summary>
+        public bool BattleMonitorKeyTriggerNegativeEnabled { get; set; } = true;
 
         /// <summary>冷却监控中取消勾选的 BuffID 列表（逗号分隔）；null 或空 = 全部默认勾选。</summary>
         public string? BattleMonitorCooldownHiddenBuffIds { get; set; }
@@ -352,10 +358,18 @@ namespace TrustStar.Models
         public double? BattleMonitorSeasonMarkOverlayX { get; set; }
         public double? BattleMonitorSeasonMarkOverlayY { get; set; }
 
+        public double? BattleMonitorKeyTriggerOverlayX { get; set; }
+        public double? BattleMonitorKeyTriggerOverlayY { get; set; }
+
         // ───────────── 冒险索引 · 任务追踪 ─────────────
 
         /// <summary>任务追踪设置：主界面按住 V 键追踪时长、主界面轮询间隔。</summary>
         public TrustStar.Models.AdventureIndex.QuestTrackingConfig QuestTracking { get; set; } = new();
+
+        // ───────────── 冒险索引 · 不稳定空间 ─────────────
+
+        /// <summary>不稳定空间设置：赛季商店购买（开关 / 每 N 次通关购买 / 商品序号 / 限购优先）。</summary>
+        public TrustStar.Models.AdventureIndex.UnstableSpaceConfig UnstableSpace { get; set; } = new();
 
         // ───────────── 实时触发（自动剧情 + 不稳定空间）─────────────
 

@@ -62,6 +62,12 @@ namespace TrustStar.Services.Interfaces
         /// <summary>当前缓存的角色配置快照；战斗监控台打开时立刻回填，还没收到 0x15 时为空快照。</summary>
         CharacterLoadoutSnapshot CurrentCharacterLoadout { get; }
 
+        /// <summary>附近实体快照（0x06 出现 / 0x2D 增量维护：attr 10 配置 ID、attr 52 坐标、attr 11 动作状态、attr 104 战斗状态）。</summary>
+        IReadOnlyList<NearbyEntitySnapshot> GetNearbyEntities();
+
+        /// <summary>自身战斗 / 动作状态快照（attr 104 战斗状态 + attr 11 动作状态，0x2E / 0x03 增量维护）。</summary>
+        SelfCombatSnapshot GetSelfCombatSnapshot();
+
         /// <summary>其他玩家实体（type=10，uuid≠自己）的观测：0x06 近邻快照 / 0x2d 增量（带 attr 52 时含坐标）。在抓包线程触发。</summary>
         event Action<OtherPlayerObservedEvent>? OtherPlayerObserved;
 

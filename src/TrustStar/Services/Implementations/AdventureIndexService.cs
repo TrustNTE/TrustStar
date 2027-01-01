@@ -7,7 +7,7 @@ using TrustStar.Services.Interfaces;
 
 namespace TrustStar.Services.Implementations
 {
-    /// <summary>冒险索引总服务：按模块 ID 分发到各自模块服务（自动钓鱼 / 任务追踪 / 自动采集 / 首领讨伐）。</summary>
+    /// <summary>冒险索引总服务：按模块 ID 分发到各自模块服务（不稳定空间 / 自动钓鱼 / 任务追踪 / 自动采集 / 首领讨伐）。</summary>
     public sealed class AdventureIndexService : IAdventureIndexService
     {
         private readonly Dictionary<AdventureModuleId, IAdventureModuleService> _modules;

@@ -34,19 +34,21 @@ namespace TrustStar.Services.AdventureIndex
         public int CurrentStepId =>
             _currentQuestId > 0 && _active.TryGetValue(_currentQuestId, out var current) ? current.StepId : 0;
 
-        /// <summary>当前步骤是否需要战斗（解包步骤包含击杀怪物/怪物组目标）；仅依据步骤明细判断，避免 0x15 目标类型滞后。</summary>
-        public bool CurrentStepNeedsCombat
+        /// <summary>当前步骤动作类型：优先解包步骤明细，步骤缺失时用 0x15 的目标类型兜底；未加载任务库或未识别任务时返回 Unknown。</summary>
+        public QuestStepActionKind CurrentActionKind
         {
             get
             {
-                if (_currentQuestId <= 0 || _catalog == null) return false;
-                if (!_active.TryGetValue(_currentQuestId, out var state)) return false;
-                if (!_catalog.TryGet(_currentQuestId, out var def)) return false;
-                var step = def.FindStep(state.StepId);
-                if (step == null) return false;
-                return QuestStepActionClassifier.NeedsCombat(QuestStepActionClassifier.Classify(step));
+                if (_currentQuestId <= 0 || _catalog == null) return QuestStepActionKind.Unknown;
+                if (!_active.TryGetValue(_currentQuestId, out var state)) return QuestStepActionKind.Unknown;
+                QuestStepData? step = null;
+                if (_catalog.TryGet(_currentQuestId, out var def)) step = def.FindStep(state.StepId);
+                return QuestStepActionClassifier.Classify(step, state.TargetType);
             }
         }
+
+        /// <summary>当前步骤是否需要战斗（击败/破坏等需要按 G 下车后按 H 自动战斗的目标）。</summary>
+        public bool CurrentStepNeedsCombat => QuestStepActionClassifier.NeedsCombat(CurrentActionKind);
 
         /// <summary>当前步骤目标与角色的水平 X/Z 距离（米）；无目标坐标、缺角色坐标或跨场景时返回 false。</summary>
         public bool TryGetCurrentTargetDistance(PlayerStateSnapshot player, out double distance)
@@ -128,6 +130,8 @@ namespace TrustStar.Services.AdventureIndex
             }
             state.StepId = newStepId;
             state.Status = 2;
+            // 0x15 的 TargetType 只对应下发时的旧步骤；0x4c 切到新步骤后清空，避免任务库缺少该步骤时沿用旧目标类型误判战斗
+            state.TargetType = 0;
             state.Order = ++_orderSequence;
             _currentQuestId = questId;
         }
@@ -178,7 +182,9 @@ namespace TrustStar.Services.AdventureIndex
 
             string datasetText = _catalog == null
                 ? "尚未加载任务数据"
-                : $"已加载任务库：全量索引 {_catalog.TotalQuestCount} 个任务 · S5 完整数据 {_catalog.S5QuestCount} 个任务 / {_catalog.S5StepCount} 步";
+                : _catalog.FullQuestCount > 0
+                    ? $"已加载任务库：全量索引 {_catalog.TotalQuestCount} 个任务 · 完整步骤 {_catalog.FullQuestCount} 个任务 / {_catalog.FullStepCount} 步"
+                    : $"已加载任务库：全量索引 {_catalog.TotalQuestCount} 个任务 · S5 完整数据 {_catalog.S5QuestCount} 个任务 / {_catalog.S5StepCount} 步";
 
             var items = BuildActiveItems(out var currentItem);
             CurrentQuestInfo? currentInfo = BuildCurrentInfo(currentItem, player);
@@ -288,9 +294,14 @@ namespace TrustStar.Services.AdventureIndex
                     : $"任务 ID {state.QuestId} · 任务库未收录该任务";
                 string step = state.StepId > 0 ? $"步骤 ID {state.StepId}（无步骤解包明细）" : "等待步骤信息（0x4c / 0x15）";
                 string goal = _catalog == null ? "加载任务数据后显示任务名称、赛季与步骤" : "该任务不在解包任务库中，仅能显示抓包任务 ID 与步骤 ID";
-                string action = _catalog == null ? "当前动作：加载任务数据后判断" : "当前动作：未知（任务未收录）";
+                QuestStepActionKind fallbackKind = QuestStepActionClassifier.Classify(null, state.TargetType);
+                string action = _catalog == null
+                    ? "当前动作：加载任务数据后判断"
+                    : (fallbackKind == QuestStepActionKind.Unknown
+                        ? "当前动作：未知（任务未收录）"
+                        : $"当前动作：{QuestStepActionClassifier.GetDisplayText(fallbackKind)}（按 0x15 目标类型兜底）");
                 string dist = _catalog == null ? "加载任务数据后自动计算目标距离" : "任务库未收录该任务，无法计算距离";
-                return new CurrentQuestInfo(state.QuestId, currentItem.Name, meta, step, goal, action, false, dist);
+                return new CurrentQuestInfo(state.QuestId, currentItem.Name, meta, step, goal, action, QuestStepActionClassifier.NeedsCombat(fallbackKind), dist);
             }
 
             var stepData = def.FindStep(state.StepId);
@@ -299,18 +310,21 @@ namespace TrustStar.Services.AdventureIndex
             if (stepData != null)
                 goalText = string.IsNullOrWhiteSpace(stepData.GoalSummary) ? "当前步骤无目标描述" : stepData.GoalSummary;
             else if (!def.HasStepDetails)
-                goalText = "该任务暂无解包步骤明细（仅 S5 完整任务包含步骤与坐标）";
+                goalText = "该任务暂无解包步骤明细（当前任务库未收录该任务的步骤）";
             else if (state.StepId <= 0)
                 goalText = "等待步骤推送（0x4c / 0x15）";
             else
                 goalText = $"抓包步骤 ID {state.StepId} 不在任务 {def.QuestId} 的解包步骤中";
 
-            QuestStepActionKind actionKind = QuestStepActionKind.Unknown;
+            QuestStepActionKind actionKind = QuestStepActionClassifier.Classify(stepData, state.TargetType);
             string actionText;
             if (stepData != null)
             {
-                actionKind = QuestStepActionClassifier.Classify(stepData, state.TargetType);
                 actionText = $"当前动作：{QuestStepActionClassifier.GetDisplayText(actionKind)}";
+            }
+            else if (actionKind != QuestStepActionKind.Unknown)
+            {
+                actionText = $"当前动作：{QuestStepActionClassifier.GetDisplayText(actionKind)}（按 0x15 目标类型兜底）";
             }
             else if (!def.HasStepDetails)
                 actionText = "当前动作：无步骤明细，无法判断";

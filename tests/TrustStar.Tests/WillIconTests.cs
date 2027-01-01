@@ -153,6 +153,7 @@ namespace TrustStar.Tests
             public WillBuffRule? GetWillBuffRule(int buffId) => null;
             public IReadOnlyList<CooldownBuffRule> GetCooldownBuffRules() => Array.Empty<CooldownBuffRule>();
             public CooldownBuffRule? GetCooldownBuffRule(int buffId) => null;
+            public IReadOnlyList<KeyTriggerInfo> GetKeyTriggers() => Array.Empty<KeyTriggerInfo>();
             public TalentNodeInfo? GetTalentNode(int nodeId) => null;
             public HeartTemplateInfo? GetHeartTemplate(int templateId) => null;
             public string? GetHeartLineName(int seasonId, int lineId) => null;

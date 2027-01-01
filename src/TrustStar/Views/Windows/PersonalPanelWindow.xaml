@@ -148,7 +148,7 @@
                             <Trigger Property="IsMouseOver" Value="True">
                                 <Setter TargetName="CardBorder" Property="Background" Value="#14FFFFFF" />
                             </Trigger>
-                            <DataTrigger Binding="{Binding IsSelected}" Value="True">
+                            <DataTrigger Binding="{Binding IsEquipped}" Value="True">
                                 <Setter TargetName="CardBorder" Property="Background" Value="#1260CDFF" />
                                 <Setter TargetName="CardBorder" Property="BorderBrush" Value="#4060CDFF" />
                             </DataTrigger>
@@ -257,7 +257,7 @@
                                    Foreground="{StaticResource AccentCyan}" />
                     </Border>
                     <TextBlock Text="战斗监控台" FontSize="30" FontWeight="Bold" Margin="0,8,0,0" />
-                    <TextBlock Text="人物属性 · 职业流派 · 技能监控 · 赛季因子监控 · 副本监控"
+                    <TextBlock Text="人物属性 · 职业流派 · 技能监控 · 赛季因子监控 · 关键触发监控 · 副本监控"
                                FontSize="13" Foreground="{StaticResource TextSecondary}" Margin="0,5,0,0" />
                     <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
                         <Border Background="#14FFFFFF" CornerRadius="8" Padding="8,3" Margin="0,0,6,0">
@@ -320,7 +320,7 @@
                     <CheckBox IsChecked="{Binding BattleOverlay.IsTeamOverlayEnabled, Mode=TwoWay}"
                               IsEnabled="{Binding BattleOverlay.IsOverlayEnabled}"
                               Content="队友意志监控" FontSize="11.5" VerticalAlignment="Center" Margin="0,0,12,0"
-                              ToolTip="显示每名队友吃到的队友增益意志；哥布林巫医等危险释放者红框标记" />
+                              ToolTip="显示每名队友吃到的队友增益意志；哥布林欺诈师等危险释放者红框标记" />
                     <CheckBox IsChecked="{Binding BattleOverlay.IsSkillCooldownOverlayEnabled, Mode=TwoWay}"
                               IsEnabled="{Binding BattleOverlay.IsOverlayEnabled}"
                               Content="技能CD" FontSize="11.5" VerticalAlignment="Center" Margin="0,0,12,0"
@@ -336,7 +336,11 @@
                     <CheckBox IsChecked="{Binding BattleOverlay.IsSeasonMarkOverlayEnabled, Mode=TwoWay}"
                               IsEnabled="{Binding BattleOverlay.IsOverlayEnabled}"
                               Content="赛季刻痕" FontSize="11.5" VerticalAlignment="Center" Margin="0,0,12,0"
-                              ToolTip="独立监控 S5 赛季刻痕：8 个刻痕的层数/上限、掉层提示、是否触发与冷却倒计时（勾选下方赛季因子监控的刻痕决定显示哪些）" />
+                              ToolTip="独立监控 S5 赛季刻痕：自动识别 0x15 角色配置中当前携带的唯一刻痕，显示层数/上限、掉层提示、是否触发与冷却倒计时" />
+                    <CheckBox IsChecked="{Binding BattleOverlay.IsKeyTriggerOverlayEnabled, Mode=TwoWay}"
+                              IsEnabled="{Binding BattleOverlay.IsOverlayEnabled}"
+                              Content="关键触发" FontSize="11.5" VerticalAlignment="Center" Margin="0,0,12,0"
+                              ToolTip="独立监控关键触发：生命波动 / 全队幸暴 / 法法菈·职责 / 蒂娜·加速 / 巨塔·属性 / 塔塔·无敌 / 剑之极意 + 负面 Debuff 自动同步（勾选下方关键触发监控决定显示哪些）" />
                     <CheckBox IsChecked="{Binding BattleOverlay.IsVoiceEnabled, Mode=TwoWay}"
                               IsEnabled="{Binding BattleOverlay.IsOverlayEnabled}"
                               Content="语音播报阶数" FontSize="11.5" VerticalAlignment="Center" Margin="0,0,16,0"
@@ -410,7 +414,7 @@
                 </StackPanel>
                 <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
                     <Border Style="{StaticResource CountPill}">
-                        <TextBlock Text="{Binding SeasonFactorSelectionSummary}" FontSize="10.5"
+                        <TextBlock Text="{Binding SeasonFactorEquippedSummary}" FontSize="10.5"
                                    Foreground="{StaticResource AccentGold}" />
                     </Border>
                 </StackPanel>
@@ -913,6 +917,97 @@
                     </StackPanel>
                 </ui:CardExpander>
 
+                <!-- 2.7 关键触发监控：8 项关键效果是否触发 / 倒计时（key_triggers.csv 静态映射；状态与时长来自实时抓包） -->
+                <ui:CardExpander ContentPadding="0" IsExpanded="False" Margin="0,0,0,10"
+                                 Icon="{ui:SymbolIcon Flash24}">
+                    <ui:CardExpander.Header>
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <StackPanel>
+                                <TextBlock Text="关键触发监控" FontSize="14" FontWeight="SemiBold" />
+                                <TextBlock Text="生命波动 / 全队幸暴 / 法法菈·职责 / 蒂娜·加速 / 巨塔·属性 / 塔塔·无敌 / 剑之极意 + 负面 Debuff 自动同步；状态与倒计时来自实时抓包"
+                                           FontSize="11" Foreground="{StaticResource TextMuted}" Margin="0,2,0,0" />
+                            </StackPanel>
+                            <Border Grid.Column="1" Style="{StaticResource CountPill}" Margin="0,0,8,0">
+                                <TextBlock Text="{Binding KeyTriggerSelectionSummary}" FontSize="10.5"
+                                           Foreground="{StaticResource AccentCyan}" />
+                            </Border>
+                        </Grid>
+                    </ui:CardExpander.Header>
+
+                    <StackPanel Margin="14,4,14,10">
+                        <Grid Margin="0,0,0,7">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Grid.Column="0" Text="列表来自解包静态映射，触发状态与倒计时来自实时抓包；取消勾选后不在遮罩显示并记住"
+                                       FontSize="11" Foreground="{StaticResource TextMuted}" VerticalAlignment="Center" />
+                            <StackPanel Grid.Column="1" Orientation="Horizontal">
+                                <Button Content="全选" Style="{StaticResource MiniActionButton}"
+                                        Command="{Binding SelectAllKeyTriggersCommand}" Margin="0,0,6,0" />
+                                <Button Content="反选" Style="{StaticResource MiniActionButton}"
+                                        Command="{Binding InvertKeyTriggersCommand}" Margin="0,0,6,0" />
+                                <Button Content="清空" Style="{StaticResource MiniActionButton}"
+                                        Command="{Binding ClearKeyTriggersCommand}" />
+                            </StackPanel>
+                        </Grid>
+
+                        <CheckBox IsChecked="{Binding BattleOverlay.IsNegativeDebuffMonitorEnabled, Mode=TwoWay}"
+                                  Content="负面 Debuff 自动同步（按抓包实时识别，不写死具体 Debuff；多个同时存在全部显示）"
+                                  FontSize="11.5" Margin="0,0,0,8"
+                                  ToolTip="解包 Buff 表图标位于 debuff 目录的负面效果自动纳入监控；新负面 Debuff 出现时自动替换最近的未触发项" />
+
+                        <Border Background="#0CFFFFFF" CornerRadius="7" Padding="10,7">
+                            <StackPanel>
+                                <Grid Margin="0,0,0,4">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel Orientation="Horizontal">
+                                        <Border Width="3" Height="12" CornerRadius="2" Background="#FF7EE0B8" Margin="0,0,6,0" />
+                                        <TextBlock Text="关键触发列表" FontSize="12" FontWeight="SemiBold" Foreground="#FF9EF0D0" />
+                                    </StackPanel>
+                                    <TextBlock Grid.Column="1" Text="{Binding KeyTriggerSelectionSummary}" FontSize="10.5"
+                                               Foreground="{StaticResource TextMuted}" />
+                                </Grid>
+                                <TextBlock Text="关键触发映射表未加载到条目（请检查 key_triggers.csv）" FontSize="10.5"
+                                           Foreground="{StaticResource TextMuted}" Margin="0,1,0,2">
+                                    <TextBlock.Style>
+                                        <Style TargetType="TextBlock">
+                                            <Setter Property="Visibility" Value="Collapsed" />
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding KeyTriggerOptions.Count}" Value="0">
+                                                    <Setter Property="Visibility" Value="Visible" />
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </TextBlock.Style>
+                                </TextBlock>
+                                <ScrollViewer MaxHeight="156" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                                    <ItemsControl ItemsSource="{Binding KeyTriggerOptions}">
+                                        <ItemsControl.ItemsPanel>
+                                            <ItemsPanelTemplate><UniformGrid Columns="2" /></ItemsPanelTemplate>
+                                        </ItemsControl.ItemsPanel>
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate>
+                                                <Border Style="{StaticResource BuffCardStyle}">
+                                                    <CheckBox IsChecked="{Binding IsSelected, Mode=TwoWay}" Content="{Binding Name}"
+                                                              FontSize="11.5" ToolTip="{Binding DetailText}" />
+                                                </Border>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                </ScrollViewer>
+                            </StackPanel>
+                        </Border>
+                    </StackPanel>
+                </ui:CardExpander>
+
                 <!-- 3. 技能监控：0x15 SyncContainerData 抓包（意志 / 技能栏 / 天赋 / 巡游心相仪） -->
                 <ui:CardExpander ContentPadding="0" IsExpanded="False" Margin="0,0,0,10"
                                  Icon="{ui:SymbolIcon DocumentText24}">
@@ -1349,29 +1444,15 @@
                                            FontSize="11" Foreground="{StaticResource TextMuted}" Margin="0,2,0,0" />
                             </StackPanel>
                             <Border Grid.Column="1" Style="{StaticResource CountPill}" Margin="0,0,8,0">
-                                <TextBlock Text="{Binding SeasonFactorSelectionSummary}" FontSize="10.5"
+                                <TextBlock Text="{Binding SeasonFactorEquippedSummary}" FontSize="10.5"
                                            Foreground="{StaticResource AccentGold}" />
                             </Border>
                         </Grid>
                     </ui:CardExpander.Header>
 
                     <StackPanel Margin="14,4,14,14">
-                        <Grid Margin="0,0,0,7">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="*" />
-                                <ColumnDefinition Width="Auto" />
-                            </Grid.ColumnDefinitions>
-                            <TextBlock Grid.Column="0" Text="勾选需要监控的刻痕：勾选的才显示在「赛季刻痕」遮罩（层数/上限、掉层、触发、冷却）；点击刻痕卡片在下方查看核心效果与词条明细"
-                                       FontSize="11" Foreground="{StaticResource TextMuted}" VerticalAlignment="Center" TextWrapping="Wrap" Margin="0,0,10,0" />
-                            <StackPanel Grid.Column="1" Orientation="Horizontal">
-                                <Button Content="全选" Style="{StaticResource MiniActionButton}"
-                                        Command="{Binding SelectAllSeasonFactorsCommand}" Margin="0,0,6,0" />
-                                <Button Content="反选" Style="{StaticResource MiniActionButton}"
-                                        Command="{Binding InvertSeasonFactorsCommand}" Margin="0,0,6,0" />
-                                <Button Content="清空" Style="{StaticResource MiniActionButton}"
-                                        Command="{Binding ClearSeasonFactorsCommand}" />
-                            </StackPanel>
-                        </Grid>
+                        <TextBlock Text="按 0x15 角色配置自动识别当前携带的赛季刻痕（每个赛季只能携带 1 个）；「赛季刻痕」遮罩只显示该刻痕；点击卡片可在下方查看任意刻痕的核心效果与词条明细"
+                                   FontSize="11" Foreground="{StaticResource TextMuted}" TextWrapping="Wrap" Margin="0,0,0,7" />
 
                         <ItemsControl ItemsSource="{Binding SeasonFactors}">
                             <ItemsControl.ItemsPanel>
@@ -1388,22 +1469,35 @@
                                         <Grid>
                                             <Grid.ColumnDefinitions>
                                                 <ColumnDefinition Width="Auto" />
-                                                <ColumnDefinition Width="Auto" />
                                                 <ColumnDefinition Width="*" />
                                             </Grid.ColumnDefinitions>
-                                            <CheckBox Grid.Column="0" IsChecked="{Binding IsSelected, Mode=TwoWay}"
-                                                      VerticalAlignment="Center" Margin="0,0,6,0"
-                                                      Focusable="False" ToolTip="勾选：显示该刻痕的监控" />
-                                            <Border Grid.Column="1" Width="30" Height="30" CornerRadius="8"
+                                            <Border Grid.Column="0" Width="30" Height="30" CornerRadius="8"
                                                     Background="#1AFFC857" BorderBrush="#40FFC857" BorderThickness="1"
                                                     Margin="0,0,8,0">
                                                 <Image Source="{Binding IconPath}" Width="26" Height="26"
                                                        RenderOptions.BitmapScalingMode="HighQuality" />
                                             </Border>
-                                            <StackPanel Grid.Column="2" VerticalAlignment="Center">
-                                                <TextBlock Text="{Binding Name}" FontSize="12.5" FontWeight="SemiBold"
-                                                           Foreground="#FFFFFFFF"
-                                                           TextTrimming="CharacterEllipsis" />
+                                            <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                                                <StackPanel Orientation="Horizontal">
+                                                    <TextBlock Text="{Binding Name}" FontSize="12.5" FontWeight="SemiBold"
+                                                               Foreground="#FFFFFFFF"
+                                                               TextTrimming="CharacterEllipsis" />
+                                                    <Border Background="#3350C8FF" BorderBrush="#8850C8FF" BorderThickness="1"
+                                                            CornerRadius="4" Padding="4,0" Margin="5,0,0,0" VerticalAlignment="Center">
+                                                        <Border.Style>
+                                                            <Style TargetType="Border">
+                                                                <Setter Property="Visibility" Value="Collapsed" />
+                                                                <Style.Triggers>
+                                                                    <DataTrigger Binding="{Binding IsEquipped}" Value="True">
+                                                                        <Setter Property="Visibility" Value="Visible" />
+                                                                    </DataTrigger>
+                                                                </Style.Triggers>
+                                                            </Style>
+                                                        </Border.Style>
+                                                        <TextBlock Text="当前携带" FontSize="8.5" FontWeight="SemiBold"
+                                                                   Foreground="#FFD6F2FF" />
+                                                    </Border>
+                                                </StackPanel>
                                                 <TextBlock Text="{Binding EntryCountShortText}" FontSize="9.5"
                                                            Foreground="#E6FFFFFF" Margin="0,1,0,0"
                                                            TextTrimming="CharacterEllipsis" />

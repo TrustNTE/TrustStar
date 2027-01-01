@@ -56,7 +56,7 @@
         </Style>
     </UserControl.Resources>
 
-    <!-- 队友意志监控：按抓包队伍名单列出每名队友吃到的队友增益意志；哥布林巫医等危险释放者红框+顶部横幅 -->
+    <!-- 队友意志监控：按抓包队伍名单列出每名队友吃到的队友增益意志；哥布林欺诈师等危险释放者红框+顶部横幅 -->
     <Border Width="330" Background="{Binding OverlayBackgroundBrush}" BorderBrush="#55FFFFFF" BorderThickness="1"
             CornerRadius="10" Padding="10,8">
         <Border.LayoutTransform>

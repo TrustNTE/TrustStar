@@ -10,7 +10,8 @@ namespace TrustStar.Services.Yiciyuan
     /// <summary>
     /// 异次元惩戒的 WASD 走位控制器：按自身世界坐标（抓包 attr 52）闭环，用短按 WASD 逐步靠近目标点。
     /// 一次连续行走共用一个前台租约（首步 Acquire，到达 / 停走 / 状态切换时释放）；窗口失焦丢租约时只释放租约，不清已标定的方向。
-    /// 键位对应的世界方向不写死、也不用 attr 53 推导：落地稳定后分别实测 W、D 按住期间的净位移求方向，S 取 -W、A 取 -D；
+    /// 键位含义：W 前进、S 后退、A 左转、D 右转（S 只用于后退，不能当停止键）；不写死世界方向、也不用 attr 53 推导：
+    /// 落地稳定后分别实测 W、D 按住期间的净位移求方向，S 取 -W、A 取 -D；
     /// 行走时用固定方向基按目标投影选键，每步等位移结算后再走下一步，只有连续多步未靠近目标才丢弃标定重新探测。
     /// </summary>
     internal sealed class YiciyuanWalkController
@@ -44,7 +45,7 @@ namespace TrustStar.Services.Yiciyuan
         private string _sessionTarget = string.Empty;
         private long _lastStepAtMs;
 
-        // 世界 XZ 平面上的两个单位方向向量：W 键实际移动方向、D 键实际移动方向（S=-W，A=-D）
+        // 世界 XZ 平面上的两个单位方向向量：W 前进方向、D 右转方向（S=-W 后退，A=-D 左转；S 不是停止键）
         private bool _hasBasis;
         private double _wX, _wZ = 1;
         private double _dX = 1, _dZ;
@@ -220,6 +221,25 @@ namespace TrustStar.Services.Yiciyuan
             {
                 ReleaseLeaseInternal();
                 _hasBasis = false;
+            }
+        }
+
+        /// <summary>
+        /// 用已知镜头朝向直接设定方向基准（0° = +Z，90° = +X），跳过按键探测标定：
+        /// 角色站在平台边缘等需要精细走位的位置时，探测按键的位移可能把角色带下平台。
+        /// </summary>
+        public void SetBasisFromCameraYaw(double yawDegrees)
+        {
+            lock (_sync)
+            {
+                double rad = yawDegrees * Math.PI / 180.0;
+                _wX = Math.Sin(rad);
+                _wZ = Math.Cos(rad);
+                _dX = Math.Cos(rad);
+                _dZ = -Math.Sin(rad);
+                _hasBasis = true;
+                _stuckBursts = 0;
+                _noProgressBursts = 0;
             }
         }
 

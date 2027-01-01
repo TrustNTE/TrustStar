@@ -141,7 +141,7 @@
                     </ui:NavigationViewItem.Icon>
                 </ui:NavigationViewItem>
 
-                <!-- 冒险索引：自动钓鱼 / 任务追踪 / 自动采集 / 首领讨伐（UI 占位，内容 TODO） -->
+                <!-- 冒险索引：不稳定空间 / 自动钓鱼 / 任务追踪 / 自动采集 / 首领讨伐（UI 占位，内容 TODO） -->
                 <ui:NavigationViewItem Content="冒险索引" TargetPageType="{x:Type pages:AdventureIndexPage}">
                     <ui:NavigationViewItem.Icon>
                         <ui:SymbolIcon Symbol="CompassNorthwest24" />

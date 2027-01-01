@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.Linq;
 using TrustStar.Models;
+using TrustStar.Models.PlayerState;
 
 namespace TrustStar.Models.BattleMonitor
 {
@@ -194,7 +195,52 @@ namespace TrustStar.Models.BattleMonitor
             return result;
         }
 
-        /// <summary>由目录映射 + 追踪快照生成 8 个刻痕块；隐藏（未勾选）的刻痕不输出。</summary>
+        /// <summary>
+        /// 从 0x15 角色配置快照解析当前携带的赛季刻痕核心节点 ID（心相仪每个赛季只能携带一个刻痕）。
+        /// 只看快照里最高赛季的 IsActive 投影模板并映射核心 ID；心相仪模板表缺失时退回激活节点匹配。
+        /// 未抓到、未激活或未命中监控表时返回 null，不默认展开全部刻痕。
+        /// </summary>
+        public static int? ResolveEquippedCoreId(
+            CharacterLoadoutSnapshot? loadout,
+            IEnumerable<SeasonMarkMonitorInfo>? monitors,
+            System.Func<int, int>? templateCoreIdResolver = null)
+        {
+            if (loadout == null || loadout.Seasons.Count == 0 || monitors == null) return null;
+            var monitoredCoreIds = new HashSet<int>();
+            foreach (var monitor in monitors)
+            {
+                if (monitor != null && monitor.CoreId > 0) monitoredCoreIds.Add(monitor.CoreId);
+            }
+            if (monitoredCoreIds.Count == 0) return null;
+
+            var currentSeason = loadout.Seasons
+                .Where(s => s?.Lines != null && s.Lines.Any(l => l?.Templates != null && l.Templates.Count > 0))
+                .OrderByDescending(s => s.SeasonId)
+                .FirstOrDefault();
+            if (currentSeason == null) return null;
+
+            foreach (var line in currentSeason.Lines)
+            {
+                foreach (var template in line.Templates)
+                {
+                    if (template == null || !template.IsActive) continue;
+                    int coreId = templateCoreIdResolver?.Invoke(template.TemplateId) ?? 0;
+                    if (coreId <= 0)
+                    {
+                        foreach (var node in template.NormalNodes)
+                        {
+                            if (!monitoredCoreIds.Contains(node.NodeId)) continue;
+                            coreId = node.NodeId;
+                            break;
+                        }
+                    }
+                    if (monitoredCoreIds.Contains(coreId)) return coreId;
+                }
+            }
+            return null;
+        }
+
+        /// <summary>由目录映射 + 追踪快照生成刻痕块；隐藏（未勾选）的刻痕不输出。</summary>
         public static IReadOnlyList<SeasonMarkOverlayRowData> BuildRows(
             IReadOnlyList<SeasonMarkMonitorInfo>? monitors,
             IReadOnlyDictionary<int, SeasonMarkTrackSnapshot>? snapshot,

@@ -95,6 +95,15 @@ namespace TrustStar.Services.Protocol
         private readonly Dictionary<long, EnemyEntityState> _enemyStates = new();
         private DateTime _lastEnemyPruneUtc = DateTime.MinValue;
 
+        // 不稳定空间自动化用：附近实体（attr 10/11/52/104）与自身战斗/动作状态跟踪
+        private readonly NearbyEntityTracker _nearbyTracker = new();
+
+        /// <summary>附近实体快照（含怪物/NPC/可交互物坐标与状态）；无数据时返回空表。</summary>
+        public List<Models.PlayerState.NearbyEntitySnapshot> GetNearbyEntities() => _nearbyTracker.Snapshot();
+
+        /// <summary>自身战斗/动作状态快照（attr 104 战斗状态 + attr 11 动作状态）。</summary>
+        public Models.PlayerState.SelfCombatSnapshot GetSelfCombatSnapshot() => _nearbyTracker.SelfCombat;
+
         public long CurrentUserUid => _currentUserUuid != 0 ? _currentUserUuid >> 16 : 0;
 
         /// <summary>场景服 0x15 SyncContainerData 原始字节（已解压）。在抓包线程触发。</summary>
@@ -176,6 +185,7 @@ namespace TrustStar.Services.Protocol
             _currentUserUuid = 0;
             _stats.CurrentPlayerUid = null;
             lock (_enemyGate) _enemyStates.Clear();
+            _nearbyTracker.Clear();
             ResetSelfAttrs();
             ResetLoadout();
             ResetSelfSceneContext();
@@ -222,6 +232,8 @@ namespace TrustStar.Services.Protocol
                 _enemyStates.Clear();
                 _lastEnemyPruneUtc = DateTime.MinValue;
             }
+            // 切场景后旧场景的附近实体与自身战斗状态全部作废，等待新场景重新同步
+            _nearbyTracker.Clear();
             lock (_selfSceneGate)
             {
                 _selfSceneName = null;
@@ -571,6 +583,8 @@ namespace TrustStar.Services.Protocol
                 return;
             }
             _log.LogPacket($"SyncSceneInfo sceneAttrs={info.SceneAttrs?.Attrs.Count ?? 0} self={(info.Self != null ? $"uuid={info.Self.Uuid} type={info.Self.EntType} attrs={info.Self.Attrs?.Attrs.Count ?? 0}" : "无")}");
+            // 场景全量同步 = 换场景 / 重新进本：旧场景附近实体与自身战斗状态全部作废
+            _nearbyTracker.Clear();
             // 场景全量同步（切图 / 重新进本）：清空副本读秒与开场状态
             RaiseDungeonFlowEvent(new DungeonFlowEvent { Kind = DungeonFlowKind.SceneReset });
             if (info.SceneAttrs != null && info.SceneAttrs.Attrs.Count > 0)
@@ -883,6 +897,7 @@ namespace TrustStar.Services.Protocol
         private void ProcessAoiSyncDelta(AoiSyncDelta delta)
         {
             if (delta.Uuid == 0) return;
+            _nearbyTracker.ApplyDelta(delta.Uuid, delta.Attrs, _currentUserUuid != 0 && delta.Uuid == _currentUserUuid);
             // 自身场景属性偶尔会跟在 0x2d / 0x06 的自身实体里，统一在这里兜底提取；
             // 其中属于人物属性的条目（暴击 / 暴击伤害 / 生命等）同时合并进个人面板的自身属性快照
             if (_currentUserUuid != 0 && delta.Uuid == _currentUserUuid)
@@ -902,13 +917,23 @@ namespace TrustStar.Services.Protocol
             else ApplyEnemyAttrs(delta.Uuid, delta.Attrs);
 
             // 场景流 field10 = BuffEffectSync：AddTo 携带 BuffID，Remove 只有运行时 BuffUuid，由 DpsStatistics 按 Uuid 关联（field11 是无关消息）
+            Dictionary<long, List<int>>? buffHints = null;
             foreach (var buff in delta.Buffs)
             {
                 long hostUuid = buff.HostUuid != 0 ? buff.HostUuid : delta.Uuid;
                 if (!IsUuidPlayer(hostUuid)) continue;
                 long hostUid = hostUuid >> 16;
                 int resolvedBuffId = _stats.ApplyBuffEffect(hostUid, buff.Type, buff.BuffUuid, buff.BuffId, out bool buffRemoved);
-                if (buff.BuffId > 0) _stats.AddBuffHint(hostUid, buff.BuffId);
+                if (buff.BuffId > 0)
+                {
+                    buffHints ??= new Dictionary<long, List<int>>();
+                    if (!buffHints.TryGetValue(hostUid, out var hintIds))
+                    {
+                        hintIds = new List<int>();
+                        buffHints[hostUid] = hintIds;
+                    }
+                    hintIds.Add(buff.BuffId);
+                }
                 try
                 {
                     PlayerBuffEffectReceived?.Invoke(new PlayerBuffEffectEvent
@@ -923,6 +948,10 @@ namespace TrustStar.Services.Protocol
                     });
                 }
                 catch (Exception ex) { LogEventHandlerError("BuffEffect", ex); }
+            }
+            if (buffHints != null)
+            {
+                foreach (var kv in buffHints) _stats.AddBuffHints(kv.Key, kv.Value);
             }
 
             var skillEffect = delta.SkillEffects;
@@ -1022,11 +1051,14 @@ namespace TrustStar.Services.Protocol
 
         private void ProcessSyncNearEntities(byte[] payload)
         {
-            var entities = DecodeSyncNearEntities(payload);
-            _log.LogPacket($"SyncNearEntities entities={entities.Count}");
+            var entities = DecodeSyncNearEntities(payload, out var disappearUuids);
+            _log.LogPacket($"SyncNearEntities entities={entities.Count} disappear={disappearUuids.Count}");
+            foreach (long goneUuid in disappearUuids) _nearbyTracker.Remove(goneUuid);
             foreach (var entity in entities)
             {
                 if (entity.Uuid == 0) continue;
+                bool isSelfEntity = _currentUserUuid != 0 && entity.Uuid == _currentUserUuid;
+                _nearbyTracker.ApplyAppear(entity.Uuid, entity.EntType, entity.Attrs, isSelfEntity);
                 if (entity.EntType == EEntityTypeEntChar)
                 {
                     long playerUid = entity.Uuid >> 16;

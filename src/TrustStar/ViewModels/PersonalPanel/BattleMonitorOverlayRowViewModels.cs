@@ -245,4 +245,52 @@ namespace TrustStar.ViewModels.PersonalPanel
             if (IsActive != data.IsActive) IsActive = data.IsActive;
         }
     }
+
+    /// <summary>关键触发监控遮罩的一行：名称 + 已触发/未触发（倒计时）状态，触发时高亮 1.5 秒。</summary>
+    public partial class KeyTriggerOverlayRowViewModel : ObservableObject
+    {
+        public KeyTriggerOverlayRowViewModel(KeyTriggerOverlayRowData data)
+        {
+            Key = data.Key;
+            BuffId = data.BuffId;
+            Name = data.Name;
+            AccentBrush = CreateAccentBrush(data.Category);
+            Apply(data);
+        }
+
+        public string Key { get; }
+        public int BuffId { get; }
+        public string Name { get; }
+        public Brush AccentBrush { get; }
+
+        [ObservableProperty]
+        private string _stateText = "未触发";
+
+        [ObservableProperty]
+        private bool _isActive;
+
+        [ObservableProperty]
+        private bool _isFlashing;
+
+        public void Apply(KeyTriggerOverlayRowData data)
+        {
+            if (!string.Equals(StateText, data.StateText, StringComparison.Ordinal)) StateText = data.StateText;
+            if (IsActive != data.IsActive) IsActive = data.IsActive;
+            if (IsFlashing != data.IsFlashing) IsFlashing = data.IsFlashing;
+        }
+
+        private static Brush CreateAccentBrush(string category)
+        {
+            Color color = category switch
+            {
+                "负面" => Color.FromRgb(0xFF, 0x6B, 0x6B),
+                "模组" => Color.FromRgb(0x7E, 0xE0, 0xB8),
+                "意志" => Color.FromRgb(0xFF, 0xC8, 0x57),
+                _ => Color.FromRgb(0x60, 0xCD, 0xFF),
+            };
+            var brush = new SolidColorBrush(color);
+            brush.Freeze();
+            return brush;
+        }
+    }
 }

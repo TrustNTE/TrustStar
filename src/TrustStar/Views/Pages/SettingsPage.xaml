@@ -510,6 +510,86 @@
                     </StackPanel>
                 </ui:CardExpander>
 
+                <!-- 冒险索引 · 不稳定空间：赛季商店购买按配置执行（开关 / 每 N 次通关购买 / 商品序号 / 限购优先） -->
+                <ui:CardExpander Margin="0,0,0,12" ContentPadding="0" Icon="{ui:SymbolIcon Cart24}" IsExpanded="False">
+                    <ui:CardExpander.Header>
+                        <ui:TextBlock FontTypography="Body" Text="不稳定空间 · 赛季商店购买" />
+                    </ui:CardExpander.Header>
+                    <StackPanel>
+                        <Separator Margin="-18,0" BorderThickness="0,1,0,0" />
+
+                        <Grid Margin="16,12">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Grid.Column="0" VerticalAlignment="Center">
+                                <ui:TextBlock FontTypography="Body" Text="按配置购买赛季商店物品" />
+                                <ui:TextBlock FontTypography="Caption" Foreground="{ui:ThemeResource TextFillColorSecondaryBrush}" TextWrapping="Wrap"
+                                              Text="通关不稳定空间累计达到设定次数后，自动按 O 打开赛季中枢 → 赛季积分商店 → 购买指定商品（物品序号 / 限购优先）。与冒险索引「不稳定空间」模块配合生效。" />
+                            </StackPanel>
+                            <ui:ToggleSwitch Grid.Column="1" Margin="0,0,36,0" IsChecked="{Binding UnstableSpacePurchaseEnabled, Mode=TwoWay}" VerticalAlignment="Center" />
+                        </Grid>
+
+                        <Separator Margin="-18,0" BorderThickness="0,1,0,0" />
+
+                        <Grid Margin="16,12">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Grid.Column="0" VerticalAlignment="Center">
+                                <ui:TextBlock FontTypography="Body" Text="每通关 N 次购买一次" />
+                                <ui:TextBlock FontTypography="Caption" Foreground="{ui:ThemeResource TextFillColorSecondaryBrush}" TextWrapping="Wrap"
+                                              Text="通关计数达到 N 的整数倍时买一次（默认 8，范围 1~99）；购买后本轮只买一次，不重复扣费。" />
+                            </StackPanel>
+                            <StackPanel Grid.Column="1" Orientation="Horizontal" Margin="0,0,36,0" VerticalAlignment="Center">
+                                <ui:NumberBox Value="{Binding UnstableSpacePurchaseEveryNClears, Mode=TwoWay}"
+                                              Minimum="1" Maximum="99" MaxDecimalPlaces="0"
+                                              Width="120" SpinButtonPlacementMode="Compact" ClearButtonEnabled="False"
+                                              VerticalAlignment="Center" />
+                                <ui:TextBlock Text="次" Margin="8,0,0,0" VerticalAlignment="Center" />
+                            </StackPanel>
+                        </Grid>
+
+                        <Separator Margin="-18,0" BorderThickness="0,1,0,0" />
+
+                        <Grid Margin="16,12">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Grid.Column="0" VerticalAlignment="Center">
+                                <ui:TextBlock FontTypography="Body" Text="购买第几个商品（1~21）" />
+                                <ui:TextBlock FontTypography="Caption" Foreground="{ui:ThemeResource TextFillColorSecondaryBrush}" TextWrapping="Wrap"
+                                              Text="赛季商店 3 行 × 7 列共 21 个商品，从左到右、从上到下编号；未开启「限购优先」或没有可买的限购商品时购买这个序号的商品。" />
+                            </StackPanel>
+                            <StackPanel Grid.Column="1" Orientation="Horizontal" Margin="0,0,36,0" VerticalAlignment="Center">
+                                <ui:NumberBox Value="{Binding UnstableSpacePurchaseItemIndex, Mode=TwoWay}"
+                                              Minimum="1" Maximum="21" MaxDecimalPlaces="0"
+                                              Width="120" SpinButtonPlacementMode="Compact" ClearButtonEnabled="False"
+                                              VerticalAlignment="Center" />
+                                <ui:TextBlock Text="号" Margin="8,0,0,0" VerticalAlignment="Center" />
+                            </StackPanel>
+                        </Grid>
+
+                        <Separator Margin="-18,0" BorderThickness="0,1,0,0" />
+
+                        <Grid Margin="16,12">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Grid.Column="0" VerticalAlignment="Center">
+                                <ui:TextBlock FontTypography="Body" Text="优先购买本周限购商品" />
+                                <ui:TextBlock FontTypography="Caption" Foreground="{ui:ThemeResource TextFillColorSecondaryBrush}" TextWrapping="Wrap"
+                                              Text="打开商店后先找标有「本周限购」且未售罄的商品，按序号最小先买；没有可买的限购商品时再买上面指定序号的商品。" />
+                            </StackPanel>
+                            <ui:ToggleSwitch Grid.Column="1" Margin="0,0,36,0" IsChecked="{Binding UnstableSpacePurchaseQuotaLimitedFirst, Mode=TwoWay}" VerticalAlignment="Center" />
+                        </Grid>
+                    </StackPanel>
+                </ui:CardExpander>
+
                 <!-- 其他设置 -->
                 <ui:CardExpander Margin="0,0,0,12" ContentPadding="0" Icon="{ui:SymbolIcon Options24}" IsExpanded="False">
                     <ui:CardExpander.Header>

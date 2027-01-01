@@ -53,6 +53,9 @@ namespace TrustStar.Services.Interfaces
         /// <summary>按 BuffID 查冷却监控规则；未命中返回 null。</summary>
         CooldownBuffRule? GetCooldownBuffRule(int buffId);
 
+        /// <summary>关键触发监控静态映射（Assets\Data\BattleMonitor\key_triggers.csv）：8 项关键效果的 BuffID / 名称 / 分类 / 表内时长。</summary>
+        IReadOnlyList<KeyTriggerInfo> GetKeyTriggers();
+
         /// <summary>赛季刻痕（SeasonTalent，Assets\Data\SeasonTalent\season_talents.json，S5 八刻痕 121 条词条）。</summary>
         IReadOnlyList<SeasonTalentInfo> GetSeasonTalents();
 

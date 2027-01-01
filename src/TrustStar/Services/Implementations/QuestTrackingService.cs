@@ -20,9 +20,10 @@ namespace TrustStar.Services.Implementations
     /// 冒险索引 · 任务追踪服务：
     /// 1) 玩家在 UI 手动加载解包任务库（后台读文件 + 解析 JSON，不阻塞 UI）；
     /// 2) 抓包事件只入队，0x15/0x16/0x4b/0x4c/0x4e 都由专用后台线程解析，0x15 大包不占 UI/抓包线程；
-    /// 3) 结合角色坐标（0x2e attr52）与解包 NPC 坐标计算水平 X/Z 距离，并结合解包目标类型判断是否需要战斗；
-    /// 4) 启动后且识别到当前任务时，轮询主界面，命中后用前台保护按住 V 键（默认 3 秒）追踪任务，每个任务只自动追踪一次；
-    /// 5) 当前步骤需要战斗且自身处于骑乘状态时只按一次 G 离开载具并等待步行确认，避免 G 切换键重复上车；
+    /// 3) 结合角色坐标（0x2e attr52）与解包目标坐标计算水平 X/Z 距离，并结合解包目标类型判断是否需要战斗；
+    /// 4) 启动后且识别到当前任务时，轮询主界面，命中后用前台保护按住 V 键（默认 3 秒）追踪任务，每个任务步骤自动追踪一次；
+    /// 5) 当前步骤是击败/破坏（需战斗）且抓包识别骑乘时只按一次 G 离开载具并等待步行确认，随后每个步骤按一次 H 开启自动战斗；
+    ///    任务步骤变化/完成或切到其他任务时先按一次 H 关闭自动战斗，再按住 V 前往新的任务地点；
     /// 6) 能测距的步骤长按 V 后观察是否向目标靠近，连续 2 次未到达则用豆包音色语音提醒手动前往并停止自动追踪。
     /// </summary>
     public sealed class QuestTrackingService : IQuestTrackingService
@@ -30,16 +31,20 @@ namespace TrustStar.Services.Implementations
         private const string LogPrefix = "[任务追踪]";
         private const ushort VirtualKeyV = 0x56;
         private const ushort VirtualKeyG = 0x47;
+        private const ushort VirtualKeyH = 0x48;
         private const int ReachObservationTimeoutMs = 2000;
         private const int ReachObservationPollIntervalMs = 150;
         private const int DismountWaitTimeoutMs = 2000;
         private const int DismountWaitPollIntervalMs = 100;
+        private const int AutoBattleReleaseSettleMs = 150;
         private static readonly ushort[] HoldVKeys = { VirtualKeyV };
 
         private static readonly string S5DataPath = Path.Combine(
             AppContext.BaseDirectory, "Assets", "Data", "AdventureIndex", "QuestTracking", "quests_s5_full.json");
         private static readonly string AllBasicDataPath = Path.Combine(
             AppContext.BaseDirectory, "Assets", "Data", "AdventureIndex", "QuestTracking", "quests_all_basic.json");
+        private static readonly string AllFullDataPath = Path.Combine(
+            AppContext.BaseDirectory, "Assets", "Data", "AdventureIndex", "QuestTracking", "quests_all_full.json");
 
         private enum QuestPacketKind
         {
@@ -91,12 +96,16 @@ namespace TrustStar.Services.Implementations
         private bool _isRunning;
         private bool _disposed;
         private int _trackedQuestId;
+        private int _trackedStepId;
         private int _vAttemptQuestId;
         private int _vAttemptStepId;
         private int _vFailureCount;
         private int _unreachableRemindedQuestId;
         private int _unreachableRemindedStepId;
         private bool _dismountKeySentForCurrentRide;
+        private bool _autoBattleOn;
+        private int _autoBattleQuestId;
+        private int _autoBattleStepId;
         private string _stoppedStatusText = "未启动";
         private string _transientStatus = string.Empty;
         private CancellationTokenSource? _runCts;
@@ -160,7 +169,7 @@ namespace TrustStar.Services.Implementations
             {
                 cancellationToken.ThrowIfCancellationRequested();
                 QuestCatalog catalog = await Task.Run(
-                    () => QuestCatalogLoader.LoadFromFiles(S5DataPath, AllBasicDataPath),
+                    () => QuestCatalogLoader.LoadFromFiles(S5DataPath, AllBasicDataPath, AllFullDataPath),
                     cancellationToken).ConfigureAwait(false);
 
                 lock (_gate)
@@ -170,8 +179,8 @@ namespace TrustStar.Services.Implementations
                 }
                 PublishSnapshot();
 
-                string message = $"加载成功：全量索引 {catalog.TotalQuestCount} 个任务，S5 完整任务 {catalog.S5QuestCount} 个 / {catalog.S5StepCount} 步";
-                _log.LogDebug($"{LogPrefix} {message}（S5={S5DataPath}，全量={AllBasicDataPath}）");
+                string message = $"加载成功：全量索引 {catalog.TotalQuestCount} 个任务，完整步骤 {catalog.FullQuestCount} 个任务 / {catalog.FullStepCount} 步";
+                _log.LogDebug($"{LogPrefix} {message}（S5={S5DataPath}，全量={AllBasicDataPath}，完整={AllFullDataPath}）");
                 return new QuestDatasetLoadResult
                 {
                     Success = true,
@@ -179,6 +188,8 @@ namespace TrustStar.Services.Implementations
                     TotalQuestCount = catalog.TotalQuestCount,
                     S5QuestCount = catalog.S5QuestCount,
                     S5StepCount = catalog.S5StepCount,
+                    FullQuestCount = catalog.FullQuestCount,
+                    FullStepCount = catalog.FullStepCount,
                 };
             }
             catch (OperationCanceledException)
@@ -208,6 +219,8 @@ namespace TrustStar.Services.Implementations
                 if (changed)
                 {
                     _transientStatus = string.Empty;
+                    _trackedQuestId = 0;
+                    _trackedStepId = 0;
                     _vAttemptQuestId = 0;
                     _vAttemptStepId = 0;
                     _vFailureCount = 0;
@@ -238,12 +251,16 @@ namespace TrustStar.Services.Implementations
                 if (_isRunning) return Task.FromResult(true);
                 _isRunning = true;
                 _trackedQuestId = 0;
+                _trackedStepId = 0;
                 _vAttemptQuestId = 0;
                 _vAttemptStepId = 0;
                 _vFailureCount = 0;
                 _unreachableRemindedQuestId = 0;
                 _unreachableRemindedStepId = 0;
                 _dismountKeySentForCurrentRide = false;
+                _autoBattleOn = false;
+                _autoBattleQuestId = 0;
+                _autoBattleStepId = 0;
                 _transientStatus = string.Empty;
                 _stoppedStatusText = "未启动";
                 _runCts = runCts;
@@ -251,7 +268,7 @@ namespace TrustStar.Services.Implementations
                 _runTask = Task.Run(() => AutomationLoopAsync(runToken));
             }
             PublishSnapshot();
-            _log.LogDebug($"{LogPrefix} 已启动：识别到当前任务且位于主界面时按住 V {ReadHoldKeyMs()}ms 追踪；战斗步骤骑乘时按 G 下车；连续 2 次未到达将语音提醒");
+            _log.LogDebug($"{LogPrefix} 已启动：识别到当前任务步骤且位于主界面时按住 V {ReadHoldKeyMs()}ms 追踪；击败/破坏步骤骑乘时按 G 下车后按 H 自动战斗，步骤变化时先按 H 关闭自动战斗再继续追踪；连续 2 次未到达将语音提醒");
             return Task.FromResult(true);
         }
 
@@ -475,10 +492,13 @@ namespace TrustStar.Services.Implementations
             int currentId = _state.CurrentQuestId;
             if (currentId <= 0) return "运行中：等待抓包识别当前任务";
             if (IsUnreachableRemindedLocked(currentId)) return "连续 2 次长按 V 未到达，请手动前往";
-            if (_trackedQuestId == currentId) return $"已追踪任务「{GetQuestNameLocked(currentId)}」";
+            if (IsCurrentStepTrackedLocked(currentId)) return $"已追踪任务「{GetQuestNameLocked(currentId)}」";
             if (!string.IsNullOrEmpty(_transientStatus)) return _transientStatus;
             return $"已识别当前任务，等待主界面后按住 V {FormatSeconds(ReadHoldKeyMs())} 秒";
         }
+
+        private bool IsCurrentStepTrackedLocked(int questId) =>
+            _trackedQuestId == questId && _trackedStepId == _state.CurrentStepId;
 
         private bool IsUnreachableRemindedLocked(int questId) =>
             _unreachableRemindedQuestId == questId
@@ -502,20 +522,30 @@ namespace TrustStar.Services.Implementations
 
                 bool shouldCheck;
                 int targetQuestId;
+                int targetStepId;
                 int pollIntervalMs;
                 lock (_gate)
                 {
                     if (!_isRunning || _disposed) break;
                     pollIntervalMs = ReadPollIntervalMsLocked();
                     targetQuestId = _state.CurrentQuestId;
+                    targetStepId = _state.CurrentStepId;
                     shouldCheck = _state.Catalog != null
                         && targetQuestId > 0
-                        && _trackedQuestId != targetQuestId
+                        && (_trackedQuestId != targetQuestId || _trackedStepId != targetStepId)
                         && !IsUnreachableRemindedLocked(targetQuestId);
                 }
 
                 try
                 {
+                    // 战斗步骤结束/切换后 H 仍是开启状态：必须先按一次 H 关闭自动战斗，否则角色会原地继续战斗、按 V 也不会前往新地点
+                    bool autoBattleReleased = await EnsureStaleAutoBattleStoppedAsync(token).ConfigureAwait(false);
+                    if (!autoBattleReleased)
+                    {
+                        await Task.Delay(pollIntervalMs, token).ConfigureAwait(false);
+                        continue;
+                    }
+
                     // 需要战斗且正在骑乘时先下车等待步行确认；未就绪时本轮不按 V，避免骑乘状态按 V/继续战斗
                     bool dismountReady = await EnsureDismountedForCombatAsync(token).ConfigureAwait(false);
                     if (!dismountReady)
@@ -526,11 +556,17 @@ namespace TrustStar.Services.Implementations
 
                     if (shouldCheck)
                     {
-                        await TryProcessQuestAsync(targetQuestId, token).ConfigureAwait(false);
+                        bool trackedNow = await TryProcessQuestAsync(targetQuestId, targetStepId, token).ConfigureAwait(false);
+                        if (trackedNow)
+                        {
+                            // 追踪完成后，若当前步骤是击败/破坏目标，在步行状态下按一次 H 开启自动战斗
+                            await EnsureAutoBattleStartedAsync(token).ConfigureAwait(false);
+                        }
                     }
                     else
                     {
-                        ClearTransientStatus();
+                        bool autoBattleReady = await EnsureAutoBattleStartedAsync(token).ConfigureAwait(false);
+                        if (autoBattleReady) ClearTransientStatus();
                     }
 
                     await Task.Delay(pollIntervalMs, token).ConfigureAwait(false);
@@ -654,6 +690,154 @@ namespace TrustStar.Services.Implementations
             return false;
         }
 
+        /// <summary>
+        /// 战斗步骤结束、步骤切换、任务完成/切换或当前步骤不再需要战斗时，H 仍可能处于开启状态。
+        /// H 是自动战斗切换键，不关闭的话角色会原地继续战斗且按 V 不会前往新任务地点；
+        /// 因此必须在处理新步骤前按一次 H 关闭自动战斗，并等待游戏响应后再继续追踪。
+        /// 返回 true 表示当前没有遗留自动战斗或已关闭，false 表示关闭失败需要后续轮询重试。
+        /// </summary>
+        private async Task<bool> EnsureStaleAutoBattleStoppedAsync(CancellationToken token)
+        {
+            int oldQuestId;
+            int oldStepId;
+            int currentQuestId;
+            int currentStepId;
+            lock (_gate)
+            {
+                if (!_isRunning || _disposed) return false;
+                if (!_autoBattleOn) return true;
+                currentQuestId = _state.CurrentQuestId;
+                currentStepId = _state.CurrentStepId;
+                bool sameCombatStep = currentQuestId == _autoBattleQuestId
+                    && currentStepId == _autoBattleStepId
+                    && _state.Catalog != null
+                    && _state.CurrentStepNeedsCombat;
+                if (sameCombatStep) return true;
+                oldQuestId = _autoBattleQuestId;
+                oldStepId = _autoBattleStepId;
+            }
+
+            if (token.IsCancellationRequested) return false;
+            IntPtr hwnd = _capture.GameWindowHandle;
+            if (hwnd == IntPtr.Zero)
+            {
+                SetTransientStatus("任务步骤已变化，未找到游戏窗口句柄，无法按 H 关闭自动战斗");
+                return false;
+            }
+
+            bool pressed;
+            try
+            {
+                pressed = _inputGuard.TryPressKey(hwnd, VirtualKeyH, token);
+            }
+            catch (OperationCanceledException)
+            {
+                return false;
+            }
+            if (token.IsCancellationRequested) return false;
+            if (!pressed)
+            {
+                SetTransientStatus("任务步骤已变化，按 H 关闭自动战斗失败，等待重试");
+                return false;
+            }
+
+            bool accepted = false;
+            lock (_gate)
+            {
+                if (_isRunning && !_disposed && _autoBattleOn
+                    && _autoBattleQuestId == oldQuestId && _autoBattleStepId == oldStepId)
+                {
+                    _autoBattleOn = false;
+                    _autoBattleQuestId = 0;
+                    _autoBattleStepId = 0;
+                    _transientStatus = string.Empty;
+                    accepted = true;
+                }
+            }
+            if (!accepted) return false;
+
+            _log.LogDebug($"{LogPrefix} 任务步骤已变化（questId={oldQuestId} stepId={oldStepId} → questId={currentQuestId} stepId={currentStepId}），已按 H 关闭自动战斗");
+            PublishSnapshot();
+            try
+            {
+                await Task.Delay(AutoBattleReleaseSettleMs, token).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException)
+            {
+                return false;
+            }
+            return true;
+        }
+
+        /// <summary>
+        /// 当前步骤为「击败/破坏」等需要战斗的目标且已确认步行时，每个任务步骤按一次 H 开启自动战斗。
+        /// H 是自动战斗切换键：同一任务步骤只按一次，步骤切换或切到其他任务前会先由 EnsureStaleAutoBattleStoppedAsync 关闭；骑乘中先等 G 下车确认。
+        /// 返回 true 表示无需按 H 或已按过，false 表示仍在等待下车确认或本次按 H 失败需要重试。
+        /// </summary>
+        private async Task<bool> EnsureAutoBattleStartedAsync(CancellationToken token)
+        {
+            int questId;
+            int stepId;
+            lock (_gate)
+            {
+                if (!_isRunning || _disposed) return false;
+                questId = _state.CurrentQuestId;
+                stepId = _state.CurrentStepId;
+                bool needsCombat = _state.Catalog != null && questId > 0 && _state.CurrentStepNeedsCombat;
+                if (!needsCombat) return true;
+                if (IsUnreachableRemindedLocked(questId)) return true;
+                // 只对已通过长按 V 追踪的当前步骤开启自动战斗，避免步骤刚切换时误按 H
+                if (!IsCurrentStepTrackedLocked(questId)) return false;
+                if (_autoBattleOn) return _autoBattleQuestId == questId && _autoBattleStepId == stepId;
+                if (_playerStateSnapshot.IsRiding) return false;
+            }
+
+            if (token.IsCancellationRequested) return false;
+            IntPtr hwnd = _capture.GameWindowHandle;
+            if (hwnd == IntPtr.Zero)
+            {
+                SetTransientStatus("未找到游戏窗口句柄，无法按 H 开启自动战斗");
+                return false;
+            }
+
+            bool pressed;
+            try
+            {
+                pressed = _inputGuard.TryPressKey(hwnd, VirtualKeyH, token);
+            }
+            catch (OperationCanceledException)
+            {
+                return false;
+            }
+            if (token.IsCancellationRequested) return false;
+            if (!pressed)
+            {
+                SetTransientStatus("按 H 开启自动战斗失败，等待重试");
+                return false;
+            }
+
+            bool accepted = false;
+            lock (_gate)
+            {
+                if (_isRunning && !_disposed
+                    && _state.CurrentQuestId == questId
+                    && _state.CurrentStepId == stepId
+                    && _state.CurrentStepNeedsCombat)
+                {
+                    _autoBattleOn = true;
+                    _autoBattleQuestId = questId;
+                    _autoBattleStepId = stepId;
+                    _transientStatus = string.Empty;
+                    accepted = true;
+                }
+            }
+            if (!accepted) return false;
+
+            _log.LogDebug($"{LogPrefix} 当前步骤为击败/破坏目标，已按 H 开启自动战斗（questId={questId} stepId={stepId}）");
+            PublishSnapshot();
+            return true;
+        }
+
         private void ClearTransientStatus()
         {
             bool changed = false;
@@ -666,32 +850,31 @@ namespace TrustStar.Services.Implementations
             if (changed) PublishSnapshot();
         }
 
-        private async Task TryProcessQuestAsync(int targetQuestId, CancellationToken token)
+        private async Task<bool> TryProcessQuestAsync(int targetQuestId, int targetStepId, CancellationToken token)
         {
-            if (token.IsCancellationRequested) return;
+            if (token.IsCancellationRequested) return false;
 
             using Mat? frame = _capture.CaptureOneFrame();
-            if (frame == null || frame.Empty()) return;
+            if (frame == null || frame.Empty()) return false;
             if (!_mainInterface.IsMainInterface(frame))
             {
                 ClearTransientStatus();
-                return;
+                return false;
             }
-            if (token.IsCancellationRequested) return;
+            if (token.IsCancellationRequested) return false;
 
             IntPtr hwnd = _capture.GameWindowHandle;
             if (hwnd == IntPtr.Zero)
             {
                 SetTransientStatus("未找到游戏窗口句柄，等待重试");
-                return;
+                return false;
             }
 
             double? beforeDistance = null;
-            int attemptStepId;
+            int attemptStepId = targetStepId;
             lock (_gate)
             {
-                if (!_isRunning || _disposed || _state.CurrentQuestId != targetQuestId) return;
-                attemptStepId = _state.CurrentStepId;
+                if (!_isRunning || _disposed || _state.CurrentQuestId != targetQuestId || _state.CurrentStepId != targetStepId) return false;
                 if (_vAttemptQuestId != targetQuestId || _vAttemptStepId != attemptStepId)
                 {
                     _vAttemptQuestId = targetQuestId;
@@ -710,41 +893,39 @@ namespace TrustStar.Services.Implementations
                 if (lease == null)
                 {
                     if (!token.IsCancellationRequested) SetTransientStatus("未获取到前台输入许可，等待重试");
-                    return;
+                    return false;
                 }
                 bool ok = _inputGuard.TryHoldKeys(lease, HoldVKeys, holdMs, token);
                 if (!ok)
                 {
                     if (!token.IsCancellationRequested) SetTransientStatus("按住 V 未完成，等待重试");
-                    return;
+                    return false;
                 }
             }
             catch (OperationCanceledException)
             {
-                return;
+                return false;
             }
 
-            if (token.IsCancellationRequested) return;
+            if (token.IsCancellationRequested) return false;
 
             // 没有目标坐标/跨场景的步骤无法判定是否到达：保持原有行为，按住 V 成功即视为已追踪
             if (!beforeDistance.HasValue)
             {
-                MarkTracked(targetQuestId, holdMs, QuestReachCheckResult.Unknown);
-                return;
+                return MarkTracked(targetQuestId, attemptStepId, holdMs, QuestReachCheckResult.Unknown);
             }
 
             SetTransientStatus("正在确认是否向任务目标接近…");
             QuestReachCheckResult outcome = await ObserveVProgressAsync(targetQuestId, attemptStepId, beforeDistance.Value, token).ConfigureAwait(false);
             if (outcome is QuestReachCheckResult.Unknown or QuestReachCheckResult.Progress or QuestReachCheckResult.Arrived)
             {
-                MarkTracked(targetQuestId, holdMs, outcome);
-                return;
+                return MarkTracked(targetQuestId, attemptStepId, holdMs, outcome);
             }
 
             int failures;
             lock (_gate)
             {
-                if (!_isRunning || _disposed || _state.CurrentQuestId != targetQuestId || _state.CurrentStepId != attemptStepId) return;
+                if (!_isRunning || _disposed || _state.CurrentQuestId != targetQuestId || _state.CurrentStepId != attemptStepId) return false;
                 _vFailureCount++;
                 failures = _vFailureCount;
             }
@@ -757,6 +938,7 @@ namespace TrustStar.Services.Implementations
                     if (!_disposed && _isRunning && _state.CurrentQuestId == targetQuestId && _state.CurrentStepId == attemptStepId)
                     {
                         _trackedQuestId = targetQuestId;
+                        _trackedStepId = attemptStepId;
                         _unreachableRemindedQuestId = targetQuestId;
                         _unreachableRemindedStepId = attemptStepId;
                         _vFailureCount = 0;
@@ -764,7 +946,7 @@ namespace TrustStar.Services.Implementations
                         accepted = true;
                     }
                 }
-                if (!accepted) return;
+                if (!accepted) return false;
 
                 _log.LogWarning($"{LogPrefix} 任务 questId={targetQuestId} 步骤 {attemptStepId} 连续 {failures} 次长按 V 未向目标接近，停止自动追踪并语音提醒手动前往");
                 PublishSnapshot();
@@ -776,11 +958,12 @@ namespace TrustStar.Services.Implementations
                 {
                     // 语音播放期间模块被停止：静默结束
                 }
-                return;
+                return false;
             }
 
             _log.LogDebug($"{LogPrefix} 任务 questId={targetQuestId} 步骤 {attemptStepId} 长按 V 后未向目标接近（第 {failures}/{QuestReachPolicy.RequiredConsecutiveFailures} 次），准备重试");
             SetTransientStatus($"长按 V 未向目标靠近（第 {failures}/{QuestReachPolicy.RequiredConsecutiveFailures} 次），准备重试");
+            return false;
         }
 
         /// <summary>按住 V 后在观察窗口内轮询角色与目标的水平距离，判断是否已到达/明显靠近。</summary>
@@ -815,20 +998,23 @@ namespace TrustStar.Services.Implementations
             }
         }
 
-        private void MarkTracked(int targetQuestId, int holdMs, QuestReachCheckResult outcome)
+        private bool MarkTracked(int targetQuestId, int targetStepId, int holdMs, QuestReachCheckResult outcome)
         {
             bool accepted = false;
             lock (_gate)
             {
-                if (!_disposed && _isRunning && _state.CurrentQuestId == targetQuestId)
+                if (!_disposed && _isRunning
+                    && _state.CurrentQuestId == targetQuestId
+                    && _state.CurrentStepId == targetStepId)
                 {
                     _trackedQuestId = targetQuestId;
+                    _trackedStepId = targetStepId;
                     _vFailureCount = 0;
                     _transientStatus = string.Empty;
                     accepted = true;
                 }
             }
-            if (!accepted) return;
+            if (!accepted) return false;
 
             string note = outcome switch
             {
@@ -836,8 +1022,9 @@ namespace TrustStar.Services.Implementations
                 QuestReachCheckResult.Progress => "，已向目标靠近",
                 _ => string.Empty,
             };
-            _log.LogDebug($"{LogPrefix} 已在主界面按住 V {holdMs}ms 追踪任务 questId={targetQuestId}{note}");
+            _log.LogDebug($"{LogPrefix} 已在主界面按住 V {holdMs}ms 追踪任务 questId={targetQuestId} 步骤 {targetStepId}{note}");
             PublishSnapshot();
+            return true;
         }
 
         private void SetTransientStatus(string text)

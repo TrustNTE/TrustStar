@@ -36,6 +36,10 @@ namespace TrustStar.Services.Protocol
         // ───────────── Boss（非玩家实体）读条/目标属性 ─────────────
         /// <summary>attr 11：实体状态，2=读条中，0=空闲。</summary>
         public const int AttrEntityState = 11;
+        /// <summary>attr 10：实体配置 ID（怪物 / NPC / 可交互物，如不稳定空间首领、镜审判怪物等）。</summary>
+        public const int AttrEntityId = 0x0A;
+        /// <summary>attr 104：战斗状态（非 0 = 战斗中），自身 / 附近实体都用它判断等待脱战。</summary>
+        public const int AttrCombatState = 104;
         /// <summary>attr 100：当前正在施放的技能 ID（空闲为 0）。</summary>
         public const int AttrCastSkillId = 100;
         /// <summary>attr 101：连段/阶段序号。</summary>
@@ -878,18 +882,45 @@ namespace TrustStar.Services.Protocol
 
         public static List<Entity> DecodeSyncNearEntities(byte[] data)
         {
+            return DecodeSyncNearEntities(data, out _);
+        }
+
+        /// <summary>同步解码 0x06 SyncNearEntities：field1 出现实体列表，field2 消失实体（EntityId.field1 = uuid）。</summary>
+        public static List<Entity> DecodeSyncNearEntities(byte[] data, out List<long> disappearUuids)
+        {
             var list = new List<Entity>();
+            disappearUuids = new List<long>();
             var input = new CodedInputStream(data);
             uint tag;
             while ((tag = input.ReadTag()) != 0)
             {
-                if (WireFormat.GetTagFieldNumber(tag) == 1 &&
-                    WireFormat.GetTagWireType(tag) == WireFormat.WireType.LengthDelimited)
+                int field = WireFormat.GetTagFieldNumber(tag);
+                if (field == 1 && WireFormat.GetTagWireType(tag) == WireFormat.WireType.LengthDelimited)
                     list.Add(DecodeEntity(input.ReadBytes().ToByteArray()));
+                else if (field == 2 && WireFormat.GetTagWireType(tag) == WireFormat.WireType.LengthDelimited)
+                {
+                    long uuid = DecodeDisappearUuid(input.ReadBytes().ToByteArray());
+                    if (uuid != 0) disappearUuids.Add(uuid);
+                }
                 else
                     input.SkipLastField();
             }
             return list;
+        }
+
+        private static long DecodeDisappearUuid(byte[] data)
+        {
+            long uuid = 0;
+            var input = new CodedInputStream(data);
+            uint tag;
+            while ((tag = input.ReadTag()) != 0)
+            {
+                if (WireFormat.GetTagFieldNumber(tag) == 1 && WireFormat.GetTagWireType(tag) == WireFormat.WireType.Varint)
+                    uuid = input.ReadInt64();
+                else
+                    input.SkipLastField();
+            }
+            return uuid;
         }
 
         private static Entity DecodeEntity(byte[] data)

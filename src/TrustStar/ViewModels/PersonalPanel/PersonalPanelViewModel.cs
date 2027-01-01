@@ -106,7 +106,8 @@ namespace TrustStar.ViewModels.PersonalPanel
         private readonly List<PersonalPanelCooldownOptionViewModel> _seasonCooldownOptions = new();
         private readonly HashSet<int> _cooldownHiddenBuffIds = new();
         private readonly List<PersonalPanelSeasonFactorViewModel> _seasonFactors = new();
-        private readonly HashSet<int> _seasonMarkHiddenCoreIds = new();
+        private readonly List<PersonalPanelKeyTriggerOptionViewModel> _keyTriggerOptions = new();
+        private readonly HashSet<int> _keyTriggerHiddenBuffIds = new();
         private readonly Dictionary<int, AttributeValueFormat> _formatByAttrId = new();
         private string? _lastIdentityKey;
         private bool _disposed;
@@ -121,6 +122,7 @@ namespace TrustStar.ViewModels.PersonalPanel
         public ObservableCollection<PersonalPanelCooldownOptionViewModel> TalentCooldownOptions { get; } = new();
         public ObservableCollection<PersonalPanelCooldownOptionViewModel> SeasonCooldownOptions { get; } = new();
         public ObservableCollection<PersonalPanelSeasonFactorViewModel> SeasonFactors { get; } = new();
+        public ObservableCollection<PersonalPanelKeyTriggerOptionViewModel> KeyTriggerOptions { get; } = new();
         public ObservableCollection<SchoolTalentInfo> SelectedSchoolTalents { get; } = new();
         public ObservableCollection<PersonalPanelAttributeGroupViewModel> AttributeGroups { get; } = new();
         public ObservableCollection<LoadoutWillSlotDisplay> LoadoutWillSlots { get; } = new();
@@ -175,7 +177,10 @@ namespace TrustStar.ViewModels.PersonalPanel
         private string _seasonCooldownGroupSummary = "已选 0 / 0";
 
         [ObservableProperty]
-        private string _seasonFactorSelectionSummary = "已选 0 / 0";
+        private string _seasonFactorEquippedSummary = "当前携带：等待抓包";
+
+        [ObservableProperty]
+        private string _keyTriggerSelectionSummary = "已选 0 / 0";
 
         [ObservableProperty]
         private string _seasonTalentOverviewText = "S5 赛季刻痕";
@@ -234,9 +239,9 @@ namespace TrustStar.ViewModels.PersonalPanel
             BuildTeamWillOptions();
             BuildCooldownOptions();
             BuildSeasonFactors();
+            BuildKeyTriggerOptions();
             UpdateAttributeSummary();
             UpdateTeamWillSummary();
-            UpdateSeasonFactorSummary();
 
             if (_seasonFactors.Count > 0) SelectSeasonFactor(_seasonFactors[0]);
 
@@ -245,6 +250,7 @@ namespace TrustStar.ViewModels.PersonalPanel
             _engine.CharacterLoadoutUpdated += OnCharacterLoadoutUpdated;
             ApplySnapshot(_engine.CurrentSelfAttributes);
             ApplyLoadout(CharacterLoadoutDisplayBuilder.Build(_engine.CurrentCharacterLoadout, _catalog));
+            SyncEquippedSeasonFactor(_engine.CurrentCharacterLoadout);
             RefreshCapturedIdentity();
             PushBattleOverlaySelections();
         }
@@ -454,36 +460,36 @@ namespace TrustStar.ViewModels.PersonalPanel
         }
 
         [RelayCommand]
-        private void SelectAllSeasonFactors()
+        private void SelectAllKeyTriggers()
         {
             _suppressBattleOverlayPush = true;
-            try { foreach (var factor in _seasonFactors) factor.IsSelected = true; }
+            try { foreach (var option in _keyTriggerOptions) option.IsSelected = true; }
             finally { _suppressBattleOverlayPush = false; }
-            UpdateSeasonFactorSummary();
+            UpdateKeyTriggerSummary();
             PushBattleOverlaySelections();
-            SaveSeasonMarkSelectionToConfig();
+            SaveKeyTriggerSelectionToConfig();
         }
 
         [RelayCommand]
-        private void InvertSeasonFactors()
+        private void InvertKeyTriggers()
         {
             _suppressBattleOverlayPush = true;
-            try { foreach (var factor in _seasonFactors) factor.IsSelected = !factor.IsSelected; }
+            try { foreach (var option in _keyTriggerOptions) option.IsSelected = !option.IsSelected; }
             finally { _suppressBattleOverlayPush = false; }
-            UpdateSeasonFactorSummary();
+            UpdateKeyTriggerSummary();
             PushBattleOverlaySelections();
-            SaveSeasonMarkSelectionToConfig();
+            SaveKeyTriggerSelectionToConfig();
         }
 
         [RelayCommand]
-        private void ClearSeasonFactors()
+        private void ClearKeyTriggers()
         {
             _suppressBattleOverlayPush = true;
-            try { foreach (var factor in _seasonFactors) factor.IsSelected = false; }
+            try { foreach (var option in _keyTriggerOptions) option.IsSelected = false; }
             finally { _suppressBattleOverlayPush = false; }
-            UpdateSeasonFactorSummary();
+            UpdateKeyTriggerSummary();
             PushBattleOverlaySelections();
-            SaveSeasonMarkSelectionToConfig();
+            SaveKeyTriggerSelectionToConfig();
         }
 
         /// <summary>
@@ -518,6 +524,7 @@ namespace TrustStar.ViewModels.PersonalPanel
             var display = Interlocked.Exchange(ref _pendingLoadout, null);
             if (_disposed || display == null) return;
             ApplyLoadout(display);
+            SyncEquippedSeasonFactor(_engine.CurrentCharacterLoadout);
         }
 
         private void ApplyLoadout(LoadoutDisplayData data)
@@ -683,25 +690,11 @@ namespace TrustStar.ViewModels.PersonalPanel
 
         private void BuildSeasonFactors()
         {
-            _seasonMarkHiddenCoreIds.Clear();
-            string? savedHidden = _config.Current.BattleMonitorSeasonMarkHiddenCoreIds;
-            if (!string.IsNullOrWhiteSpace(savedHidden))
-            {
-                foreach (string part in savedHidden.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
-                {
-                    if (int.TryParse(part, out int coreId) && coreId > 0) _seasonMarkHiddenCoreIds.Add(coreId);
-                }
-            }
-
             var talents = _catalog.GetSeasonTalents();
             int totalEntries = 0;
             foreach (var talent in talents)
             {
-                var factor = new PersonalPanelSeasonFactorViewModel(talent)
-                {
-                    IsSelected = !_seasonMarkHiddenCoreIds.Contains(talent.CoreId),
-                };
-                factor.PropertyChanged += OnSeasonFactorPropertyChanged;
+                var factor = new PersonalPanelSeasonFactorViewModel(talent);
                 _seasonFactors.Add(factor);
                 SeasonFactors.Add(factor);
                 totalEntries += factor.EntryCount;
@@ -709,6 +702,57 @@ namespace TrustStar.ViewModels.PersonalPanel
             SeasonTalentOverviewText = talents.Count > 0
                 ? $"S5 赛季刻痕 · {talents.Count} 个刻痕 · {totalEntries} 条词条"
                 : "S5 赛季刻痕 · 数据未加载";
+        }
+
+        /// <summary>
+        /// 按 0x15 心相仪投影的 IsActive 标记同步当前携带的赛季刻痕：只高亮并自动查看该刻痕。
+        /// 每个赛季只能携带一个，因此不再提供多选 / 隐藏开关。
+        /// </summary>
+        private void SyncEquippedSeasonFactor(CharacterLoadoutSnapshot? loadout)
+        {
+            int? coreId = SeasonMarkTracker.ResolveEquippedCoreId(
+                loadout,
+                _catalog.GetSeasonMarkMonitors(),
+                templateId => _catalog.GetHeartTemplate(templateId)?.CoreId ?? 0);
+            PersonalPanelSeasonFactorViewModel? equipped = null;
+            foreach (var factor in _seasonFactors)
+            {
+                bool isEquipped = coreId.HasValue && factor.CoreId == coreId.Value;
+                if (factor.IsEquipped != isEquipped) factor.IsEquipped = isEquipped;
+                if (isEquipped) equipped = factor;
+            }
+            SeasonFactorEquippedSummary = equipped != null
+                ? $"当前携带：{equipped.Name}"
+                : "当前携带：等待抓包";
+            if (equipped != null && !ReferenceEquals(SelectedSeasonFactor, equipped))
+                SelectSeasonFactor(equipped);
+        }
+
+        /// <summary>从 key_triggers.csv（解包静态映射）构建关键触发监控候选项；是否触发与倒计时由抓包决定。</summary>
+        private void BuildKeyTriggerOptions()
+        {
+            _keyTriggerHiddenBuffIds.Clear();
+            string? savedHidden = _config.Current.BattleMonitorKeyTriggerHiddenBuffIds;
+            if (!string.IsNullOrWhiteSpace(savedHidden))
+            {
+                foreach (string part in savedHidden.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+                {
+                    if (int.TryParse(part, out int buffId) && buffId > 0) _keyTriggerHiddenBuffIds.Add(buffId);
+                }
+            }
+
+            foreach (var info in _catalog.GetKeyTriggers())
+            {
+                if (info == null || info.BuffId <= 0) continue;
+                var option = new PersonalPanelKeyTriggerOptionViewModel(info)
+                {
+                    IsSelected = !_keyTriggerHiddenBuffIds.Contains(info.BuffId),
+                };
+                option.PropertyChanged += OnKeyTriggerOptionPropertyChanged;
+                _keyTriggerOptions.Add(option);
+                KeyTriggerOptions.Add(option);
+            }
+            UpdateKeyTriggerSummary();
         }
 
         private void OnAttributeItemPropertyChanged(object? sender, PropertyChangedEventArgs e)
@@ -832,15 +876,34 @@ namespace TrustStar.ViewModels.PersonalPanel
                 .ToHashSet();
             BattleOverlay.SetTeamExcludedBuffIds(teamExcluded);
             BattleOverlay.SetCooldownExcludedBuffIds(new HashSet<int>(_cooldownHiddenBuffIds));
-            BattleOverlay.SetSeasonMarkHiddenCoreIds(new HashSet<int>(_seasonMarkHiddenCoreIds));
+            BattleOverlay.SetKeyTriggerHiddenBuffIds(new HashSet<int>(_keyTriggerHiddenBuffIds));
         }
 
-        private void SaveSeasonMarkSelectionToConfig()
+        private void OnKeyTriggerOptionPropertyChanged(object? sender, PropertyChangedEventArgs e)
+        {
+            if (e.PropertyName != nameof(PersonalPanelKeyTriggerOptionViewModel.IsSelected)) return;
+            if (sender is PersonalPanelKeyTriggerOptionViewModel option)
+            {
+                if (option.IsSelected) _keyTriggerHiddenBuffIds.Remove(option.BuffId);
+                else _keyTriggerHiddenBuffIds.Add(option.BuffId);
+            }
+            UpdateKeyTriggerSummary();
+            if (_suppressBattleOverlayPush) return;
+            PushBattleOverlaySelections();
+            SaveKeyTriggerSelectionToConfig();
+        }
+
+        private void UpdateKeyTriggerSummary()
+        {
+            KeyTriggerSelectionSummary = $"已选 {_keyTriggerOptions.Count(option => option.IsSelected)} / {_keyTriggerOptions.Count}";
+        }
+
+        private void SaveKeyTriggerSelectionToConfig()
         {
             try
             {
-                _config.Current.BattleMonitorSeasonMarkHiddenCoreIds = string.Join(",",
-                    _seasonMarkHiddenCoreIds.OrderBy(id => id));
+                _config.Current.BattleMonitorKeyTriggerHiddenBuffIds = string.Join(",",
+                    _keyTriggerHiddenBuffIds.OrderBy(id => id));
                 _config.Save();
             }
             catch
@@ -866,20 +929,6 @@ namespace TrustStar.ViewModels.PersonalPanel
             }
         }
 
-        private void OnSeasonFactorPropertyChanged(object? sender, PropertyChangedEventArgs e)
-        {
-            if (e.PropertyName != nameof(PersonalPanelSeasonFactorViewModel.IsSelected)) return;
-            if (sender is PersonalPanelSeasonFactorViewModel factor)
-            {
-                if (factor.IsSelected) _seasonMarkHiddenCoreIds.Remove(factor.CoreId);
-                else _seasonMarkHiddenCoreIds.Add(factor.CoreId);
-            }
-            UpdateSeasonFactorSummary();
-            if (_suppressBattleOverlayPush) return;
-            PushBattleOverlaySelections();
-            SaveSeasonMarkSelectionToConfig();
-        }
-
         private void UpdateAttributeSummary()
         {
             AttributeSelectionSummary = $"已选 {_attributeItems.Count(item => item.IsSelected)} / {_attributeItems.Count}";
@@ -888,11 +937,6 @@ namespace TrustStar.ViewModels.PersonalPanel
         private void UpdateTeamWillSummary()
         {
             TeamWillSelectionSummary = $"已选 {_teamWillOptions.Count(option => option.IsSelected)} / {_teamWillOptions.Count}";
-        }
-
-        private void UpdateSeasonFactorSummary()
-        {
-            SeasonFactorSelectionSummary = $"已选 {_seasonFactors.Count(factor => factor.IsSelected)} / {_seasonFactors.Count}";
         }
 
         public void Dispose()

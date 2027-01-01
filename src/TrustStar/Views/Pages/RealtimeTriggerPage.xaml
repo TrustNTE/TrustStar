@@ -89,7 +89,7 @@
                 </StackPanel>
             </ui:CardExpander>
 
-            <!-- 不稳定空间：默认折叠；展开后仅保留副本池勾选区 -->
+            <!-- 不稳定空间筛选器：默认折叠；展开后仅保留副本池勾选区 -->
             <ui:CardExpander Margin="0,0,0,12" ContentPadding="0" Icon="{ui:SymbolIcon ArrowSync24}" IsExpanded="False">
                 <ui:CardExpander.Header>
                     <Grid Margin="0,0,8,0">
@@ -98,7 +98,7 @@
                             <ColumnDefinition Width="Auto" />
                         </Grid.ColumnDefinitions>
                         <StackPanel>
-                            <ui:TextBlock FontSize="15" FontWeight="SemiBold" Foreground="{ui:ThemeResource TextFillColorPrimaryBrush}" Text="不稳定空间" />
+                            <ui:TextBlock FontSize="15" FontWeight="SemiBold" Foreground="{ui:ThemeResource TextFillColorPrimaryBrush}" Text="不稳定空间筛选器" />
                             <ui:TextBlock FontTypography="Caption" Margin="0,2,0,0" Foreground="{ui:ThemeResource TextFillColorSecondaryBrush}"
                                           Text="{Binding UnstableSubtitleText}" />
                         </StackPanel>
@@ -115,7 +115,7 @@
                                 <ColumnDefinition Width="Auto" />
                             </Grid.ColumnDefinitions>
                             <StackPanel>
-                                <TextBlock Style="{StaticResource RuleTitleText}" Text="要打的副本（随机副本池，勾选允许进入的副本）" />
+                                <TextBlock Style="{StaticResource RuleTitleText}" Text="要打的副本（随机副本池，至少勾选 2 个）" />
                                 <TextBlock Style="{StaticResource HintText}" Margin="0,3,0,0"
                                            Text="进入流程后抓包读取 TeamActivity 的目标场景 ID；命中勾选副本才继续，否则点取消重新进入。" />
                             </StackPanel>

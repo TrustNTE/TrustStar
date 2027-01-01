@@ -90,6 +90,24 @@ namespace TrustStar.ViewModels.PersonalPanel
         private bool _isSelected = true;
     }
 
+    /// <summary>个人面板 · 关键触发监控选择项（候选来自 key_triggers.csv 的 BuffID 静态映射，可按项单独勾选）。</summary>
+    public partial class PersonalPanelKeyTriggerOptionViewModel : ObservableObject
+    {
+        public PersonalPanelKeyTriggerOptionViewModel(KeyTriggerInfo info)
+        {
+            Info = info;
+        }
+
+        public KeyTriggerInfo Info { get; }
+        public int BuffId => Info.BuffId;
+        public string Name => Info.Name;
+        public string Category => Info.Category;
+        public string DetailText => $"{Info.Name}（{Info.DetailText}）";
+
+        [ObservableProperty]
+        private bool _isSelected = true;
+    }
+
     /// <summary>个人面板 · 赛季刻痕选择项（S5 赛季刻痕 SeasonTalent：核心词条 + 普通 / 精炼词条）。</summary>
     public partial class PersonalPanelSeasonFactorViewModel : ObservableObject
     {
@@ -125,8 +143,9 @@ namespace TrustStar.ViewModels.PersonalPanel
         /// <summary>详情面板展示的词条（不含核心词条；同名同描述的重复词条合并计数，如精炼 ×4）。</summary>
         public IReadOnlyList<PersonalPanelSeasonEntryViewModel> Entries { get; }
 
+        /// <summary>是否为 0x15 抓包识别到的当前携带赛季刻痕（每个赛季只能携带一个）。</summary>
         [ObservableProperty]
-        private bool _isSelected = true;
+        private bool _isEquipped;
 
         /// <summary>是否为当前在下方详情面板查看的刻痕。</summary>
         [ObservableProperty]

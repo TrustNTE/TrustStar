@@ -65,7 +65,6 @@ namespace TrustStar.ViewModels.AdventureIndex
             _windowService = windowService ?? throw new ArgumentNullException(nameof(windowService));
             _log = log ?? throw new ArgumentNullException(nameof(log));
             _dispatcher = Application.Current?.Dispatcher;
-            IsExpanded = true; // 首次打开冒险索引就展开任务追踪，让玩家看到「先手动加载任务数据」的提醒
             _questService.SnapshotChanged += OnSnapshotChanged;
             ApplySnapshot(_questService.Snapshot);
         }

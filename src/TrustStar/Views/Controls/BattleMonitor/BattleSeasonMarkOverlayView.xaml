@@ -72,7 +72,7 @@
         </DataTemplate>
     </UserControl.Resources>
 
-    <!-- 赛季刻痕遮罩：8 个刻痕的层数 / 触发 / 掉层 / 冷却倒计时，全部来自实时抓包 BuffEffectSync -->
+    <!-- 赛季刻痕遮罩：仅显示 0x15 抓包识别到的当前携带刻痕；层数 / 触发 / 掉层 / 冷却倒计时来自实时抓包 BuffEffectSync -->
     <Border Width="352" Background="{Binding OverlayBackgroundBrush}" BorderBrush="#66FFC857"
             BorderThickness="1" CornerRadius="10" Padding="9,7">
         <Border.LayoutTransform>
@@ -87,7 +87,7 @@
             </DockPanel>
             <TextBlock Text="层数 / 触发 / 掉层 / 冷却倒计时来自抓包；掉层与触发高亮 1.5 秒"
                        Foreground="#88FFFFFF" FontSize="9" TextWrapping="Wrap" Margin="0,0,0,5" />
-            <TextBlock Text="未勾选任何刻痕：在战斗监控台「赛季因子监控」勾选后显示"
+            <TextBlock Text="等待抓包识别当前携带的赛季刻痕（0x15 角色配置）"
                        Foreground="#88FFFFFF" FontSize="10" TextWrapping="Wrap" Margin="0,2,0,2">
                 <TextBlock.Style>
                     <Style TargetType="TextBlock">

@@ -4,7 +4,7 @@ using System.Linq;
 
 namespace TrustStar.Models.AdventureIndex
 {
-    /// <summary>任务目标的场景坐标（来自解包任务步骤的 NPC 实体点位）。</summary>
+    /// <summary>任务目标的场景坐标（来自解包目标实体点位，如 NPC、区域中心、场景物件或怪物刷新点）。</summary>
     public readonly record struct QuestTargetPosition(float X, float Y, float Z);
 
     /// <summary>一个任务步骤下的目标（NPC 对话 / 进入区域 / 场景交互 / 自动演出等）。</summary>
@@ -62,7 +62,7 @@ namespace TrustStar.Models.AdventureIndex
         }
     }
 
-    /// <summary>任务静态定义（来自解包任务库）；S5 完整任务带步骤与坐标，其余任务只有基础信息。</summary>
+    /// <summary>任务静态定义（来自解包任务库）；完整任务带步骤与目标坐标，其余任务只有基础信息。</summary>
     public sealed record QuestDefinition
     {
         public int QuestId { get; init; }
@@ -149,6 +149,8 @@ namespace TrustStar.Models.AdventureIndex
         public int TotalQuestCount { get; init; }
         public int S5QuestCount { get; init; }
         public int S5StepCount { get; init; }
+        public int FullQuestCount { get; init; }
+        public int FullStepCount { get; init; }
     }
 
     /// <summary>当前已接任务列表中的一项（UI 展示与切换用）。</summary>

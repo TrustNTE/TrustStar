@@ -1363,7 +1363,7 @@ git push origin v0.1.0
 
 - 更新提示主源顺序为 CNB raw（`https://cnb.cool/TrustNTE/TrustStar/-/git/raw/main/notice.json`）→ GitHub raw，每个源单独 4 秒超时，任一源失败或内容异常时自动尝试下一个源；全部失败才提示网络错误。
 - `notice.json` 解析字段：`version`、`release_note`、`download_url_template`、`cnb_download_url_template`、`download_urls { github, cnb }`、`sha256[version]`、`manifest { url, sha256 }`；同时兼容旧的 `manifest_url_template` / `manifest_sha256` 字段。主下载地址取 CNB，GitHub 仅作浏览器外链入口。
-- 更新弹窗与 TrustNTE 对齐：CNB 国内镜像（`cn.png`，文案「国内直连，优先增量更新，只下载变化文件」）、GitHub Releases（`icon_github.png`，仅 `Process.Start` 打开 releases 页面）、Mirror酱、网盘加速下载（蓝奏云 / 夸克 / 百度）、QQ 群 554037350（<https://qm.qq.com/q/hCqYILN8fS>），底部「跳过此版本 / 不再提示 / 取消」。
+- 更新弹窗提供：CNB 国内镜像（`cn.png`，文案「国内直连，优先增量更新，只下载变化文件」）、GitHub Releases（`icon_github.png`，仅 `Process.Start` 打开 releases 页面）、Mirror酱、网盘加速下载（蓝奏云 / 夸克 / 百度）、QQ 群 554037350（<https://qm.qq.com/q/hCqYILN8fS>），底部「跳过此版本 / 不再提示 / 取消」。
 - `UpdateWindowViewModel.BuildUpdaterArgs`：始终构造完整包令牌 `--fallback`；有 manifest 时传 `-I --source cnb --manifest="<清单令牌>" --fallback="<完整包令牌>"`，无 manifest 时传 `-I --source cnb --manifest="<完整包令牌>"`。
 - 更新器把 `.json` 结尾的 `--manifest` 识别为清单：清单下载、校验（≤20MB、≤5000 条）和增量准备整体包在 try 中，任一步异常都回退完整 zip；优先使用清单的 `full`，其次使用 `--fallback` 令牌；完整 zip 仍校验 SHA256、zip 结构与回滚日志。
 - 旧版客户端（v0.0.12 及更早）的更新器白名单不含 `cnb.cool` 且不支持 `--fallback`，无法直接验证 CNB 清单，需手动升级一次到 v0.0.13；从 v0.0.13 起才具备 CNB 增量与失败回退能力。
@@ -1379,7 +1379,7 @@ git push origin v0.1.0
 涉及文件：
 
 - `.cnb.yml`：CNB 流水线（每天 04:17 定时 + `web_trigger_publish` + `api_trigger_publish`），运行 `python tools/cnb/publish_incremental.py --cnb-token "$CNB_TOKEN"`。
-- `tools/cnb/publish_incremental.py`：移植自 TrustNTE 的旁路清单式增量发布脚本，已适配 TrustStar 资产名（`TrustStar_v{version}.zip` / `TrustStar-setup-v{version}.exe`）与跳过规则（`config.json`、`TrustStar.update.exe`、`TrustStar.update.pdb`；目录 `Logs` / `log` / `UserData` / `Data`；不跳过 `TrustStar.update.exe.new`）。
+- `tools/cnb/publish_incremental.py`：旁路清单式增量发布脚本，按 TrustStar 资产名（`TrustStar_v{version}.zip` / `TrustStar-setup-v{version}.exe`）与跳过规则（`config.json`、`TrustStar.update.exe`、`TrustStar.update.pdb`；目录 `Logs` / `log` / `UserData` / `Data`；不跳过 `TrustStar.update.exe.new`）生成 `updates` 分支清单与变化文件。
 - `updates` 分支：`files.json` 位于分支根目录，变化文件按 `v{version}/files/<相对路径>` 存放；manifest 的下载地址使用固定 commit 的 CNB raw URL：
   `https://cnb.cool/TrustNTE/TrustStar/-/git/raw/<updates分支commit>/files.json`
 - 注意 CNB raw 正确格式是 `/-/git/raw/...`，`/-/raw/...` 返回 HTML 页面不可用。
@@ -1599,7 +1599,7 @@ dotnet test .\TrustStar.sln -c Debug     # 新增/修改核心逻辑后必须执
 8. **OCR 能力边界**：当前是单行识别，不是通用检测识别一体化 OCR。
 9. **当前 GPU 默认未启用**：保留源码不等于默认可用，不应在发布说明中夸大。
 10. **异次元活动与点击校验仍有未完事项**：`Assets/Docs/yiciyuan-guide.md` 记录当前点击效果校验仅接入「导航」一个点击点，其余导航点击点（前往嘉年华 / 切换到异次元 / 立即前往）和 P2（实时触发、自救、JS 脚本）待扩展；扩展前先读该文档与 6.9。
-11. **内置文档可能含上游历史描述**：特别是输入驱动、其他游戏能力或 TrustNTE 命名；当前 TrustStar 行为以代码和实际界面为准。
+11. **内置文档可能含早期开发描述**：部分历史文档保留旧模块命名或规划说明；当前 TrustStar 行为以代码和实际界面为准。
 12. **自动化测试安全网需持续补齐**：仓库基线无内置测试项目，但核心逻辑新增/修改必须按顶部单测规范补测异常分支；修改协议、更新器、桌面分身和输入系统后，除单元测试外还必须扩大实机/集成回归范围。
 
 ---

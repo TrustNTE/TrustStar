@@ -103,6 +103,10 @@ namespace TrustStar.Services.Implementations
         /// <summary>当前缓存的角色配置快照（0x15：意志 / 技能栏 / 天赋 / 心相仪 / 映痕；还没收到时为空快照）。</summary>
         public Models.PlayerState.CharacterLoadoutSnapshot CurrentCharacterLoadout => _processor.GetCharacterLoadoutSnapshot();
 
+        public IReadOnlyList<Models.PlayerState.NearbyEntitySnapshot> GetNearbyEntities() => _processor.GetNearbyEntities();
+
+        public Models.PlayerState.SelfCombatSnapshot GetSelfCombatSnapshot() => _processor.GetSelfCombatSnapshot();
+
         public int DummyTimerSeconds
         {
             get => _dummySeconds;

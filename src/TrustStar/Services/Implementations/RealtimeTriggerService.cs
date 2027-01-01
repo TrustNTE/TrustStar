@@ -403,7 +403,9 @@ namespace TrustStar.Services.Implementations
         {
             var cfg = _config.Current;
             bool autoStory = cfg.RealtimeAutoStoryEnabled;
-            bool unstable = cfg.RealtimeUnstableSpaceEnabled;
+            // 不稳定空间筛选器至少需要勾选 2 个副本，数量不足时按关闭处理。
+            bool unstable = cfg.RealtimeUnstableSpaceEnabled
+                && ParseSelectedIds(cfg.RealtimeUnstableDungeonIds).Count >= UnstableSpaceFilterPolicy.MinimumSelectedCount;
             // 只登记本模块自己的需求，不覆盖异次元惩戒等其他功能的抓帧需求
             _capture.SetTriggerDemand(TriggerDemandOwner, autoStory || unstable);
 
@@ -797,7 +799,7 @@ namespace TrustStar.Services.Implementations
                         }
                         return;
                     }
-                    if (!IsCheckboxChecked(bgr, singleDuo, scale))
+                    if (!UnstableSpaceEntryUi.IsSingleDuoChecked(bgr, singleDuo, scale))
                     {
                         if (now - _lastClickMs >= ClickCooldownMs && now - _lastSingleDuoClickMs >= 1200
                             && ClickSingleDuo(singleDuo, scale))
@@ -843,39 +845,9 @@ namespace TrustStar.Services.Implementations
             }
         }
 
-        /// <summary>识别「单/双人」复选框是否已勾选：勾选后框内为青色对勾，未勾选为白色空框。</summary>
-        private static bool IsCheckboxChecked(Mat bgr, TemplateMatchResult match, double scale)
-        {
-            // 模板只取「单/双人」文字（勾选后文字不变），复选框在文字左侧 30px 处
-            int x0 = match.Rect.X - (int)Math.Round(30 * scale);
-            int y0 = match.Rect.Y + (int)Math.Round(11 * scale);
-            int w = Math.Max(4, (int)Math.Round(22 * scale));
-            int h = Math.Max(4, (int)Math.Round(22 * scale));
-            int x1 = Math.Clamp(x0 + w, 0, bgr.Width);
-            int y1 = Math.Clamp(y0 + h, 0, bgr.Height);
-            x0 = Math.Clamp(x0, 0, Math.Max(0, x1 - 1));
-            y0 = Math.Clamp(y0, 0, Math.Max(0, y1 - 1));
-            if (x1 <= x0 || y1 <= y0) return false;
-
-            int cyan = 0, total = 0;
-            int step = Math.Max(1, (int)Math.Round(scale));
-            for (int y = y0; y < y1; y += step)
-            {
-                for (int x = x0; x < x1; x += step)
-                {
-                    var p = bgr.At<Vec3b>(y, x);
-                    int b = p.Item0, g = p.Item1, r = p.Item2;
-                    if (g > r + 20 && b > r + 10) cyan++;
-                    total++;
-                }
-            }
-            return total > 0 && cyan >= Math.Max(4, total * 0.25);
-        }
-
         private bool ClickSingleDuo(TemplateMatchResult match, double scale)
         {
-            int x = match.Rect.X - (int)Math.Round(18 * scale);
-            int y = match.Rect.Y + (int)Math.Round(20 * scale);
+            var (x, y) = UnstableSpaceEntryUi.SingleDuoClickPoint(match, scale);
             var (clientX, clientY) = _coordMapper.LogicalToClient(_window.Handle, x, y);
             return _guard.TryClickWindow(_window.Handle, clientX, clientY, GuardToken);
         }

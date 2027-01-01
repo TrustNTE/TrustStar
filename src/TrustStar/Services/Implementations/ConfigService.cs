@@ -98,6 +98,10 @@ namespace TrustStar.Services.Implementations
             if (Current.QuestTracking.MainInterfacePollIntervalMs <= 0) Current.QuestTracking.MainInterfacePollIntervalMs = QuestTrackingConfig.DefaultMainInterfacePollIntervalMs;
             Current.QuestTracking.MainInterfacePollIntervalMs = Math.Clamp(Current.QuestTracking.MainInterfacePollIntervalMs, QuestTrackingConfig.MinMainInterfacePollIntervalMs, QuestTrackingConfig.MaxMainInterfacePollIntervalMs);
 
+            // 冒险索引 · 不稳定空间：赛季商店购买配置（每 N 次通关 1~99、商品序号 1~21）非法值回默认
+            if (Current.UnstableSpace == null) Current.UnstableSpace = new UnstableSpaceConfig();
+            Current.UnstableSpace.Normalize();
+
             // 伤害排行显示：透明度非法值回默认，列显示开关缺失时保持默认全选（true）
             if (!IsFinite(Current.RankingBackgroundOpacity)) Current.RankingBackgroundOpacity = 1.0;
             Current.RankingBackgroundOpacity = Math.Clamp(Current.RankingBackgroundOpacity, 0.0, 1.0);

@@ -132,12 +132,15 @@ namespace TrustStar.Services
             // 自动 C 本：抓包副本读秒/开场通知 → 开场瞬间自动按人物面板键开/关人物页
             services.AddSingleton<IDungeonOpeningService, DungeonOpeningService>();
 
-            // 冒险索引：自动钓鱼 / 任务追踪 / 自动采集 / 首领讨伐
+            // 冒险索引：不稳定空间 / 自动钓鱼 / 任务追踪 / 自动采集 / 首领讨伐
             // 任务追踪：手动加载解包任务库 + 抓包识别当前任务/步骤/距离 + 主界面按住 V 3 秒追踪
             services.AddSingleton<IQuestTrackingVoiceService, QuestTrackingVoiceService>();
             services.AddSingleton<QuestTrackingService>();
             services.AddSingleton<IQuestTrackingService>(sp => sp.GetRequiredService<QuestTrackingService>());
             services.AddSingleton<IAdventureModuleService>(sp => sp.GetRequiredService<QuestTrackingService>());
+            services.AddSingleton<UnstableSpaceService>();
+            services.AddSingleton<IUnstableSpaceService>(sp => sp.GetRequiredService<UnstableSpaceService>());
+            services.AddSingleton<IAdventureModuleService>(sp => sp.GetRequiredService<UnstableSpaceService>());
             services.AddSingleton<IAdventureModuleService, AutoFishingService>();
             services.AddSingleton<IAdventureModuleService, AutoGatherService>();
             services.AddSingleton<IAdventureModuleService, BossHuntService>();
@@ -182,6 +185,7 @@ namespace TrustStar.Services
             services.AddSingleton<DriverTestViewModel>();
             services.AddSingleton<RealtimeTriggerViewModel>();
             services.AddSingleton<AdventureIndexViewModel>();
+            services.AddSingleton<UnstableSpaceViewModel>();
             services.AddSingleton<AutoFishingViewModel>();
             services.AddSingleton<QuestTrackingViewModel>();
             services.AddSingleton<AutoGatherViewModel>();
@@ -247,6 +251,7 @@ namespace TrustStar.Services
             services.AddTransient<TrustStar.Views.Controls.BattleMonitor.BattleTeamWillOverlayView>();
             services.AddTransient<TrustStar.Views.Controls.BattleMonitor.BattleCooldownOverlayView>();
             services.AddTransient<TrustStar.Views.Controls.BattleMonitor.BattleSeasonMarkOverlayView>();
+            services.AddTransient<TrustStar.Views.Controls.BattleMonitor.BattleKeyTriggerOverlayView>();
 
             return services;
         }

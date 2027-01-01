@@ -27,6 +27,7 @@ namespace TrustStar.ViewModels
         private readonly IDpsEngine _engine;
         private readonly IRealtimeTriggerService _trigger;
         private readonly IDungeonOpeningService _opening;
+        private readonly IDialogService _dialog;
         private readonly ILogService _log;
         private bool _loading;
         private bool _revertingToggle;
@@ -50,12 +51,13 @@ namespace TrustStar.ViewModels
         [ObservableProperty] private bool _isCheckingGameInterface;
 
         public RealtimeTriggerViewModel(IConfigService config, IDpsEngine engine, IRealtimeTriggerService trigger,
-            IDungeonOpeningService opening, ILogService log)
+            IDungeonOpeningService opening, IDialogService dialog, ILogService log)
         {
             _config = config;
             _engine = engine;
             _trigger = trigger;
             _opening = opening;
+            _dialog = dialog;
             _log = log;
 
             _loading = true;
@@ -64,6 +66,12 @@ namespace TrustStar.ViewModels
                 AutoStoryEnabled = config.Current.RealtimeAutoStoryEnabled;
                 UnstableSpaceEnabled = config.Current.RealtimeUnstableSpaceEnabled;
                 LoadDungeons(config.Current.RealtimeUnstableDungeonIds);
+                if (config.Current.RealtimeUnstableSpaceEnabled && !HasEnoughUnstableDungeons())
+                {
+                    config.Current.RealtimeUnstableSpaceEnabled = false;
+                    config.Save();
+                    UnstableSpaceEnabled = false;
+                }
                 UpdateUnstableSubtitle();
                 DungeonOpeningEnabled = config.Current.RealtimeDungeonOpeningEnabled;
                 SelectedDungeonOpeningKey = FindKeyOption(config.Current.RealtimeDungeonOpeningKey);
@@ -99,12 +107,24 @@ namespace TrustStar.ViewModels
         partial void OnUnstableSpaceEnabledChanged(bool value)
         {
             if (_loading || _revertingToggle) return;
-            if (value && !EngineGuard.EnsureReady())
+            if (value)
             {
+                // 筛选器至少需要勾选 2 个副本，数量不足时撤销开关并用项目统一弹窗提示。
+                if (!HasEnoughUnstableDungeons())
+                {
+                    _revertingToggle = true;
+                    try { UnstableSpaceEnabled = false; } finally { _revertingToggle = false; }
+                    _dialog.ShowInfo("不稳定空间筛选器", UnstableSpaceFilterPolicy.TooFewDungeonsMessage);
+                    return;
+                }
+
                 // 截图引擎没启动：弹引导窗并撤销开关，避免功能看似开启却无法匹配画面
-                _revertingToggle = true;
-                try { UnstableSpaceEnabled = false; } finally { _revertingToggle = false; }
-                return;
+                if (!EngineGuard.EnsureReady())
+                {
+                    _revertingToggle = true;
+                    try { UnstableSpaceEnabled = false; } finally { _revertingToggle = false; }
+                    return;
+                }
             }
             _config.Current.RealtimeUnstableSpaceEnabled = value;
             _config.Save();
@@ -268,8 +288,20 @@ namespace TrustStar.ViewModels
         {
             UpdateUnstableSubtitle();
             _config.Current.RealtimeUnstableDungeonIds = string.Join(",", Dungeons.Where(d => d.IsSelected).Select(d => d.SceneId));
+
+            // 已经开启筛选器时，取消勾选到不足 2 个副本会自动关闭开关，避免带着无效副本池继续筛选。
+            if (UnstableSpaceEnabled && !HasEnoughUnstableDungeons())
+            {
+                _revertingToggle = true;
+                try { UnstableSpaceEnabled = false; } finally { _revertingToggle = false; }
+                _config.Current.RealtimeUnstableSpaceEnabled = false;
+            }
+
             _config.Save();
         }
+
+        private bool HasEnoughUnstableDungeons() =>
+            UnstableSpaceFilterPolicy.HasEnoughDungeons(Dungeons.Count(d => d.IsSelected));
 
         private void UpdateUnstableSubtitle()
         {

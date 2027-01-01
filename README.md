@@ -15,6 +15,10 @@
 | 玩家统计 | 玩家统计表（排名、UID、职业、流派、巡游强度、能力评分、总伤害、秒伤等），点击玩家名打开独立详情窗口，含伤害明细与时间曲线 |
 | Buff 监控 | 重点 Buff（意志奥义 / 60 秒限制）监控、实时生效 Buff 列表与最近变动时间线 |
 | 副本监控 | 按当前赛季副本方案识别首领技能与关键机制，支持语音播报、文字提示与智能播报配置，缺失技能可对照解包技能表补全 |
+| 冒险索引 | 集中管理不稳定空间、自动钓鱼、任务追踪、自动采集与首领讨伐五个玩法模块，模块卡片默认收起并可展开查看详情 |
+| 不稳定空间筛选器 | 按实时抓包识别卡尼曼试炼 / 镜中审判副本，至少勾选 2 个副本后启动筛选，支持自动战斗、通关计数与赛季商店购买配置（每通关 N 次购买一次，可优先购买本周限购商品） |
+| 任务追踪 | 基于完整任务表（S5 与全量任务步骤）显示当前步骤、目标与距离，支持主界面按住 V 追踪；击败 / 破坏类步骤按规则处理离开载具（G）与自动战斗（H）切换 |
+| 战斗监控台 | 工具箱入口打开集成大窗口：人物属性抓包与职业流派、Buff / 技能 / 赛季刻痕监控、关键触发监控与副本监控；游戏内遮罩由解包映射与实时抓包驱动，赛季刻痕只显示当前携带项，负面 Debuff 动态识别并同步替换 |
 | 软弹弹问答 | 抓包识别题目与作答区，在游戏窗口内叠加遮罩显示题目 / 答案，站到 A / B 作答区自动语音播报「正确 / 错误」（支持自定义语音文件，缺省用系统 TTS 兜底） |
 | 版本活动 / 异次元惩戒 | 活动时间窗自动运行异次元惩戒：主界面判断 → 前往嘉年华 → 异次元活动页 → 活动追踪导航 → 走到 NPC 咪夏旁 → 满足无人 / 报名冷却已过 / 在 NPC 旁三条件后按 F 报名 → 进入活动地图走到木桩旁等待开始 → 按技能循环输出 → 结束后返回 NPC 旁再次报名；非活动时间自动停下 |
 | 实时触发 | 基于截图引擎与 UI 模板匹配的实时状态检测，支持触发语音播报与自定义触发规则，统一经窗口前台保护入口执行 |
@@ -67,7 +71,7 @@ dotnet run --project src\TrustStar\TrustStar.csproj
 ```powershell
 dotnet publish src\TrustStar\TrustStar.csproj -c Release -r win-x64 --self-contained true `
   -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true `
-  -p:Version=0.0.13 -p:FileVersion=0.0.13.0
+  -p:Version=0.0.14 -p:FileVersion=0.0.14.0
 ```
 
 产物在 `src\TrustStar\bin\Release\net8.0-windows10.0.22621.0\win-x64\publish\`：主程序 `TrustStar-Trust与你同在！.exe`、更新器 `TrustStar.update.exe` 与 `Assets\`（本地构建未注入 `UpdaterSha256`；发布版由 CI 两阶段构建注入哈希，见下文）。
@@ -78,11 +82,11 @@ dotnet publish src\TrustStar\TrustStar.csproj -c Release -r win-x64 --self-conta
 - Mirror酱上传：[`.github/workflows/mirrorchyan_release.yml`](.github/workflows/mirrorchyan_release.yml)、[`.github/workflows/mirrorchyan_release_note.yml`](.github/workflows/mirrorchyan_release_note.yml)
 - 安装包脚本：[`setup.iss`](setup.iss)（Inno Setup）
 
-版本号由 tag 决定（`v` 前缀），例如 v0.0.13：
+版本号由 tag 决定（`v` 前缀），例如 v0.0.14：
 
 ```powershell
-git tag v0.0.13
-git push origin v0.0.13
+git tag v0.0.14
+git push origin v0.0.14
 ```
 
 推送 `v*` tag 后，GitHub Actions（`windows-latest`）自动完成：
@@ -119,8 +123,8 @@ git push origin v0.0.13
 
 ```json
 {
-  "version": "0.0.13",
-  "release_note": "版本 v0.0.13 更新",
+  "version": "0.0.14",
+  "release_note": "版本 v0.0.14 更新",
   "download_url_template": "https://cnb.cool/TrustNTE/TrustStar/-/releases/download/v{version}/TrustStar_v{version}.zip",
   "cnb_download_url_template": "https://cnb.cool/TrustNTE/TrustStar/-/releases/download/v{version}/TrustStar_v{version}.zip",
   "download_urls": {
@@ -128,7 +132,8 @@ git push origin v0.0.13
     "cnb": "https://cnb.cool/TrustNTE/TrustStar/-/releases/download/v{version}/TrustStar_v{version}.zip"
   },
   "sha256": {
-    "0.0.13": "<zip 的 SHA256，小写十六进制>"
+    "0.0.10": "<历史版本 zip 的 SHA256>",
+    "0.0.14": "<zip 的 SHA256，小写十六进制>"
   },
   "manifest": {
     "url": "https://cnb.cool/TrustNTE/TrustStar/-/git/raw/<updates分支commit>/files.json",
@@ -159,7 +164,7 @@ git push origin v0.0.13
   - `Releases`：只放完整包 zip 与安装包 exe
 - 流水线流程：读取 GitHub 最新 Release → 在 CNB 创建对应 tag / Release 并同步 zip + exe → 解压完整包计算逐文件 SHA256 → 与 `updates` 上一版 `files.json` 比对 → 只推送变化文件到 `updates` 分支并提交新版 `files.json` → 用固定 commit raw 地址与清单哈希回写 CNB `main` 的 `notice.json`
 - 首次建立基线：`python tools/cnb/publish_incremental.py --cnb-token "$CNB_TOKEN" --seed-only --version 0.0.12`
-- 注意：v0.0.12 及更早版本的旧更新器未放行 `cnb.cool` 域名且不支持 `--fallback`，需要手动升级一次到 v0.0.13 后，后续新版本才会走 CNB 增量更新
+- 注意：v0.0.12 及更早版本的旧更新器未放行 `cnb.cool` 域名且不支持 `--fallback`，需要手动升级一次到 v0.0.13 或更新版本后，后续新版本才会走 CNB 增量更新
 
 ## 目录结构
 

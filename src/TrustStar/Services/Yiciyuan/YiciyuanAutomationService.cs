@@ -46,7 +46,6 @@ namespace TrustStar.Services.Yiciyuan
         private const long NavArrivalTimeoutMs = 60000;
         private const long ArrivalAutoNavGraceMs = 1200;   // 点「导航」后先给缺德地图一点启动时间，不抢着按 WASD
         private const long ArrivalAutoNavIdleMs = 900;     // 自动寻路停住这么久还没到 NPC，就改用 WASD 补齐
-        private const long ArrivalStopSettleMs = 300;      // 到达 NPC 后短按 S 中断自动寻路，等待角色停稳再进入下一步
         private const int PositionTriggerHoldMs = 120;     // 无自身坐标时短按 W 的时长，用来触发 0x2E attr52 下发
         private const long PositionTriggerIntervalMs = 1200;
         private const long RegisterTimeoutMs = 4000;
@@ -196,14 +195,12 @@ namespace TrustStar.Services.Yiciyuan
         private long _navNextClickAtMs;
         private bool _navVerifyNoFrameLogged;
         private readonly Dictionary<YiciyuanTemplateId, bool> _lastFoundById = new(); // 每个模板上次「找到了/没找到」的日志去重状态
-        // WalkToNpc：先看缺德地图自动寻路有没有在带人走，停住后还没到 NPC 再用 WASD 补齐；到达后要中断自动寻路并停稳
+        // WalkToNpc：先看缺德地图自动寻路有没有在带人走，停住后还没到 NPC 再用 WASD 补齐；到圈内等自动寻路自己停稳（S 是后退不是停止）
         private bool _arrivalWatchInitialized;
         private float _arrivalWatchLastX;
         private float _arrivalWatchLastZ;
         private long _arrivalWatchLastMoveAtMs;
         private bool _walkOverrodeAutoNav;
-        private bool _autoNavStopSent;
-        private long _autoNavStopAtMs;
         private long _lastPositionTriggerAtMs;
         // 传送落地后先确认坐标刷新到落点（298 出场落点 / 295 进场落点），避免拿上一张地图的旧坐标开始走
         private bool _landingConfirmed;
@@ -1366,48 +1363,36 @@ namespace TrustStar.Services.Yiciyuan
         /// <summary>
         /// 获取自身坐标并走向 NPC 咪夏：
         /// 无坐标 → 每 1.2s 短按 W 120ms 触发 0x2E attr 52；有坐标 → 先跟随缺德地图自动寻路，
-        /// 未启动/中途停住/未到 → WASD 闭环补齐；到达 NPC 半径后停住角色（短按 S 中断自动寻路）再进入交互等待。
+        /// 未启动/中途停住/未到 → WASD 闭环补齐；到达 NPC 半径后等自动寻路自然停稳再进入交互等待。
+        /// 注意：W 前进、S 后退、A 左转、D 右转，S 不是停止键，自动寻路到圈内不能再按 S 停步。
         /// </summary>
         private void TickWalkToNpc(long now)
         {
             var st = _playerState.Current;
 
-            // 自动寻路停步按 2.5m 交互圈接收；WASD 主动补位时收步到 1.8m，避免停在交互圈边缘
-            double stopRadius = _walkOverrodeAutoNav
-                ? YiciyuanFacts.NpcWalkStopRadiusMeters
-                : YiciyuanFacts.NpcArriveRadiusMeters;
-            if (st.HasPosition && IsNearNpc(stopRadius))
+            if (st.HasPosition)
             {
-                if (_walkOverrodeAutoNav)
+                if (!_arrivalWatchInitialized)
                 {
-                    _navPlan = null;
-                    SetState(YiciyuanState.WaitingInteract, "已到达 NPC 咪夏旁");
-                    RecordArrivedNpc();
-                    LogActionInfo("到达 NPC 咪夏旁边", now, "在 NPC 咪夏旁直接报名");
-                    return;
+                    _arrivalWatchInitialized = true;
+                    _arrivalWatchLastX = st.X;
+                    _arrivalWatchLastZ = st.Z;
+                    _arrivalWatchLastMoveAtMs = now;
                 }
-
-                // 自动寻路把人带到了 NPC 旁：停住角色，避免自动寻路继续把人带离 NPC
-                if (!_autoNavStopSent)
+                else
                 {
-                    if (!TryPressKey(YiciyuanFacts.WalkBackKeyVirtualKey)) return;
-                    _autoNavStopSent = true;
-                    _autoNavStopAtMs = now;
-                    _log.LogDebug("[异次元惩戒] 自动寻路已到 NPC 咪夏旁，短按 S 停止角色");
-                    return;
+                    double mx = st.X - _arrivalWatchLastX;
+                    double mz = st.Z - _arrivalWatchLastZ;
+                    if (mx * mx + mz * mz >= 0.25 * 0.25)
+                    {
+                        _arrivalWatchLastX = st.X;
+                        _arrivalWatchLastZ = st.Z;
+                        _arrivalWatchLastMoveAtMs = now;
+                    }
                 }
-                if (now - _autoNavStopAtMs < ArrivalStopSettleMs) return;
-                if (IsNearNpc())
-                {
-                    _navPlan = null;
-                    SetState(YiciyuanState.WaitingInteract, "已到达 NPC 咪夏旁");
-                    RecordArrivedNpc();
-                    LogActionInfo("到达 NPC 咪夏旁边", now, "在 NPC 咪夏旁直接报名");
-                    return;
-                }
-                // 停步被带出交互圈：改用 WASD 走回 NPC
-                _walkOverrodeAutoNav = true;
             }
+
+            bool autoNavMoving = now - _arrivalWatchLastMoveAtMs < ArrivalAutoNavIdleMs;
 
             if (now - _navStepEnteredAtMs > NavArrivalTimeoutMs)
             {
@@ -1418,6 +1403,26 @@ namespace TrustStar.Services.Yiciyuan
                     return;
                 }
                 Fault("导航走向 NPC 咪夏超时");
+                return;
+            }
+
+            // 自动寻路停步按 2.5m 交互圈接收；WASD 主动补位时收步到 1.8m，避免停在交互圈边缘
+            double stopRadius = _walkOverrodeAutoNav
+                ? YiciyuanFacts.NpcWalkStopRadiusMeters
+                : YiciyuanFacts.NpcArriveRadiusMeters;
+            if (st.HasPosition && IsNearNpc(stopRadius))
+            {
+                // 自动寻路把人带进交互圈：不按 S 停步（S 是后退），等自动寻路自己停稳后再进交互
+                if (!_walkOverrodeAutoNav && autoNavMoving)
+                {
+                    UpdateMessageIfChanged("缺德地图导航中…已到 NPC 咪夏附近，等待停稳");
+                    return;
+                }
+
+                _navPlan = null;
+                SetState(YiciyuanState.WaitingInteract, "已到达 NPC 咪夏旁");
+                RecordArrivedNpc();
+                LogActionInfo("到达 NPC 咪夏旁边", now, "在 NPC 咪夏旁直接报名");
                 return;
             }
 
@@ -1443,26 +1448,6 @@ namespace TrustStar.Services.Yiciyuan
                 return;
             }
 
-            if (!_arrivalWatchInitialized)
-            {
-                _arrivalWatchInitialized = true;
-                _arrivalWatchLastX = st.X;
-                _arrivalWatchLastZ = st.Z;
-                _arrivalWatchLastMoveAtMs = now;
-            }
-            else
-            {
-                double mx = st.X - _arrivalWatchLastX;
-                double mz = st.Z - _arrivalWatchLastZ;
-                if (mx * mx + mz * mz >= 0.25 * 0.25)
-                {
-                    _arrivalWatchLastX = st.X;
-                    _arrivalWatchLastZ = st.Z;
-                    _arrivalWatchLastMoveAtMs = now;
-                }
-            }
-
-            bool autoNavMoving = now - _arrivalWatchLastMoveAtMs < ArrivalAutoNavIdleMs;
             if (!_walkOverrodeAutoNav)
             {
                 if (now - _navStepEnteredAtMs < ArrivalAutoNavGraceMs || autoNavMoving)
@@ -1486,8 +1471,6 @@ namespace TrustStar.Services.Yiciyuan
             _arrivalWatchLastZ = 0;
             _arrivalWatchLastMoveAtMs = 0;
             _walkOverrodeAutoNav = false;
-            _autoNavStopSent = false;
-            _autoNavStopAtMs = 0;
             _lastPositionTriggerAtMs = 0;
         }
 

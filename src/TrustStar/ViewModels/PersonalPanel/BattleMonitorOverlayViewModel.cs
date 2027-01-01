@@ -15,11 +15,11 @@ namespace TrustStar.ViewModels.PersonalPanel
 {
     /// <summary>
     /// 战斗监控台 · 游戏内遮罩模式：
-    /// - 顶部可勾选模块：人物属性 / 增幅意志 / 队友意志监控 / 技能CD / 天赋CD / 赛季天赋CD / 语音；
-    /// - 四个遮罩区域复用 IOverlayRegionHost（DraggableOverlayWindow：点击穿透 + ALT+左键自由拖动）；
-    /// - 默认布局基准 1920×1080：人物属性左上、增幅意志右上、队友意志左下、冷却监控右下；
+    /// - 顶部可勾选模块：人物属性 / 增幅意志 / 队友意志监控 / 技能CD / 天赋CD / 赛季天赋CD / 赛季刻痕 / 关键触发监控 / 语音；
+    /// - 各遮罩区域复用 IOverlayRegionHost（DraggableOverlayWindow：点击穿透 + ALT+左键自由拖动）；
+    /// - 默认布局基准 1920×1080：人物属性左上、关键触发左侧中上、增幅意志右上、队友意志左下、冷却监控右下、赛季刻痕右下；
     /// - 运行状态全部来自抓包（DpsSnapshot / ActiveBuffData / TeamRosterUpdatedEvent / 0x15 角色配置），
-    ///   静态 will_buffs.csv / cooldown_rules.csv 只做 BuffID → 名称/分类的映射；冷却时长只来自抓包 AddTo→Remove 实测，
+    ///   静态 will_buffs.csv / cooldown_rules.csv / key_triggers.csv 只做 BuffID → 名称/分类的映射；冷却时长只来自抓包 AddTo→Remove 实测，
     ///   队友阶数抓包没有就显示未知，绝不写死。
     /// 抓包线程回调只做轻量缓存/入队，UI 集合由 150ms DispatcherTimer 在 UI 线程合并刷新；游戏不在前台时暂停刷新。
     /// </summary>
@@ -30,6 +30,7 @@ namespace TrustStar.ViewModels.PersonalPanel
         public const string TeamRegionKey = "battle_monitor_team";
         public const string CooldownRegionKey = "battle_monitor_cooldown";
         public const string SeasonMarkRegionKey = "battle_monitor_season_mark";
+        public const string KeyTriggerRegionKey = "battle_monitor_key_trigger";
 
         // 1280×720 / 1920×1080 基准默认位置（DIP，游戏客户区 100% 缩放时即像素）；拖动后以配置中的自定义偏移为准
         private const double AttributeDefaultLeftDip = 40;
@@ -39,6 +40,8 @@ namespace TrustStar.ViewModels.PersonalPanel
         private const double TeamDefaultTopDip = 620;
         private const double CooldownDefaultTopDip = 520;
         private const double SeasonMarkDefaultTopDip = 690;
+        private const double KeyTriggerDefaultLeftDip = 40;
+        private const double KeyTriggerDefaultTopDip = 430;
 
         private readonly ICatalogService _catalog;
         private readonly IDpsEngine _engine;
@@ -53,11 +56,16 @@ namespace TrustStar.ViewModels.PersonalPanel
         private readonly BattleTeamWillOverlayView _teamView;
         private readonly BattleCooldownOverlayView _cooldownView;
         private readonly BattleSeasonMarkOverlayView _seasonMarkView;
+        private readonly BattleKeyTriggerOverlayView _keyTriggerView;
 
         private readonly Dictionary<int, WillBuffRule> _rules = new();
         private readonly Dictionary<int, CooldownBuffRule> _cooldownRules = new();
         private readonly IReadOnlyList<SeasonMarkMonitorInfo> _seasonMarkMonitors;
         private readonly SeasonMarkTracker _seasonTracker;
+        private readonly IReadOnlyList<KeyTriggerInfo> _keyTriggerDefs;
+        private readonly HashSet<int> _keyTriggerStaticBuffIds = new();
+        private readonly KeyTriggerTracker _keyTriggerTracker;
+        private readonly NegativeDebuffTracker _negativeDebuffTracker = new();
         private readonly DispatcherTimer _refreshTimer;
         private readonly DispatcherTimer _configSaveTimer;
         private readonly HashSet<string> _shownRegions = new(StringComparer.Ordinal);
@@ -74,7 +82,7 @@ namespace TrustStar.ViewModels.PersonalPanel
         private CharacterLoadoutSnapshot? _latestLoadout;
         private IReadOnlySet<int> _teamExcludedBuffIds = new HashSet<int>();
         private IReadOnlySet<int> _cooldownExcludedBuffIds = new HashSet<int>();
-        private IReadOnlySet<int> _hiddenSeasonMarkCoreIds = new HashSet<int>();
+        private IReadOnlySet<int> _hiddenKeyTriggerBuffIds = new HashSet<int>();
 
         private string _teamRowsSignature = string.Empty;
         private int _lastWillRowCount = -1;
@@ -92,6 +100,7 @@ namespace TrustStar.ViewModels.PersonalPanel
         public ObservableCollection<CooldownOverlayRowViewModel> TalentCooldownRows { get; } = new();
         public ObservableCollection<CooldownOverlayRowViewModel> SeasonCooldownRows { get; } = new();
         public ObservableCollection<SeasonMarkOverlayRowViewModel> SeasonMarkRows { get; } = new();
+        public ObservableCollection<KeyTriggerOverlayRowViewModel> KeyTriggerRows { get; } = new();
 
         [ObservableProperty]
         private bool _isOverlayEnabled;
@@ -116,6 +125,12 @@ namespace TrustStar.ViewModels.PersonalPanel
 
         [ObservableProperty]
         private bool _isSeasonMarkOverlayEnabled = true;
+
+        [ObservableProperty]
+        private bool _isKeyTriggerOverlayEnabled = true;
+
+        [ObservableProperty]
+        private bool _isNegativeDebuffMonitorEnabled = true;
 
         [ObservableProperty]
         private bool _isVoiceEnabled = true;
@@ -176,6 +191,12 @@ namespace TrustStar.ViewModels.PersonalPanel
         [ObservableProperty]
         private string _seasonMarkHeaderText = "赛季刻痕（0）";
 
+        [ObservableProperty]
+        private bool _hasKeyTriggerRows;
+
+        [ObservableProperty]
+        private string _keyTriggerHeaderText = "关键触发监控（0）";
+
         public double AttributeOpacityFactor => Math.Clamp(AttributeOpacityPercent / 100.0, 0.2, 1.0);
 
         public string AttributeOpacityDisplayText => $"{AttributeOpacityPercent:0}%";
@@ -197,7 +218,8 @@ namespace TrustStar.ViewModels.PersonalPanel
             BattleWillOverlayView willView,
             BattleTeamWillOverlayView teamView,
             BattleCooldownOverlayView cooldownView,
-            BattleSeasonMarkOverlayView seasonMarkView)
+            BattleSeasonMarkOverlayView seasonMarkView,
+            BattleKeyTriggerOverlayView keyTriggerView)
         {
             _catalog = catalog;
             _engine = engine;
@@ -211,15 +233,23 @@ namespace TrustStar.ViewModels.PersonalPanel
             _teamView = teamView;
             _cooldownView = cooldownView;
             _seasonMarkView = seasonMarkView;
+            _keyTriggerView = keyTriggerView;
 
             _attributeView.DataContext = this;
             _willView.DataContext = this;
             _teamView.DataContext = this;
             _cooldownView.DataContext = this;
             _seasonMarkView.DataContext = this;
+            _keyTriggerView.DataContext = this;
 
             _seasonMarkMonitors = _catalog.GetSeasonMarkMonitors();
             _seasonTracker = new SeasonMarkTracker(_seasonMarkMonitors);
+            _keyTriggerDefs = _catalog.GetKeyTriggers();
+            _keyTriggerTracker = new KeyTriggerTracker(_keyTriggerDefs);
+            foreach (var def in _keyTriggerDefs)
+            {
+                if (def != null && def.BuffId > 0) _keyTriggerStaticBuffIds.Add(def.BuffId);
+            }
             LoadRules();
             LoadSettings();
 
@@ -297,6 +327,8 @@ namespace TrustStar.ViewModels.PersonalPanel
                 IsTalentCooldownOverlayEnabled = c.BattleMonitorTalentCooldownOverlayEnabled;
                 IsSeasonCooldownOverlayEnabled = c.BattleMonitorSeasonCooldownOverlayEnabled;
                 IsSeasonMarkOverlayEnabled = c.BattleMonitorSeasonMarkOverlayEnabled;
+                IsKeyTriggerOverlayEnabled = c.BattleMonitorKeyTriggerOverlayEnabled;
+                IsNegativeDebuffMonitorEnabled = c.BattleMonitorKeyTriggerNegativeEnabled;
                 IsVoiceEnabled = c.BattleMonitorVoiceEnabled;
                 AttributeOpacityPercent = Math.Clamp(c.BattleMonitorAttributeOverlayOpacity * 100.0, 20.0, 100.0);
                 BackgroundOpacityPercent = Math.Clamp(c.BattleMonitorOverlayBackgroundOpacity * 100.0, 0.0, 100.0);
@@ -306,6 +338,7 @@ namespace TrustStar.ViewModels.PersonalPanel
                 _overlayHost.SetCustomOffset(TeamRegionKey, c.BattleMonitorTeamOverlayX, c.BattleMonitorTeamOverlayY);
                 _overlayHost.SetCustomOffset(CooldownRegionKey, c.BattleMonitorCooldownOverlayX, c.BattleMonitorCooldownOverlayY);
                 _overlayHost.SetCustomOffset(SeasonMarkRegionKey, c.BattleMonitorSeasonMarkOverlayX, c.BattleMonitorSeasonMarkOverlayY);
+                _overlayHost.SetCustomOffset(KeyTriggerRegionKey, c.BattleMonitorKeyTriggerOverlayX, c.BattleMonitorKeyTriggerOverlayY);
             }
             finally
             {
@@ -321,6 +354,8 @@ namespace TrustStar.ViewModels.PersonalPanel
         partial void OnIsTalentCooldownOverlayEnabledChanged(bool value) => OnCooldownOverlayToggleChanged();
         partial void OnIsSeasonCooldownOverlayEnabledChanged(bool value) => OnCooldownOverlayToggleChanged();
         partial void OnIsSeasonMarkOverlayEnabledChanged(bool value) => OnSettingChanged();
+        partial void OnIsKeyTriggerOverlayEnabledChanged(bool value) => OnSettingChanged();
+        partial void OnIsNegativeDebuffMonitorEnabledChanged(bool value) => OnSettingChanged();
         partial void OnIsVoiceEnabledChanged(bool value) => OnSettingChanged();
 
         private void OnCooldownOverlayToggleChanged()
@@ -354,6 +389,7 @@ namespace TrustStar.ViewModels.PersonalPanel
             if (_shownRegions.Contains(TeamRegionKey)) _overlayHost.Refresh(TeamRegionKey);
             if (_shownRegions.Contains(CooldownRegionKey)) _overlayHost.Refresh(CooldownRegionKey);
             if (_shownRegions.Contains(SeasonMarkRegionKey)) _overlayHost.Refresh(SeasonMarkRegionKey);
+            if (_shownRegions.Contains(KeyTriggerRegionKey)) _overlayHost.Refresh(KeyTriggerRegionKey);
             ScheduleConfigSave();
         }
 
@@ -400,6 +436,8 @@ namespace TrustStar.ViewModels.PersonalPanel
                 c.BattleMonitorTalentCooldownOverlayEnabled = IsTalentCooldownOverlayEnabled;
                 c.BattleMonitorSeasonCooldownOverlayEnabled = IsSeasonCooldownOverlayEnabled;
                 c.BattleMonitorSeasonMarkOverlayEnabled = IsSeasonMarkOverlayEnabled;
+                c.BattleMonitorKeyTriggerOverlayEnabled = IsKeyTriggerOverlayEnabled;
+                c.BattleMonitorKeyTriggerNegativeEnabled = IsNegativeDebuffMonitorEnabled;
                 c.BattleMonitorVoiceEnabled = IsVoiceEnabled;
                 c.BattleMonitorAttributeOverlayOpacity = Math.Clamp(AttributeOpacityPercent / 100.0, 0.2, 1.0);
                 c.BattleMonitorOverlayBackgroundOpacity = Math.Clamp(BackgroundOpacityPercent / 100.0, 0.0, 1.0);
@@ -423,6 +461,7 @@ namespace TrustStar.ViewModels.PersonalPanel
             ApplyRegion(TeamRegionKey, _teamView, master && IsTeamOverlayEnabled, TeamDefaultTopDip, TeamDefaultLeftDip);
             ApplyRegion(CooldownRegionKey, _cooldownView, master && IsAnyCooldownOverlayEnabled, CooldownDefaultTopDip, null);
             ApplyRegion(SeasonMarkRegionKey, _seasonMarkView, master && IsSeasonMarkOverlayEnabled, SeasonMarkDefaultTopDip, null);
+            ApplyRegion(KeyTriggerRegionKey, _keyTriggerView, master && IsKeyTriggerOverlayEnabled, KeyTriggerDefaultTopDip, KeyTriggerDefaultLeftDip);
 
             bool voiceOn = master && IsVoiceEnabled && (IsWillOverlayEnabled || IsTeamOverlayEnabled);
             Volatile.Write(ref _voiceActive, voiceOn ? 1 : 0);
@@ -474,6 +513,11 @@ namespace TrustStar.ViewModels.PersonalPanel
             if (_disposed || evt == null) return;
             TrackCooldownBuffEffect(evt);
             if (IsSelfHost(evt.HostUid)) _seasonTracker.Record(evt);
+            if (IsSelfHost(evt.HostUid))
+            {
+                _keyTriggerTracker.Record(evt);
+                TrackNegativeDebuffEffect(evt);
+            }
             if (evt.Type != 1 && evt.Type != 3) return; // AddTo / Replace 才播报，Remove/StackLayer 不播
             if (evt.BuffId <= 0) return;
             if (Volatile.Read(ref _voiceActive) == 0) return;
@@ -561,6 +605,18 @@ namespace TrustStar.ViewModels.PersonalPanel
                         _observedCooldownDurations[rule.BuffId] = duration;
                 }
             }
+        }
+
+        /// <summary>
+        /// 动态负面 Debuff 抓包处理（抓包线程）：按解包 Buff 表判断是否负面（图标路径含 debuff），
+        /// 不写死具体 BuffID；与关键触发静态表重复的 BuffID 不重复追踪，避免同一行出现两次。
+        /// </summary>
+        private void TrackNegativeDebuffEffect(PlayerBuffEffectEvent evt)
+        {
+            if (evt.BuffId <= 0 || _keyTriggerStaticBuffIds.Contains(evt.BuffId)) return;
+            var info = _catalog.GetBuffInfo(evt.BuffId);
+            if (!NegativeDebuffTracker.IsNegativeDebuff(info)) return;
+            _negativeDebuffTracker.Record(evt, info!.Name);
         }
 
         private bool IsSelfHost(long hostUid)
@@ -684,10 +740,10 @@ namespace TrustStar.ViewModels.PersonalPanel
             else dispatcher.BeginInvoke(new Action(() => { if (!_disposed && IsOverlayEnabled) RefreshCore(); }));
         }
 
-        /// <summary>由战斗监控台 VM 推送：赛季因子监控里取消勾选的刻痕 CoreId 集合，不在赛季刻痕遮罩显示。</summary>
-        public void SetSeasonMarkHiddenCoreIds(IReadOnlySet<int> hiddenCoreIds)
+        /// <summary>由战斗监控台 VM 推送：关键触发监控里取消勾选的 BuffID 集合，不在遮罩显示。</summary>
+        public void SetKeyTriggerHiddenBuffIds(IReadOnlySet<int> hiddenBuffIds)
         {
-            Volatile.Write(ref _hiddenSeasonMarkCoreIds, hiddenCoreIds ?? new HashSet<int>());
+            Volatile.Write(ref _hiddenKeyTriggerBuffIds, hiddenBuffIds ?? new HashSet<int>());
             if (_disposed || !IsOverlayEnabled) return;
             var dispatcher = Application.Current?.Dispatcher;
             if (dispatcher == null || dispatcher.CheckAccess()) RefreshCore();
@@ -724,7 +780,8 @@ namespace TrustStar.ViewModels.PersonalPanel
             bool seasonVisible = IsOverlayEnabled && IsSeasonCooldownOverlayEnabled;
             bool cooldownVisible = skillVisible || talentVisible || seasonVisible;
             bool seasonMarkVisible = IsOverlayEnabled && IsSeasonMarkOverlayEnabled;
-            if (!willVisible && !teamVisible && !cooldownVisible && !seasonMarkVisible) return;
+            bool keyTriggerVisible = IsOverlayEnabled && IsKeyTriggerOverlayEnabled;
+            if (!willVisible && !teamVisible && !cooldownVisible && !seasonMarkVisible && !keyTriggerVisible) return;
 
             var snapshot = Volatile.Read(ref _latestSnapshot);
             var roster = Volatile.Read(ref _latestRoster);
@@ -784,13 +841,31 @@ namespace TrustStar.ViewModels.PersonalPanel
             if (seasonMarkVisible)
             {
                 long nowTick = Environment.TickCount64;
-                var hiddenSeasonMarks = Volatile.Read(ref _hiddenSeasonMarkCoreIds);
+                // 赛季刻痕每个赛季只能携带一个：只显示 0x15 抓包识别到的当前携带刻痕，未识别前不展开全部
+                var equippedSeasonMarks = ResolveEquippedSeasonMarkMonitors(loadout);
                 var desiredSeasonMarks = SeasonMarkTracker.BuildRows(
-                    _seasonMarkMonitors,
+                    equippedSeasonMarks,
                     _seasonTracker.CaptureSnapshot(nowTick),
-                    hiddenSeasonMarks,
+                    null,
                     nowTick);
                 SyncSeasonMarkRows(desiredSeasonMarks);
+            }
+
+            if (keyTriggerVisible)
+            {
+                long nowTick = Environment.TickCount64;
+                var hiddenKeyTriggers = Volatile.Read(ref _hiddenKeyTriggerBuffIds);
+                var desiredKeyTriggers = new List<KeyTriggerOverlayRowData>(KeyTriggerTracker.BuildRows(
+                    _keyTriggerDefs,
+                    _keyTriggerTracker.CaptureSnapshot(nowTick),
+                    hiddenKeyTriggers,
+                    nowTick));
+                if (IsNegativeDebuffMonitorEnabled)
+                {
+                    desiredKeyTriggers.AddRange(NegativeDebuffTracker.BuildRows(
+                        _negativeDebuffTracker.CaptureSnapshot(), nowTick));
+                }
+                SyncKeyTriggerRows(desiredKeyTriggers);
             }
         }
 
@@ -936,6 +1011,21 @@ namespace TrustStar.ViewModels.PersonalPanel
             _overlayHost.Refresh(key);
         }
 
+        private IReadOnlyList<SeasonMarkMonitorInfo> ResolveEquippedSeasonMarkMonitors(CharacterLoadoutSnapshot? loadout)
+        {
+            int? coreId = SeasonMarkTracker.ResolveEquippedCoreId(
+                loadout,
+                _seasonMarkMonitors,
+                templateId => _catalog.GetHeartTemplate(templateId)?.CoreId ?? 0);
+            if (!coreId.HasValue) return Array.Empty<SeasonMarkMonitorInfo>();
+            foreach (var monitor in _seasonMarkMonitors)
+            {
+                if (monitor != null && monitor.CoreId == coreId.Value)
+                    return new[] { monitor };
+            }
+            return Array.Empty<SeasonMarkMonitorInfo>();
+        }
+
         private void SyncSeasonMarkRows(IReadOnlyList<SeasonMarkOverlayRowData> desired)
         {
             bool rebuild = desired.Count != SeasonMarkRows.Count;
@@ -968,6 +1058,38 @@ namespace TrustStar.ViewModels.PersonalPanel
             if (rebuild) RefreshRegionIfShown(SeasonMarkRegionKey);
         }
 
+        private void SyncKeyTriggerRows(IReadOnlyList<KeyTriggerOverlayRowData> desired)
+        {
+            bool rebuild = desired.Count != KeyTriggerRows.Count;
+            if (!rebuild)
+            {
+                for (int i = 0; i < desired.Count; i++)
+                {
+                    if (!string.Equals(desired[i].Key, KeyTriggerRows[i].Key, StringComparison.Ordinal))
+                    {
+                        rebuild = true;
+                        break;
+                    }
+                }
+            }
+
+            if (rebuild)
+            {
+                KeyTriggerRows.Clear();
+                foreach (var row in desired) KeyTriggerRows.Add(new KeyTriggerOverlayRowViewModel(row));
+            }
+            else
+            {
+                for (int i = 0; i < desired.Count; i++) KeyTriggerRows[i].Apply(desired[i]);
+            }
+
+            string header = $"关键触发监控（{desired.Count}）";
+            if (!string.Equals(KeyTriggerHeaderText, header, StringComparison.Ordinal)) KeyTriggerHeaderText = header;
+            bool hasRows = desired.Count > 0;
+            if (HasKeyTriggerRows != hasRows) HasKeyTriggerRows = hasRows;
+            if (rebuild) RefreshRegionIfShown(KeyTriggerRegionKey);
+        }
+
         // ───────────────────────────── 位置持久化 / 生命周期 ─────────────────────────────
 
         private void OnOverlayOffsetCommitted(string regionKey, double x, double y)
@@ -998,6 +1120,11 @@ namespace TrustStar.ViewModels.PersonalPanel
             {
                 c.BattleMonitorSeasonMarkOverlayX = x;
                 c.BattleMonitorSeasonMarkOverlayY = y;
+            }
+            else if (regionKey == KeyTriggerRegionKey)
+            {
+                c.BattleMonitorKeyTriggerOverlayX = x;
+                c.BattleMonitorKeyTriggerOverlayY = y;
             }
             else
             {
