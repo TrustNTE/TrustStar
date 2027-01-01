@@ -1,20 +1,17 @@
 {
-  "version": "0.0.13",
-  "release_note": "版本 v0.0.13 更新\n1. CNB 国内镜像优先增量更新，失败自动回退完整包\n2. 更新弹窗支持 CNB / GitHub Releases / Mirror酱 / 网盘 / QQ群\n3. 接入 Mirror酱自动上传与更新日志同步\n4. 重构 README 与开发文档",
-  "download_url_template": "https://cnb.cool/TrustNTE/TrustStar/-/releases/download/v{version}/TrustStar_v{version}.zip",
+  "version": "0.0.14",
+  "release_note": "版本 v0.0.14 更新",
+  "download_url_template": "https://github.com/TrustNTE/TrustStar/releases/download/v{version}/TrustStar_v{version}.zip",
   "cnb_download_url_template": "https://cnb.cool/TrustNTE/TrustStar/-/releases/download/v{version}/TrustStar_v{version}.zip",
+  "download_urls": {
+    "github": "https://github.com/TrustNTE/TrustStar/releases/download/v{version}/TrustStar_v{version}.zip",
+    "cnb": "https://cnb.cool/TrustNTE/TrustStar/-/releases/download/v{version}/TrustStar_v{version}.zip"
+  },
   "sha256": {
     "0.0.10": "6b583ce920b37166a9f4ac351039fa0e3cea27a283edeb1581615760b76c4efa",
     "0.0.11": "5376c78ace32c1bfa0bc5571504d85222d2a7dc064ee3361200342d4ef708f48",
     "0.0.12": "2d0ef066a894ab08510221df84b578a0179bd1c99acab2fa57de811a8d33ac97",
-    "0.0.13": "543c99941dc6d7b4beba540bf72ad10620f7c0e4ec3fc2b5007c5e9f4220d9b1"
-  },
-  "download_urls": {
-    "cnb": "https://cnb.cool/TrustNTE/TrustStar/-/releases/download/v{version}/TrustStar_v{version}.zip",
-    "github": "https://github.com/TrustNTE/TrustStar/releases/download/v{version}/TrustStar_v{version}.zip"
-  },
-  "manifest": {
-    "url": "https://cnb.cool/TrustNTE/TrustStar/-/git/raw/7544a6c435365af34f7738bc9b798baf5226ca88/files.json",
-    "sha256": "1e7c984f58db409205aea8b7f14f36dd9d3d809db1d974dbb6b6ca96295c7360"
+    "0.0.13": "543c99941dc6d7b4beba540bf72ad10620f7c0e4ec3fc2b5007c5e9f4220d9b1",
+    "0.0.14": "11ce300bace341f503fc405c06510fba8603a9b6027a625e5b67d8ab5c1eafef"
   }
 }
