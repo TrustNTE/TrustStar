@@ -93,15 +93,22 @@ namespace TrustStar.Models
     public sealed class PlayerBuffEffectEvent
     {
         public long HostUid { get; init; }
-        /// <summary>1=AddTo、2=Remove、3=Replace、5=StackLayer、6=RemoveLayer。</summary>
+        /// <summary>1=AddTo、2=Remove、3=Replace、4=Timer、5=StackLayer、6=Update（层数/持续时间刷新，非移除）。</summary>
         public int Type { get; init; }
         public int BuffUuid { get; init; }
         public int BuffId { get; init; }
-        /// <summary>本次事件是否真正移除了 Buff 实例（仅 Remove 或末层 RemoveLayer 为 true；层数 -1 仍有余层时为 false）。</summary>
+        /// <summary>本次事件是否真正移除了 Buff 实例（仅 Type=2 Remove 为 true）。</summary>
         public bool IsRemoved { get; init; }
         /// <summary>释放者/来源玩家 UID（来自 Buff LogicEffect RawData field7；0 表示抓包事件未携带，消费方用 HostUid 兜底）。</summary>
         public long SourceUid { get; init; }
         public long TriggerTime { get; init; }
+        /// <summary>BuffLogicEffectInfo field1：18=AddTo 初始化，19=层数/持续更新（Type=6）；0 表示事件未携带 LogicEffect。</summary>
+        public int EffectType { get; init; }
+        /// <summary>Type=6（EffectType=19）时 LogicEffect RawData field1 给出的最新绝对层数。</summary>
+        public bool HasStackCount { get; init; }
+        public int StackCount { get; init; }
+        /// <summary>Buff 持续时间（毫秒）；AddTo 取 RawData field11，Type=6 Update 取 RawData field2，0 表示未携带。</summary>
+        public int DurationMs { get; init; }
     }
 
     /// <summary>

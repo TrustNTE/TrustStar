@@ -732,16 +732,21 @@ namespace TrustStar.Services.Implementations
         }
 
         /// <summary>
-        /// 处理场景流 BuffEffectSync：1=AddTo、2=Remove、3=Replace、5=StackLayer、6=RemoveLayer。
+        /// 处理场景流 BuffEffectSync：1=AddTo、2=Remove、3=Replace、5=StackLayer、6=Update（层数/持续刷新，不是移除）。
         /// AddTo 的 RawData 才带 BuffID；同一事件里常有一条带 RawData + 一条空数据，因此按 (Uid, BuffUuid) 合并。
-        /// 返回值为实际解析出的 BuffID（Remove / 末层 RemoveLayer 返回被移除 BuffID；StackLayer / 非末层 RemoveLayer
-        /// 也返回对应 BuffID，供层数变化类监控识别；New AddTo / Replace 返回 0）。
-        /// removed 仅在 Remove 或末层 RemoveLayer 真正移除实例时为 true，用于冷却监控区分掉层与结束。
+        /// Type=6 的 EffectType=19，RawData field1 是最新绝对层数，field2 是持续时间(ms，可缺省)，因此更新 Stacks 而不是掉层。
+        /// 返回值为实际解析出的 BuffID（Remove 返回被移除 BuffID；StackLayer / Update 返回对应 BuffID 供层数类监控识别；New AddTo / Replace 返回 0）。
+        /// removed 仅在 Type=2 Remove 真正移除实例时为 true，用于冷却监控区分掉层与结束。
         /// </summary>
         public int ApplyBuffEffect(long uid, int type, int buffUuid, int buffId)
             => ApplyBuffEffect(uid, type, buffUuid, buffId, out _);
 
         public int ApplyBuffEffect(long uid, int type, int buffUuid, int buffId, out bool removed)
+            => ApplyBuffEffect(uid, type, buffUuid, buffId, out removed, false, 0, 0);
+
+        public int ApplyBuffEffect(
+            long uid, int type, int buffUuid, int buffId, out bool removed,
+            bool hasStackCount, int stackCount, int durationMs)
         {
             removed = false;
             if (uid == 0 || buffUuid == 0) return 0;
@@ -807,23 +812,31 @@ namespace TrustStar.Services.Implementations
                         RecordBuffEventLocked(uid, state.BuffId, "层数 +1", state.Stacks, 0, now);
                         break;
                     }
-                    case 6: // RemoveLayer
+                    case 6: // Update（EffectType=19）：RawData field1=最新绝对层数、field2=持续时间；不改变 Buff 的存续
                     {
-                        if (!_activeBuffs.TryGetValue(key, out var state)) break;
+                        if (!_activeBuffs.TryGetValue(key, out var state))
+                        {
+                            // 抓包开始前已存在、漏掉 AddTo 的 Buff：只要能由调用方解析出 BuffID，就用 Update 建回状态
+                            if (buffId <= 0) break;
+                            state = new BuffState { BuffId = buffId, StartMs = now, Stacks = hasStackCount ? Math.Max(0, stackCount) : 1 };
+                            _activeBuffs[key] = state;
+                            resolvedBuffId = buffId;
+                            RecordBuffEventLocked(uid, buffId, "刷新", state.Stacks, 0, now);
+                            break;
+                        }
                         resolvedBuffId = state.BuffId;
-                        if (state.Stacks > 1)
+                        if (hasStackCount)
                         {
-                            state.Stacks--;
-                            RecordBuffEventLocked(uid, state.BuffId, "层数 -1", state.Stacks, 0, now);
+                            int next = Math.Max(0, stackCount);
+                            if (next != state.Stacks)
+                            {
+                                int old = state.Stacks;
+                                state.Stacks = next;
+                                string action = next > old ? $"层数 +{next - old}" : $"层数 -{old - next}";
+                                RecordBuffEventLocked(uid, state.BuffId, action, next, 0, now);
+                            }
                         }
-                        else
-                        {
-                            double duration = Math.Max(0, (now - state.StartMs) / 1000.0);
-                            RecordBuffEventLocked(uid, state.BuffId, "移除", state.Stacks, duration, now);
-                            _activeBuffs.Remove(key);
-                            removed = true;
-                            affectsSkillReplaceTransform = SkillReplaceTransformBuffWillIds.ContainsKey(state.BuffId);
-                        }
+                        if (durationMs > 0) state.StartMs = now;
                         break;
                     }
                 }

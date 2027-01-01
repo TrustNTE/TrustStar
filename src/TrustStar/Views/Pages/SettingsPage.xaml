@@ -78,6 +78,30 @@
                     </StackPanel>
                 </ui:CardExpander>
 
+                <!-- 截图引擎：抓帧方式（GPU 默认 / CPU），切换立即保存并同步启动页的截图引擎选择 -->
+                <ui:CardExpander Margin="0,0,0,12" ContentPadding="0" Icon="{ui:SymbolIcon Camera24}" IsExpanded="False">
+                    <ui:CardExpander.Header>
+                        <ui:TextBlock FontTypography="Body" Text="截图引擎" />
+                    </ui:CardExpander.Header>
+                    <StackPanel>
+                        <Separator Margin="-18,0" BorderThickness="0,1,0,0" />
+                        <Grid Margin="16">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Grid.Column="0" VerticalAlignment="Center">
+                                <ui:TextBlock FontTypography="Body" Text="抓帧方式" />
+                                <ui:TextBlock FontTypography="Caption" Foreground="{ui:ThemeResource TextFillColorSecondaryBrush}" TextWrapping="Wrap" Margin="0,4,24,0"
+                                              Text="GPU：使用显卡抓帧（WGC），速度快、CPU 占用低，推荐；CPU：使用窗口绘制抓帧（PrintWindow），兼容性优先，适合 GPU 抓帧异常、黑屏或无画面时使用。切换后立即保存，并同步到启动页的截图引擎选择。" />
+                            </StackPanel>
+                            <ComboBox Grid.Column="1" Width="150" Margin="0,0,36,0" VerticalAlignment="Center"
+                                      ItemsSource="{Binding CaptureFrameBackendOptions}"
+                                      SelectedItem="{Binding SelectedCaptureFrameBackend, Mode=TwoWay}" />
+                        </Grid>
+                    </StackPanel>
+                </ui:CardExpander>
+
                 <!-- 版本更新 -->
                 <ui:CardExpander Margin="0,0,0,12" ContentPadding="0" Icon="{ui:SymbolIcon ArrowDownload24}" IsExpanded="False">
                     <ui:CardExpander.Header>
@@ -197,6 +221,23 @@
                         </Grid>
                         <Separator Margin="-18,0" BorderThickness="0,1,0,0" />
 
+                        <!-- 伤害数字中文显示 -->
+                        <Grid Margin="16">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Grid.Column="0" VerticalAlignment="Center">
+                                <ui:TextBlock FontTypography="Body" Text="伤害数字中文显示（万/亿）" />
+                                <ui:TextBlock FontTypography="Caption" Foreground="{ui:ThemeResource TextFillColorSecondaryBrush}"
+                                              TextWrapping="Wrap" Margin="0,4,24,0"
+                                              Text="开启后伤害排行、战斗历史与玩家详细页时间曲线使用「万 / 亿」和「/秒」显示；关闭时保持「M / K」紧凑格式。切换后已打开的窗口即时生效。" />
+                            </StackPanel>
+                            <ui:ToggleSwitch Grid.Column="1" Margin="0,0,36,0"
+                                             IsChecked="{Binding UseChineseDamageUnits, Mode=TwoWay}" VerticalAlignment="Center" />
+                        </Grid>
+                        <Separator Margin="-18,0" BorderThickness="0,1,0,0" />
+
                         <!-- 排行背景透明度 -->
                         <Grid Margin="16">
                             <Grid.ColumnDefinitions>
@@ -272,7 +313,7 @@
                             <StackPanel Orientation="Horizontal" Margin="0,6,0,0">
                                 <ui:Button Content="全选显示列" Appearance="Secondary" Margin="0,0,8,0"
                                            Command="{Binding SelectAllRankingColumnsCommand}" />
-                                <ui:Button Content="恢复排行默认（全选 · 透明度 100% · 默认列间距）" Appearance="Secondary"
+                                <ui:Button Content="恢复排行默认（全选 · 透明度 100% · 默认列间距与数字单位）" Appearance="Secondary"
                                            Command="{Binding ResetRankingAppearanceCommand}" />
                             </StackPanel>
                         </StackPanel>

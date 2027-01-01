@@ -13,7 +13,7 @@ namespace TrustStar.ViewModels
         public string Uid { get; init; } = string.Empty;
 
         [ObservableProperty] private int _rank;
-        /// <summary>排行编号：01、02…（对齐参考项目样式）。</summary>
+        /// <summary>排行编号：01、02…。</summary>
         [ObservableProperty] private string _rankText = "01";
         /// <summary>玩家行底部色条：按排名取不同颜色。</summary>
         [ObservableProperty] private SolidColorBrush _accentBrush = RowAccentPalette.Default;
@@ -23,15 +23,15 @@ namespace TrustStar.ViewModels
         [ObservableProperty] private double _barRatio;
         /// <summary>排行弹窗行底板。</summary>
         [ObservableProperty] private System.Windows.Media.Brush _rowBackgroundBrush = RowAccentPalette.GetRowBackground(0);
-        /// <summary>参考项目风格主标题：玩家名 - 流派。</summary>
+        /// <summary>玩家行主标题：玩家名 - 流派。</summary>
         [ObservableProperty] private string _nameSpecText = string.Empty;
         /// <summary>排行弹窗次行：职业 · 巡游强度 · 能力评分。</summary>
         [ObservableProperty] private string _metaText = string.Empty;
         /// <summary>鼠标悬停提示：完整属性 + 点击说明。</summary>
         [ObservableProperty] private string _toolTipText = string.Empty;
-        /// <summary>当前口径总数值紧凑格式（M/K）。</summary>
+        /// <summary>当前口径总数值文本（按设置使用 M/K 或中文 万/亿）。</summary>
         [ObservableProperty] private string _metricTotalCompactText = "0";
-        /// <summary>当前口径每秒数值紧凑格式（不带 /S）。</summary>
+        /// <summary>当前口径每秒数值文本（按设置使用 /S 或 /秒 后缀）。</summary>
         [ObservableProperty] private string _metricRateCompactText = "0";
         /// <summary>当前口径占团队总值的百分比文本。</summary>
         [ObservableProperty] private string _metricShareText = "0.0%";
@@ -77,7 +77,8 @@ namespace TrustStar.ViewModels
         [ObservableProperty] private PlayerStatData _source = new();
 
         /// <summary>原地刷新同一 UID 的玩家数据（行对象不变，绑定自动更新）。</summary>
-        public void Update(PlayerStatData p, int rank, ICatalogService? catalog, RankingMetric metric, long topValue)
+        public void Update(PlayerStatData p, int rank, ICatalogService? catalog, RankingMetric metric, long topValue,
+            bool useChineseDamageUnits)
         {
             string rawName = string.IsNullOrWhiteSpace(p.Name) ? "未知玩家" : p.Name;
             double critRate = p.TotalHitCount > 0 ? (double)p.CountCritical / p.TotalHitCount * 100.0 : 0;
@@ -183,8 +184,8 @@ namespace TrustStar.ViewModels
             }
             tooltip.Add("点击打开独立详细窗口（当前页签口径）");
             ToolTipText = string.Join("\n", tooltip);
-            MetricTotalCompactText = RankFormatter.FormatCompactUpper(metricTotal);
-            MetricRateCompactText = RankFormatter.FormatCompactPlain(metricRate);
+            MetricTotalCompactText = RankFormatter.FormatMetricTotal(metricTotal, useChineseDamageUnits);
+            MetricRateCompactText = RankFormatter.FormatRate(metricRate, useChineseDamageUnits);
             MetricShareText = metricShare.ToString("0.0") + "%";
             AvatarPath = p.AvatarPath;
             AvatarInitial = rawName.Length > 0 ? rawName.Substring(0, 1) : "?";

@@ -834,7 +834,7 @@ namespace TrustStar.Views.Windows
                 return width + CellHorizontalPadding;
             }
             if (ReferenceEquals(column, MetricRateColumn))
-                return MeasureText(row.MetricRateCompactText + "/S", false, normalTypeface, boldTypeface, fontSize, pixelsPerDip) + CellHorizontalPadding;
+                return MeasureText(row.MetricRateCompactText, false, normalTypeface, boldTypeface, fontSize, pixelsPerDip) + CellHorizontalPadding;
             if (ReferenceEquals(column, DeathCountColumn))
                 return MeasureText(row.DeathCountText, true, normalTypeface, boldTypeface, fontSize, pixelsPerDip) + CellHorizontalPadding;
             if (ReferenceEquals(column, DeathCauseColumn))

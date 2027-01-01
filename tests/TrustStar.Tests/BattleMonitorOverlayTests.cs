@@ -1,10 +1,13 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
+using Google.Protobuf;
 using TrustStar.Models;
 using TrustStar.Models.BattleMonitor;
 using TrustStar.Models.PlayerState;
 using TrustStar.Services.Implementations;
+using TrustStar.Services.Protocol;
 using TrustStar.ViewModels.PersonalPanel;
 using Xunit;
 
@@ -484,7 +487,7 @@ namespace TrustStar.Tests
         }
 
         [Fact]
-        public void ApplyBuffEffect_ResolvesBuffIdOnStackLayerAndNonFinalRemoveLayer()
+        public void ApplyBuffEffect_Type6UpdateSetsAbsoluteStacks_WithoutRemovingBuff()
         {
             var stats = new DpsStatistics(new CatalogService(new SilentLog()), new SilentLog());
             Assert.Equal(0, stats.ApplyBuffEffect(100, 1, 77, 3005501, out bool removed));
@@ -493,13 +496,86 @@ namespace TrustStar.Tests
             Assert.Equal(3005501, stats.ApplyBuffEffect(100, 5, 77, 0, out removed));
             Assert.False(removed);
 
-            // 2 层 -> 1 层：返回 BuffID 但不代表 Buff 结束
-            Assert.Equal(3005501, stats.ApplyBuffEffect(100, 6, 77, 0, out removed));
+            // Type=6 是层数/持续时间刷新（EffectType=19），field1=12 表示最新绝对层数；不能把 Buff 移除
+            Assert.Equal(3005501, stats.ApplyBuffEffect(100, 6, 77, 0, out removed, true, 12, 0));
             Assert.False(removed);
 
-            // 1 层 -> 移除：返回 BuffID 且 IsRemoved=true
-            Assert.Equal(3005501, stats.ApplyBuffEffect(100, 6, 77, 0, out removed));
+            Assert.Equal(3005501, stats.ApplyBuffEffect(100, 6, 77, 0, out removed, true, 11, 0));
+            Assert.False(removed);
+
+            // 漏掉 AddTo 的持久层数 Buff：调用方带回 BuffID 时也能用 Type=6 建回状态，后续 Remove 仍可解析
+            Assert.Equal(3005501, stats.ApplyBuffEffect(100, 6, 88, 3005501, out removed, true, 12, 0));
+            Assert.False(removed);
+            Assert.Equal(3005501, stats.ApplyBuffEffect(100, 2, 88, 0, out removed));
             Assert.True(removed);
+        }
+
+        [Fact]
+        public void GameProto_DecodesType6BuffLayerUpdateRawData()
+        {
+            byte[] rawData = BuildVarintFields((1, 12));
+            byte[] logic;
+            using (var logicMs = new MemoryStream())
+            {
+                var logicOut = new CodedOutputStream(logicMs);
+                logicOut.WriteTag(1, WireFormat.WireType.Varint);
+                logicOut.WriteInt32(19);
+                logicOut.WriteTag(2, WireFormat.WireType.LengthDelimited);
+                logicOut.WriteBytes(ByteString.CopyFrom(rawData));
+                logicOut.Flush();
+                logic = logicMs.ToArray();
+            }
+            byte[] buffEffect;
+            using (var effectMs = new MemoryStream())
+            {
+                var effectOut = new CodedOutputStream(effectMs);
+                effectOut.WriteTag(1, WireFormat.WireType.Varint);
+                effectOut.WriteInt32(6);
+                effectOut.WriteTag(2, WireFormat.WireType.Varint);
+                effectOut.WriteInt32(25456);
+                effectOut.WriteTag(3, WireFormat.WireType.Varint);
+                effectOut.WriteUInt64(2703753856);
+                effectOut.WriteTag(5, WireFormat.WireType.LengthDelimited);
+                effectOut.WriteBytes(ByteString.CopyFrom(logic));
+                effectOut.Flush();
+                buffEffect = effectMs.ToArray();
+            }
+            byte[] buffSync = BuildLengthDelimitedField(2, buffEffect);
+            byte[] deltaPayload = BuildLengthDelimitedField(10, buffSync);
+
+            var delta = GameProto.DecodeAoiSyncDelta(deltaPayload);
+
+            var buff = Assert.Single(delta.Buffs);
+            Assert.Equal(6, buff.Type);
+            Assert.Equal(25456, buff.BuffUuid);
+            Assert.Equal(2703753856, buff.HostUuid);
+            Assert.Equal(19, buff.EffectType);
+            Assert.True(buff.HasStackCount);
+            Assert.Equal(12, buff.StackCount);
+            Assert.Equal(0, buff.DurationMs);
+        }
+
+        private static byte[] BuildVarintFields(params (int Field, ulong Value)[] fields)
+        {
+            using var ms = new MemoryStream();
+            var cos = new CodedOutputStream(ms);
+            foreach (var (field, value) in fields)
+            {
+                cos.WriteTag(field, WireFormat.WireType.Varint);
+                cos.WriteUInt64(value);
+            }
+            cos.Flush();
+            return ms.ToArray();
+        }
+
+        private static byte[] BuildLengthDelimitedField(int field, byte[] payload)
+        {
+            using var ms = new MemoryStream();
+            var cos = new CodedOutputStream(ms);
+            cos.WriteTag(field, WireFormat.WireType.LengthDelimited);
+            cos.WriteBytes(ByteString.CopyFrom(payload));
+            cos.Flush();
+            return ms.ToArray();
         }
 
         [Fact]
@@ -522,6 +598,134 @@ namespace TrustStar.Tests
                 && t.Kind == SeasonMarkTrackKind.Cooldown && Math.Abs(t.DurationSeconds - 7) < 0.01);
             Assert.All(monitors, m => Assert.True(m.Tracks.Count > 0));
             Assert.All(monitors, m => Assert.False(string.IsNullOrWhiteSpace(m.IconPath)));
+
+            var battleWill = monitors.Single(m => m.Name == "战意激荡");
+            var battleWillStack = battleWill.Tracks.Single(t => t.BuffId == 3005501);
+            Assert.Equal(10, battleWillStack.MaxStacks);
+
+            var stackBreakStack = stackBreak.Tracks.Single(t => t.BuffId == 3005901);
+            Assert.Equal(5, stackBreakStack.MaxStacks);
+
+            // 上限加成词条从赛季词条描述读取，不在监控表里写死节点 ID/加成数值
+            Assert.Contains("战意层数上限+2", catalog.GetSeasonTalentEntry(2106)!.Description);
+            Assert.Contains("蓄势层数上限+2", catalog.GetSeasonTalentEntry(2310)!.Description);
+        }
+
+        [Fact]
+        public void SeasonMarkTracker_BuildRows_AppliesSelectedEntryMaxStacksBonus()
+        {
+            var monitor = new SeasonMarkMonitorInfo
+            {
+                CoreId = 2101,
+                Name = "战意激荡",
+                Tracks = new[]
+                {
+                    new SeasonMarkTrackInfo
+                    {
+                        BuffId = 3005501, Label = "战意", Kind = SeasonMarkTrackKind.Stack,
+                        MaxStacks = 10, SortOrder = 1,
+                    },
+                },
+            };
+            long now = 100000;
+            var snapshot = new Dictionary<int, SeasonMarkTrackSnapshot>
+            {
+                [3005501] = new SeasonMarkTrackSnapshot
+                {
+                    BuffId = 3005501, Stacks = 9, HasActive = true,
+                    LatestStartTick = now - 5000, LatestChangeTick = now - 5000,
+                },
+            };
+            SeasonTalentEntryInfo? Resolver(int entryId) => entryId switch
+            {
+                2106 => new SeasonTalentEntryInfo { EntryId = 2106, Name = "战意·激昂上限", Description = "战意层数上限+2。" },
+                _ => null,
+            };
+
+            var baseRows = SeasonMarkTracker.BuildRows(new[] { monitor }, snapshot, null, now);
+            var baseRow = Assert.Single(baseRows);
+            Assert.Equal("9/10", baseRow.StackText);
+            Assert.True(baseRow.HasStack);
+            Assert.False(baseRow.HasDetail);
+
+            var upgradedRows = SeasonMarkTracker.BuildRows(
+                new[] { monitor }, snapshot, null, now, new HashSet<int> { 2106 }, Resolver);
+            Assert.Equal("9/12", Assert.Single(upgradedRows).StackText);
+
+            // 描述里出现多个上限词条时按实际点亮的节点累加，不写死固定值
+            Assert.Equal(2, SeasonMarkTracker.ParseStackCapBonus("战意层数上限+2。", "战意"));
+            Assert.Equal(3, SeasonMarkTracker.ParseStackCapBonus("战意层数上限+2，额外战意层数上限+1。", "战意"));
+            Assert.Equal(2, SeasonMarkTracker.ParseStackCapBonus("蓄势层数上限+2（进入迸破所需层数也+2）。", "蓄势"));
+            Assert.Equal(0, SeasonMarkTracker.ParseStackCapBonus("战意层数上限+2。", "蓄势"));
+        }
+
+        [Fact]
+        public void SeasonMarkTracker_UsesActiveBuffsWhenLoadoutMissing()
+        {
+            var monitor = new SeasonMarkMonitorInfo
+            {
+                CoreId = 2101,
+                Name = "战意激荡",
+                Tracks = new[]
+                {
+                    new SeasonMarkTrackInfo { BuffId = 3005501, Label = "战意", Kind = SeasonMarkTrackKind.Stack, MaxStacks = 10, SortOrder = 1 },
+                    new SeasonMarkTrackInfo { BuffId = 3005503, Label = "触发CD", Kind = SeasonMarkTrackKind.Cooldown, DurationSeconds = 10, SortOrder = 2 },
+                },
+            };
+            var monitors = new[] { monitor };
+            var activeBuffs = new[]
+            {
+                new ActiveBuffData { Uid = "100", BuffId = 3005501, Stacks = 4 },
+                new ActiveBuffData { Uid = "200", BuffId = 3005501, Stacks = 9 },
+                new ActiveBuffData { Uid = "100", BuffId = 3005550, Stacks = 1 },
+            };
+            var entries = new[]
+            {
+                new SeasonTalentEntryInfo { EntryId = 2106, Name = "战意·激昂上限", Description = "战意层数上限+2。", BuffId = 3005550 },
+                new SeasonTalentEntryInfo { EntryId = 2107, Name = "战意·余势未消", Description = "战意层数扣除时有30%概率返还1层。", BuffId = 3005560 },
+            };
+
+            Assert.Equal(2101, SeasonMarkTracker.ResolveEquippedCoreIdFromActiveBuffs(monitors, activeBuffs, "100", 100));
+            Assert.Null(SeasonMarkTracker.ResolveEquippedCoreIdFromActiveBuffs(monitors, activeBuffs, "999", 999));
+            Assert.Equal(new[] { 2106 },
+                SeasonMarkTracker.ResolveSelectedEntryIdsFromActiveBuffs(entries, activeBuffs, "100", 100).OrderBy(x => x).ToArray());
+
+            var tracked = new Dictionary<int, SeasonMarkTrackSnapshot>
+            {
+                [3005501] = new SeasonMarkTrackSnapshot { BuffId = 3005501, Stacks = 9, HasActive = true },
+            };
+            var merged = SeasonMarkTracker.MergeActiveBuffStacks(monitors, tracked, activeBuffs, "100", 100);
+            Assert.Equal(4, merged[3005501].Stacks);
+            Assert.True(merged[3005501].HasActive);
+
+            // 自身没有 ActiveBuff 且事件追踪也没有该 Buff 时按 0 层显示，不能把队友的层数混进来
+            var mergedOther = SeasonMarkTracker.MergeActiveBuffStacks(monitors, null, activeBuffs, "300", 300);
+            Assert.Equal(0, mergedOther[3005501].Stacks);
+            Assert.False(mergedOther[3005501].HasActive);
+
+            // 事件追踪自身已经抓到层数（例如漏掉 AddTo、只靠 Type=6 更新与动态绑定）时，不被空 ActiveBuffs 清成 0
+            var mergedSelfFallback = SeasonMarkTracker.MergeActiveBuffStacks(monitors, tracked, activeBuffs, "300", 300);
+            Assert.Equal(9, mergedSelfFallback[3005501].Stacks);
+            Assert.True(mergedSelfFallback[3005501].HasActive);
+        }
+
+        [Fact]
+        public void CooldownRule_SubtitleUsesReadableSource_WithoutRawBuffId()
+        {
+            var skill = new CooldownBuffRule
+            {
+                BuffId = 55419, Category = CooldownBuffCategory.Skill, Name = "圣灵冷却", RawDesignName = "圣灵冷却",
+            };
+            Assert.Equal("技能CD标记", skill.DetailText);
+            Assert.DoesNotContain("55419", skill.DetailText);
+
+            var season = new CooldownBuffRule
+            {
+                BuffId = 3005503, Category = CooldownBuffCategory.Season, Name = "战意激荡·cd",
+                SourceName = "战意激荡", RawDesignName = "cd",
+            };
+            Assert.Equal("来源：战意激荡", season.DetailText);
+            Assert.DoesNotContain("3005503", season.DetailText);
         }
 
         [Fact]
@@ -594,6 +798,47 @@ namespace TrustStar.Tests
             };
             Assert.Null(SeasonMarkTracker.ResolveEquippedCoreId(inactiveSeason5, monitors, _ => 2201));
             Assert.Null(SeasonMarkTracker.ResolveEquippedCoreId(null, monitors, _ => 2201));
+
+            var selected = SeasonMarkTracker.ResolveSelectedEntryIds(loadout);
+            Assert.Contains(2201, selected);
+            Assert.DoesNotContain(2301, selected);
+            Assert.Equal(new[] { 2201 }, selected.ToArray());
+            Assert.Empty(SeasonMarkTracker.ResolveSelectedEntryIds(inactiveSeason5));
+
+            // isActive 字段缺失/全为 false 但模板里确实有节点进度时，仍按该模板识别刻痕与点亮词条
+            var progressOnlySeason5 = new CharacterLoadoutSnapshot
+            {
+                Seasons = new[]
+                {
+                    new LoadoutSeason
+                    {
+                        SeasonId = 5,
+                        Lines = new[]
+                        {
+                            new LoadoutHeartLine
+                            {
+                                LineId = 800522,
+                                Templates = new[]
+                                {
+                                    new LoadoutHeartTemplate
+                                    {
+                                        TemplateId = 21,
+                                        IsActive = false,
+                                        NormalNodes = new[]
+                                        {
+                                            new LoadoutHeartNormalNode { NodeId = 2201, ActiveLevel = 0 },
+                                            new LoadoutHeartNormalNode { NodeId = 2212, ActiveLevel = 0 },
+                                        },
+                                    },
+                                },
+                            },
+                        },
+                    },
+                },
+            };
+            Assert.Equal(2201, SeasonMarkTracker.ResolveEquippedCoreId(progressOnlySeason5, monitors, _ => 2201));
+            Assert.Equal(new[] { 2201, 2212 },
+                SeasonMarkTracker.ResolveSelectedEntryIds(progressOnlySeason5).OrderBy(x => x).ToArray());
         }
 
         [Fact]
@@ -619,16 +864,21 @@ namespace TrustStar.Tests
             long now = Environment.TickCount64;
             var snapshot = tracker.CaptureSnapshot(now);
             var row = Assert.Single(SeasonMarkTracker.BuildRows(monitors, snapshot, null, now));
-            Assert.Contains("蓄势 3/5", row.DetailText);
+            Assert.Equal("3/5", row.StackText);
             Assert.Contains("迸破 未触发", row.DetailText);
             Assert.True(row.IsActive);
             Assert.False(row.IsAlert);
 
-            tracker.Record(new PlayerBuffEffectEvent { HostUid = 100, Type = 6, BuffUuid = 10, BuffId = 3005901 });
+            // Type=6 Update：field1 是最新绝对层数（3 -> 2），不是 RemoveLayer
+            tracker.Record(new PlayerBuffEffectEvent
+            {
+                HostUid = 100, Type = 6, BuffUuid = 10, BuffId = 3005901,
+                EffectType = 19, HasStackCount = true, StackCount = 2,
+            });
             now = Environment.TickCount64;
             snapshot = tracker.CaptureSnapshot(now);
             row = Assert.Single(SeasonMarkTracker.BuildRows(monitors, snapshot, null, now));
-            Assert.Contains("蓄势 2/5", row.DetailText);
+            Assert.Equal("2/5", row.StackText);
             Assert.Equal("掉层 -1", row.AlertText);
             Assert.True(row.IsAlert);
 
@@ -636,7 +886,7 @@ namespace TrustStar.Tests
             now += 8500;
             snapshot = tracker.CaptureSnapshot(now);
             row = Assert.Single(SeasonMarkTracker.BuildRows(monitors, snapshot, null, now));
-            Assert.Contains("蓄势 0/5", row.DetailText);
+            Assert.Equal("0/5", row.StackText);
             Assert.Equal("掉层 -2", row.AlertText);
             Assert.True(row.IsAlert);
 
@@ -648,6 +898,90 @@ namespace TrustStar.Tests
             Assert.Contains("迸破 8.0s", row.DetailText);
             Assert.True(row.IsFlashing);
             Assert.Empty(SeasonMarkTracker.BuildRows(monitors, snapshot, new HashSet<int> { 2301 }, now));
+        }
+
+        [Fact]
+        public void SeasonMarkTracker_BindsUnknownLayerUpdateAfterCoreTrigger_AndKeepsAbsoluteStacks()
+        {
+            var monitor = new SeasonMarkMonitorInfo
+            {
+                CoreId = 2101,
+                Name = "战意激荡",
+                IconPath = "icon.png",
+                Tracks = new[]
+                {
+                    new SeasonMarkTrackInfo { BuffId = 3005501, Label = "战意", Kind = SeasonMarkTrackKind.Stack, MaxStacks = 10, SortOrder = 1 },
+                    new SeasonMarkTrackInfo { BuffId = 3005503, Label = "触发CD", Kind = SeasonMarkTrackKind.Cooldown, DurationSeconds = 10, SortOrder = 2 },
+                },
+            };
+            var monitors = new[] { monitor };
+            var tracker = new SeasonMarkTracker(monitors);
+
+            // 工具启动晚于登录：3005501 的 AddTo 没抓到，只抓到同一次触发的 3005503 和紧随其后的 Type=6 层数更新
+            tracker.Record(new PlayerBuffEffectEvent { HostUid = 100, Type = 1, BuffUuid = 50, BuffId = 3005503 });
+            tracker.Record(new PlayerBuffEffectEvent
+            {
+                HostUid = 100, Type = 6, BuffUuid = 99, BuffId = 0,
+                EffectType = 19, HasStackCount = true, StackCount = 12,
+            });
+            long now = Environment.TickCount64;
+            var snapshot = tracker.CaptureSnapshot(now);
+            var row = Assert.Single(SeasonMarkTracker.BuildRows(monitors, snapshot, null, now, null, null, 12));
+            Assert.Equal("12/12", row.StackText);
+            Assert.Contains("触发CD", row.DetailText);
+
+            // 后续更新沿用同一 BuffUuid 的动态绑定：12 -> 11 记掉层，而不是把 Buff 移除
+            tracker.Record(new PlayerBuffEffectEvent
+            {
+                HostUid = 100, Type = 6, BuffUuid = 99, BuffId = 0,
+                EffectType = 19, HasStackCount = true, StackCount = 11,
+            });
+            now = Environment.TickCount64;
+            snapshot = tracker.CaptureSnapshot(now);
+            row = Assert.Single(SeasonMarkTracker.BuildRows(monitors, snapshot, null, now, null, null, 12));
+            Assert.Equal("11/12", row.StackText);
+            Assert.Equal("掉层 -1", row.AlertText);
+
+            // Remove 也可以不带 BuffId，按已绑定的 Uuid 清空并保留实测上限 12
+            tracker.Record(new PlayerBuffEffectEvent { HostUid = 100, Type = 2, BuffUuid = 99, BuffId = 0, IsRemoved = true });
+            now = Environment.TickCount64;
+            snapshot = tracker.CaptureSnapshot(now);
+            row = Assert.Single(SeasonMarkTracker.BuildRows(monitors, snapshot, null, now, null, null, 12));
+            Assert.Equal("0/12", row.StackText);
+            Assert.True(snapshot[3005501].ObservedMaxStacks >= 12);
+        }
+
+        [Fact]
+        public void SeasonMarkTracker_ActiveBuffMerge_DoesNotZeroStacksMissingFromActiveBuffs()
+        {
+            var monitor = new SeasonMarkMonitorInfo
+            {
+                CoreId = 2101,
+                Name = "战意激荡",
+                Tracks = new[]
+                {
+                    new SeasonMarkTrackInfo { BuffId = 3005501, Label = "战意", Kind = SeasonMarkTrackKind.Stack, MaxStacks = 10, SortOrder = 1 },
+                },
+            };
+            var tracked = new Dictionary<int, SeasonMarkTrackSnapshot>
+            {
+                [3005501] = new SeasonMarkTrackSnapshot
+                {
+                    BuffId = 3005501, Stacks = 12, HasActive = true, ObservedMaxStacks = 12,
+                    LastTriggerTick = long.MinValue / 2, LastDropTick = long.MinValue / 2,
+                },
+            };
+
+            // 漏掉 AddTo 时 ActiveBuffs 里没有 3005501，不能用空集合把事件追踪到的 12 层覆盖成 0
+            var merged = SeasonMarkTracker.MergeActiveBuffStacks(
+                new[] { monitor }, tracked, Array.Empty<ActiveBuffData>(), "100", 100);
+            Assert.Equal(12, merged[3005501].Stacks);
+            Assert.Equal(12, merged[3005501].ObservedMaxStacks);
+
+            var withActive = SeasonMarkTracker.MergeActiveBuffStacks(
+                new[] { monitor }, tracked,
+                new[] { new ActiveBuffData { Uid = "100", BuffId = 3005501, Stacks = 12 } }, "100", 100);
+            Assert.Equal(12, withActive[3005501].Stacks);
         }
 
         [Fact]

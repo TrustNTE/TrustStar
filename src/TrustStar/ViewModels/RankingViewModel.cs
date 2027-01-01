@@ -30,6 +30,7 @@ namespace TrustStar.ViewModels
         private volatile bool _isRefreshing;
         private volatile bool _isRefreshPaused;
         private bool _isWindowActive;
+        private bool _useChineseDamageUnits;
 
         /// <summary>完整排行列表（排行弹窗打开时才同步，窗口关闭后保持为空以降低主 UI 线程负担）。</summary>
         public ObservableCollection<PlayerDpsRowViewModel> Rows { get; } = new();
@@ -79,6 +80,7 @@ namespace TrustStar.ViewModels
             _windowService = windowService;
             _settingsNavigator = settingsNavigator;
             _dummyTimerEnabled = config.Current.DummyTimerEnabled;
+            _useChineseDamageUnits = config.Current.UseChineseDamageUnits;
             ApplyAppearance(config.Current);
             _engine.StatsUpdated += OnStatsUpdated;
         }
@@ -92,9 +94,13 @@ namespace TrustStar.ViewModels
             _engine.DummyTimerEnabled = value;
         }
 
-        /// <summary>按配置刷新排行窗口底色/面板透明度与玩家数据透明度；窗口背景始终是 #202020 的 ARGB 变体。</summary>
+        /// <summary>按配置刷新排行窗口底色/面板透明度、玩家数据透明度与数字单位；窗口背景始终是 #202020 的 ARGB 变体。</summary>
         public void ApplyAppearance(AppConfig config)
         {
+            bool useChineseUnits = config.UseChineseDamageUnits;
+            bool numberFormatChanged = _useChineseDamageUnits != useChineseUnits;
+            _useChineseDamageUnits = useChineseUnits;
+
             double background = Math.Clamp(config.RankingBackgroundOpacity, 0.0, 1.0);
             double data = Math.Clamp(config.RankingDataOpacity, 0.1, 1.0);
             DataOpacity = data;
@@ -103,6 +109,9 @@ namespace TrustStar.ViewModels
             WindowBackgroundBrush = new SolidColorBrush(Color.FromArgb(backgroundAlpha, 0x20, 0x20, 0x20));
             WindowBorderBrush = new SolidColorBrush(Color.FromArgb(backgroundAlpha == 0 ? (byte)0 : (byte)0x22, 0xFF, 0xFF, 0xFF));
             TablePanelBrush = new SolidColorBrush(Color.FromArgb((byte)Math.Round(background * 0x0A), 0xFF, 0xFF, 0xFF));
+
+            if (numberFormatChanged && _isWindowActive && _lastSnapshot != null)
+                Apply(_lastSnapshot);
         }
 
         private void OnStatsUpdated(DpsSnapshot snapshot)
@@ -262,7 +271,7 @@ namespace TrustStar.ViewModels
                     row = new PlayerDpsRowViewModel { Uid = p.Uid };
                     _rowByUid[p.Uid] = row;
                 }
-                row.Update(p, i + 1, _catalog, ActiveMetric, topValue);
+                row.Update(p, i + 1, _catalog, ActiveMetric, topValue, _useChineseDamageUnits);
                 orderedRows.Add(row);
             }
 

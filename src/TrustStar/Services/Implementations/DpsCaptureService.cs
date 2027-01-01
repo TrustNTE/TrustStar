@@ -1,29 +1,41 @@
 using System.Net;
 using System.Net.Sockets;
+using System.Threading.Tasks;
 using SharpPcap;
 using SharpPcap.LibPcap;
+using TrustStar.Services.Capture;
 using TrustStar.Services.Interfaces;
 using TrustStar.Services.Protocol;
 
 namespace TrustStar.Services.Implementations
 {
     /// <summary>
-    /// 抓包 + TCP 流重组 + 协议解码 + 统计快照。对照 StarResonanceDPS main.js 的抓包流程，
-    /// 链路层/IP 分片解析沿用 TrustNTE PacketCaptureHub 的成熟算法。
+    /// 抓包 + TCP 流重组 + 协议解码 + 统计快照；负责把链路层报文还原为游戏协议流。
     /// </summary>
-    public sealed class DpsCaptureService : IDpsEngine, IDisposable
+    public sealed class DpsCaptureService : IDpsEngine, ICaptureDeviceAutoMode, IDisposable
     {
         private readonly ILogService _log;
         private readonly IConfigService _config;
         private readonly DpsStatistics _stats;
         private readonly PacketProcessor _processor;
 
+        private readonly object _captureLock = new();
         private LibPcapLiveDevice? _device;
         private System.Threading.Timer? _statsTimer;
         private System.Threading.Timer? _cleanupTimer;
         private volatile bool _isCapturing;
         private volatile int _dummySeconds = 180;
         private readonly object _autoResetLock = new();
+
+        // 自动网卡识别：保留手动首选网卡，后台探测到其它网卡承载游戏流量时自动切换
+        private volatile bool _autoSelectDevice;
+        private CancellationTokenSource? _autoSelectCts;
+        private long _autoSelectGeneration;
+        private volatile string? _activeDeviceName;
+        private volatile string? _activeDeviceDescription;
+        private volatile string? _preferredDeviceName;
+        private long _captureStartedAtMs;
+        private long _lastGameSignalMs;
 
         // TCP 流重组状态（对照 main.js _data / tcp_next_seq / tcp_cache / current_server）
         private readonly object _tcpLock = new();
@@ -44,15 +56,10 @@ namespace TrustStar.Services.Implementations
         private long _sceneSwitchedAtMs;
 
         // 场景服 Notify 头的 serviceUuid 0x63335342；任意 TCP 分段里都能直接看到，不依赖首包格式
-        private static readonly byte[] SceneServiceSignature = { 0x00, 0x00, 0x00, 0x00, 0x63, 0x33, 0x53, 0x42 };
+        private static readonly byte[] SceneServiceSignature = GameTrafficDetector.SceneServiceSignature;
 
         // 社交/聊天/队伍共用一条辅助连接：Notify 压缩帧头后面会出现对应 serviceUuid，单独重组
-        private static readonly byte[][] AuxServiceSignatures =
-        {
-            new byte[] { 0x00, 0x00, 0x00, 0x00, 0x25, 0x4c, 0x89, 0xa3 },
-            new byte[] { 0x00, 0x00, 0x00, 0x00, 0x09, 0xd4, 0xa7, 0x68 },
-            new byte[] { 0x00, 0x00, 0x00, 0x00, 0x39, 0x9f, 0xca, 0x69 }
-        };
+        private static readonly byte[][] AuxServiceSignatures = GameTrafficDetector.AuxServiceSignatures;
         private string _socialServer = string.Empty;
         private long _socialNextSeq = -1;
         private long _socialLastTimeMs;
@@ -93,9 +100,43 @@ namespace TrustStar.Services.Implementations
         public event Action<Models.TeamActivityEvent>? TeamActivityUpdated;
         public event Action<Models.TeamVoteResultEvent>? TeamVoteResultReceived;
         public event Action<Models.DungeonFlowEvent>? DungeonFlowUpdated;
+        public event Action? ActiveDeviceChanged;
 
         public bool IsCapturing => _isCapturing;
+        public string? ActiveDeviceName => _activeDeviceName;
+        public string? ActiveDeviceDescription => _activeDeviceDescription;
         public string? CurrentPlayerUid => _processor.CurrentUserUid != 0 ? _processor.CurrentUserUid.ToString() : null;
+
+        public bool AutoSelectDevice
+        {
+            get => _autoSelectDevice;
+            set
+            {
+                if (_autoSelectDevice == value) return;
+                _autoSelectDevice = value;
+                if (!_isCapturing) return;
+
+                if (value)
+                {
+                    lock (_captureLock)
+                    {
+                        if (_isCapturing) StartAutoSelectWorkerLocked();
+                    }
+                    return;
+                }
+
+                lock (_captureLock)
+                {
+                    CancelAutoSelectWorkerLocked();
+                }
+                string? manualDevice = _preferredDeviceName ?? _config.Current.SelectedDeviceName;
+                if (!string.IsNullOrWhiteSpace(manualDevice) &&
+                    !string.Equals(manualDevice, _activeDeviceName, StringComparison.Ordinal))
+                {
+                    QueueRestoreManualDevice(manualDevice);
+                }
+            }
+        }
 
         /// <summary>当前缓存的自身人物属性快照（个人面板打开时立刻回填；还没收到 0x03 时为空快照）。</summary>
         public Models.PlayerState.SelfAttributesSnapshot CurrentSelfAttributes => _processor.GetSelfAttributesSnapshot();
@@ -133,6 +174,7 @@ namespace TrustStar.Services.Implementations
                 DummyTimerEnabled = config.Current.DummyTimerEnabled
             };
             _dummySeconds = config.Current.DummyTimerSeconds;
+            _autoSelectDevice = config.Current.AutoSelectCaptureDevice;
             _processor = new PacketProcessor(_stats, log);
             // 软弹弹问答等功能复用同一条抓包链路：处理器收到 0x08 / 0x2e 后原样转发
             _processor.SyncContainerDataReceived += payload => SyncContainerDataReceived?.Invoke(payload);
@@ -164,7 +206,7 @@ namespace TrustStar.Services.Implementations
             var result = new List<CaptureDeviceInfo>();
             try
             {
-                foreach (var dev in LibPcapLiveDeviceList.Instance)
+                foreach (var dev in CaptureDeviceProbe.GetFreshDevices(_log))
                 {
                     result.Add(new CaptureDeviceInfo
                     {
@@ -185,22 +227,33 @@ namespace TrustStar.Services.Implementations
             if (_isCapturing) Stop();
             try
             {
-                var dev = LibPcapLiveDeviceList.Instance.FirstOrDefault(d => d.Name == deviceName)
-                          ?? LibPcapLiveDeviceList.Instance.FirstOrDefault();
-                if (dev == null) throw new InvalidOperationException("未找到可用网卡（Npcap 未安装？）");
+                string startedDescription;
+                lock (_captureLock)
+                {
+                    var devices = CaptureDeviceProbe.GetFreshDevices(_log);
+                    var dev = devices.FirstOrDefault(d => d.Name == deviceName)
+                              ?? devices.FirstOrDefault();
+                    if (dev == null) throw new InvalidOperationException("未找到可用网卡（Npcap 未安装？）");
 
-                _device = dev;
-                dev.Open(new DeviceConfiguration { Immediate = true, ReadTimeout = 100 });
-                dev.Filter = "ip and tcp";
-                dev.OnPacketArrival += OnPacketArrival;
-                dev.StartCapture();
+                    OpenCaptureDevice(dev);
+                    _device = dev;
+                    _activeDeviceName = dev.Name;
+                    _activeDeviceDescription = SafeDeviceDescription(dev);
+                    _preferredDeviceName = dev.Name;
+                    Interlocked.Exchange(ref _captureStartedAtMs, Environment.TickCount64);
+                    Interlocked.Exchange(ref _lastGameSignalMs, 0);
 
-                ClearTcpState();
-                _isCapturing = true;
-                _statsTimer = new System.Threading.Timer(_ => PublishSnapshot(), null, 0, 250);
-                _cleanupTimer = new System.Threading.Timer(_ => TcpCleanup(), null, 5000, 5000);
+                    ClearTcpState();
+                    _isCapturing = true;
+                    _statsTimer = new System.Threading.Timer(_ => PublishSnapshot(), null, 0, 250);
+                    _cleanupTimer = new System.Threading.Timer(_ => TcpCleanup(), null, 5000, 5000);
+                    if (_autoSelectDevice) StartAutoSelectWorkerLocked();
 
-                _log.LogPacket($"抓包已启动：{dev.Description}");
+                    startedDescription = _activeDeviceDescription ?? dev.Name;
+                }
+
+                _log.LogPacket($"抓包已启动：{startedDescription}");
+                ActiveDeviceChanged?.Invoke();
                 StateChanged?.Invoke();
             }
             catch (Exception ex)
@@ -213,32 +266,286 @@ namespace TrustStar.Services.Implementations
 
         public void Stop()
         {
-            bool wasCapturing = _isCapturing;
-            _isCapturing = false;
-
-            try { _statsTimer?.Dispose(); } catch { }
-            try { _cleanupTimer?.Dispose(); } catch { }
-            _statsTimer = null;
-            _cleanupTimer = null;
-
-            if (_device != null)
+            bool wasCapturing;
+            lock (_captureLock)
             {
-                try
-                {
-                    _device.OnPacketArrival -= OnPacketArrival;
-                    if (_device.Opened) _device.StopCapture();
-                    _device.Close();
-                }
-                catch { }
+                wasCapturing = _isCapturing;
+                _isCapturing = false;
+                CancelAutoSelectWorkerLocked();
+
+                try { _statsTimer?.Dispose(); }
+                catch (Exception ex) { _log.LogDebug($"[DPS] 释放统计定时器失败：{ex.Message}"); }
+                try { _cleanupTimer?.Dispose(); }
+                catch (Exception ex) { _log.LogDebug($"[DPS] 释放清理定时器失败：{ex.Message}"); }
+                _statsTimer = null;
+                _cleanupTimer = null;
+
+                CloseCaptureDeviceLocked(_device);
                 _device = null;
+                _activeDeviceName = null;
+                _activeDeviceDescription = null;
+
+                ClearTcpState();
             }
 
-            ClearTcpState();
             if (wasCapturing)
             {
                 _log.LogPacket("抓包已停止");
+                ActiveDeviceChanged?.Invoke();
                 StateChanged?.Invoke();
             }
+        }
+
+        private void OpenCaptureDevice(LibPcapLiveDevice dev)
+        {
+            try
+            {
+                dev.Open(new DeviceConfiguration { Immediate = true, ReadTimeout = 100 });
+                dev.Filter = "ip and tcp";
+                dev.OnPacketArrival += OnPacketArrival;
+                dev.StartCapture();
+            }
+            catch (Exception ex)
+            {
+                _log.LogDebug($"[DPS] 打开抓包网卡失败：{SafeDeviceDescription(dev)}，{ex.Message}");
+                try { dev.OnPacketArrival -= OnPacketArrival; }
+                catch (Exception unsubEx) { _log.LogDebug($"[DPS] 取消网卡事件订阅失败：{unsubEx.Message}"); }
+                try
+                {
+                    if (dev.Opened)
+                    {
+                        dev.StopCapture();
+                        dev.Close();
+                    }
+                }
+                catch (Exception closeEx)
+                {
+                    _log.LogDebug($"[DPS] 关闭打开失败的抓包网卡异常：{closeEx.Message}");
+                }
+                throw;
+            }
+        }
+
+        private void CloseCaptureDeviceLocked(LibPcapLiveDevice? dev)
+        {
+            if (dev == null) return;
+            try { dev.OnPacketArrival -= OnPacketArrival; }
+            catch (Exception ex) { _log.LogDebug($"[DPS] 取消抓包网卡事件订阅失败：{ex.Message}"); }
+            try
+            {
+                if (dev.Opened) dev.StopCapture();
+            }
+            catch (Exception ex)
+            {
+                _log.LogDebug($"[DPS] 停止抓包网卡失败：{ex.Message}");
+            }
+            try
+            {
+                if (dev.Opened) dev.Close();
+            }
+            catch (Exception ex)
+            {
+                _log.LogDebug($"[DPS] 关闭抓包网卡失败：{ex.Message}");
+            }
+        }
+
+        private static string SafeDeviceDescription(LibPcapLiveDevice dev)
+        {
+            try
+            {
+                return string.IsNullOrWhiteSpace(dev.Description) ? dev.Name : dev.Description;
+            }
+            catch (Exception)
+            {
+                return dev.Name ?? string.Empty;
+            }
+        }
+
+        private void StartAutoSelectWorkerLocked()
+        {
+            CancelAutoSelectWorkerLocked();
+            long generation = ++_autoSelectGeneration;
+            var cts = new CancellationTokenSource();
+            _autoSelectCts = cts;
+            _ = Task.Run(() => RunAutoSelectWorkerAsync(cts, generation));
+        }
+
+        private void CancelAutoSelectWorkerLocked()
+        {
+            _autoSelectGeneration++;
+            CancellationTokenSource? cts = _autoSelectCts;
+            _autoSelectCts = null;
+            if (cts == null) return;
+            try { cts.Cancel(); }
+            catch (ObjectDisposedException) { }
+        }
+
+        private async Task RunAutoSelectWorkerAsync(CancellationTokenSource cts, long generation)
+        {
+            CancellationToken cancellationToken = cts.Token;
+            try
+            {
+                int failedProbes = 0;
+                while (!cancellationToken.IsCancellationRequested &&
+                       _isCapturing &&
+                       _autoSelectDevice &&
+                       Volatile.Read(ref _autoSelectGeneration) == generation)
+                {
+                    long now = Environment.TickCount64;
+                    long lastSignal = Interlocked.Read(ref _lastGameSignalMs);
+                    if (lastSignal > 0 && now - lastSignal < 2500)
+                    {
+                        failedProbes = 0;
+                        await Task.Delay(800, cancellationToken).ConfigureAwait(false);
+                        continue;
+                    }
+
+                    long startedAt = Interlocked.Read(ref _captureStartedAtMs);
+                    if (startedAt > 0 && now - startedAt < 1500)
+                    {
+                        await Task.Delay(400, cancellationToken).ConfigureAwait(false);
+                        continue;
+                    }
+
+                    string? currentDevice = _activeDeviceName;
+                    if (string.IsNullOrWhiteSpace(currentDevice)) break;
+
+                    IReadOnlyList<CaptureDeviceProbeResult> probeResults = await CaptureDeviceProbe
+                        .ProbeDevicesAsync(currentDevice, TimeSpan.FromMilliseconds(1500), cancellationToken, _log)
+                        .ConfigureAwait(false);
+                    CaptureDeviceProbeResult? best = CaptureDeviceProbeSelector.SelectBest(probeResults);
+                    if (best != null)
+                    {
+                        _log.LogDebug($"[DPS] 自动识别网卡命中：{best.DeviceDescription}（游戏包={best.GamePacketHits}，TCP={best.TcpPacketCount}）");
+                        TrySwitchCaptureDevice(best.DeviceName, best.BufferedPackets, "自动识别游戏流量", generation);
+                        failedProbes = 0;
+                    }
+                    else
+                    {
+                        failedProbes++;
+                        _log.LogDebug($"[DPS] 自动识别网卡未发现游戏流量：候选数={probeResults.Count}，连续未命中={failedProbes}");
+                    }
+
+                    bool neverSeenGameTraffic = Interlocked.Read(ref _lastGameSignalMs) <= 0;
+                    int delayMs = best != null
+                        ? 1500
+                        : neverSeenGameTraffic
+                            ? 300
+                            : Math.Min(8000, 2000 + failedProbes * 1500);
+                    await Task.Delay(delayMs, cancellationToken).ConfigureAwait(false);
+                }
+            }
+            catch (OperationCanceledException ex)
+            {
+                _log.LogDebug($"[DPS] 自动识别网卡后台任务已取消：{ex.Message}");
+            }
+            catch (Exception ex)
+            {
+                _log.LogWarning($"[DPS] 自动识别网卡后台任务异常：{ex.Message}");
+                _log.LogDebug($"[DPS] 自动识别网卡后台任务异常堆栈：{ex}");
+            }
+            finally
+            {
+                try { cts.Dispose(); }
+                catch (ObjectDisposedException) { }
+            }
+        }
+
+        private void QueueRestoreManualDevice(string deviceName)
+        {
+            _ = Task.Run(() =>
+            {
+                try
+                {
+                    TrySwitchCaptureDevice(deviceName, null, "关闭自动识别，恢复手动网卡", expectedGeneration: null);
+                }
+                catch (Exception ex)
+                {
+                    _log.LogWarning($"[DPS] 恢复手动抓包网卡失败：{ex.Message}");
+                    _log.LogDebug($"[DPS] 恢复手动抓包网卡失败堆栈：{ex}");
+                }
+            });
+        }
+
+        /// <summary>
+        /// 切换到指定抓包网卡；自动切换传入预期代次避免旧探测任务影响新抓包会话，恢复手动网卡传入 null。
+        /// </summary>
+        private bool TrySwitchCaptureDevice(
+            string deviceName,
+            IReadOnlyList<RawPacketSnapshot>? replayPackets,
+            string reason,
+            long? expectedGeneration)
+        {
+            string oldDescription;
+            string newDescription;
+            lock (_captureLock)
+            {
+                if (!_isCapturing) return false;
+                if (expectedGeneration.HasValue)
+                {
+                    if (!_autoSelectDevice ||
+                        expectedGeneration.Value != Volatile.Read(ref _autoSelectGeneration))
+                        return false;
+                }
+                else if (_autoSelectDevice)
+                {
+                    return false;
+                }
+
+                if (string.Equals(deviceName, _activeDeviceName, StringComparison.Ordinal)) return false;
+
+                LibPcapLiveDevice? newDevice;
+                try
+                {
+                    newDevice = CaptureDeviceProbe.GetFreshDevices(_log)
+                        .FirstOrDefault(d => string.Equals(d.Name, deviceName, StringComparison.Ordinal));
+                }
+                catch (Exception ex)
+                {
+                    _log.LogWarning($"[DPS] 枚举抓包网卡失败，无法切换：{ex.Message}");
+                    _log.LogDebug($"[DPS] 枚举抓包网卡失败堆栈：{ex}");
+                    return false;
+                }
+                if (newDevice == null)
+                {
+                    _log.LogDebug($"[DPS] 抓包网卡切换目标不存在：{deviceName}");
+                    return false;
+                }
+
+                oldDescription = _activeDeviceDescription ?? _activeDeviceName ?? "未知网卡";
+                try
+                {
+                    OpenCaptureDevice(newDevice);
+                }
+                catch (Exception ex)
+                {
+                    _log.LogWarning($"[DPS] 切换抓包网卡失败（{SafeDeviceDescription(newDevice)}）：{ex.Message}");
+                    _log.LogDebug($"[DPS] 切换抓包网卡失败堆栈：{ex}");
+                    return false;
+                }
+
+                CloseCaptureDeviceLocked(_device);
+                _device = newDevice;
+                _activeDeviceName = newDevice.Name;
+                _activeDeviceDescription = SafeDeviceDescription(newDevice);
+                newDescription = _activeDeviceDescription;
+                ClearTcpState();
+                Interlocked.Exchange(ref _lastGameSignalMs, Environment.TickCount64);
+            }
+
+            _log.LogPacket($"切换抓包网卡（{reason}）：{oldDescription} → {newDescription}");
+
+            if (replayPackets != null)
+            {
+                foreach (RawPacketSnapshot packet in replayPackets)
+                {
+                    if (!_isCapturing) break;
+                    ProcessRawPacketSafe(packet.Data, packet.LinkLayerType);
+                }
+            }
+
+            ActiveDeviceChanged?.Invoke();
+            return true;
         }
 
         public void Clear()
@@ -413,28 +720,47 @@ namespace TrustStar.Services.Implementations
             try
             {
                 var packet = e.GetPacket();
-                var data = packet.Data;
-                int link = RawLinkOffset(packet.LinkLayerType);
-                if (link < 0) return;
-                int ipOffset = ParseLinkToIp(data, link);
-                if (ipOffset < 0) return;
-
-                if ((data[ipOffset] >> 4) == 4)
-                {
-                    if (IsFragmented(data, ipOffset))
-                    {
-                        var full = TryDefragment(data, ipOffset);
-                        if (full == null) return;
-                        data = full;
-                        ipOffset = 0;
-                    }
-                    HandleIPv4(data, ipOffset);
-                }
+                ProcessRawPacket(packet.Data, packet.LinkLayerType);
             }
             catch (Exception ex)
             {
                 _log.LogError($"[DPS] 处理抓包数据包异常：{ex.GetType().Name}: {ex.Message}");
                 _log.LogDebug($"[DPS] 处理抓包数据包异常堆栈：{ex}");
+            }
+        }
+
+        private void ProcessRawPacketSafe(byte[]? data, PacketDotNet.LinkLayers linkLayerType)
+        {
+            if (!_isCapturing) return;
+            try
+            {
+                ProcessRawPacket(data, linkLayerType);
+            }
+            catch (Exception ex)
+            {
+                _log.LogError($"[DPS] 回放抓包数据包异常：{ex.GetType().Name}: {ex.Message}");
+                _log.LogDebug($"[DPS] 回放抓包数据包异常堆栈：{ex}");
+            }
+        }
+
+        private void ProcessRawPacket(byte[]? data, PacketDotNet.LinkLayers linkLayerType)
+        {
+            if (!_isCapturing || data == null) return;
+            int link = RawLinkOffset(linkLayerType);
+            if (link < 0) return;
+            int ipOffset = ParseLinkToIp(data, link);
+            if (ipOffset < 0 || ipOffset >= data.Length) return;
+
+            if ((data[ipOffset] >> 4) == 4)
+            {
+                if (IsFragmented(data, ipOffset))
+                {
+                    var full = TryDefragment(data, ipOffset);
+                    if (full == null) return;
+                    data = full;
+                    ipOffset = 0;
+                }
+                HandleIPv4(data, ipOffset);
             }
         }
 
@@ -556,6 +882,7 @@ namespace TrustStar.Services.Implementations
                 var frame = new byte[packetSize];
                 Buffer.BlockCopy(_stream, consumed, frame, 0, (int)packetSize);
                 consumed += (int)packetSize;
+                Interlocked.Exchange(ref _lastGameSignalMs, Environment.TickCount64);
                 _processor.ProcessPacket(frame);
 
                 if (_processor.CurrentUserUid != 0)
@@ -601,6 +928,7 @@ namespace TrustStar.Services.Implementations
                     _socialLastTimeMs = Environment.TickCount64;
                     _socialStreamLength = 0;
                     _socialCache.Clear();
+                    Interlocked.Exchange(ref _lastGameSignalMs, Environment.TickCount64);
                     _log.LogPacket($"识别社交/队伍服务器地址：{srcKey}");
                     return;
                 }
@@ -659,6 +987,7 @@ namespace TrustStar.Services.Implementations
                 var frame = new byte[packetSize];
                 Buffer.BlockCopy(_socialStream, consumed, frame, 0, (int)packetSize);
                 consumed += (int)packetSize;
+                Interlocked.Exchange(ref _lastGameSignalMs, Environment.TickCount64);
                 _processor.ProcessPacket(frame);
             }
             if (consumed > 0)
@@ -896,6 +1225,7 @@ namespace TrustStar.Services.Implementations
             _tcpCache.Clear();
             _tcpLastTimeMs = now;
             _lastSceneServer = srcKey;
+            Interlocked.Exchange(ref _lastGameSignalMs, Environment.TickCount64);
 
             _log.LogPacket(isSceneChange
                 ? $"场景服务器切换（{reason}）：{prev} → {srcKey}"
@@ -929,7 +1259,7 @@ namespace TrustStar.Services.Implementations
             _streamLength += count;
         }
 
-        // ══════════ 链路层 / IP 分片（TrustNTE PacketCaptureHub 同款） ══════════
+        // ══════════ 链路层 / IP 分片解析 ══════════
 
         private static int RawLinkOffset(PacketDotNet.LinkLayers t) => (int)t switch
         {

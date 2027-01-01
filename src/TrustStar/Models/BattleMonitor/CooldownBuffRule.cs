@@ -1,3 +1,5 @@
+using System;
+
 namespace TrustStar.Models.BattleMonitor
 {
     /// <summary>战斗监控台 · 冷却监控分类（静态映射来自 cooldown_rules.csv）。</summary>
@@ -26,7 +28,7 @@ namespace TrustStar.Models.BattleMonitor
 
         public string DisplayName => !string.IsNullOrWhiteSpace(Name)
             ? Name
-            : (!string.IsNullOrWhiteSpace(SourceName) ? SourceName : $"Buff {BuffId}");
+            : (!string.IsNullOrWhiteSpace(SourceName) ? SourceName : "未知冷却");
 
         public string CategoryText => Category switch
         {
@@ -36,8 +38,17 @@ namespace TrustStar.Models.BattleMonitor
             _ => "冷却",
         };
 
-        public string DetailText => string.IsNullOrWhiteSpace(SourceName)
-            ? $"Buff #{BuffId}"
-            : $"{SourceName} · Buff #{BuffId}";
+        /// <summary>遮罩副标题：只显示可读来源或冷却类型，不暴露抓包映射用的 BuffID。</summary>
+        public string DetailText
+        {
+            get
+            {
+                if (!string.IsNullOrWhiteSpace(SourceName)) return $"来源：{SourceName}";
+                if (!string.IsNullOrWhiteSpace(RawDesignName)
+                    && !string.Equals(RawDesignName, Name, StringComparison.Ordinal))
+                    return RawDesignName;
+                return $"{CategoryText}标记";
+            }
+        }
     }
 }

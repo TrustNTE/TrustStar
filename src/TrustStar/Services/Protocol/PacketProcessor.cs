@@ -923,7 +923,9 @@ namespace TrustStar.Services.Protocol
                 long hostUuid = buff.HostUuid != 0 ? buff.HostUuid : delta.Uuid;
                 if (!IsUuidPlayer(hostUuid)) continue;
                 long hostUid = hostUuid >> 16;
-                int resolvedBuffId = _stats.ApplyBuffEffect(hostUid, buff.Type, buff.BuffUuid, buff.BuffId, out bool buffRemoved);
+                int resolvedBuffId = _stats.ApplyBuffEffect(
+                    hostUid, buff.Type, buff.BuffUuid, buff.BuffId, out bool buffRemoved,
+                    buff.HasStackCount, buff.StackCount, buff.DurationMs);
                 if (buff.BuffId > 0)
                 {
                     buffHints ??= new Dictionary<long, List<int>>();
@@ -944,7 +946,11 @@ namespace TrustStar.Services.Protocol
                         BuffId = buff.BuffId > 0 ? buff.BuffId : resolvedBuffId,
                         IsRemoved = buffRemoved,
                         SourceUid = buff.SourceUuid > 0 ? buff.SourceUuid >> 16 : 0,
-                        TriggerTime = buff.TriggerTime
+                        TriggerTime = buff.TriggerTime,
+                        EffectType = buff.EffectType,
+                        HasStackCount = buff.HasStackCount,
+                        StackCount = buff.StackCount,
+                        DurationMs = buff.DurationMs
                     });
                 }
                 catch (Exception ex) { LogEventHandlerError("BuffEffect", ex); }

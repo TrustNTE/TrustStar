@@ -536,7 +536,7 @@
                                                 HeaderStyle="{StaticResource RankingColumnHeaderRight}">
                             <DataGridTemplateColumn.CellTemplate>
                                 <DataTemplate>
-                                    <TextBlock Text="{Binding MetricRateCompactText, StringFormat={}{0}/S}"
+                                    <TextBlock Text="{Binding MetricRateCompactText}"
                                                Style="{StaticResource CellTextRight}" />
                                 </DataTemplate>
                             </DataGridTemplateColumn.CellTemplate>

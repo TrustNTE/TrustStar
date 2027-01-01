@@ -9,6 +9,12 @@ namespace TrustStar.Services.Interfaces
         bool IsRunning { get; }
 
         /// <summary>
+        /// 最近一次 RunAsync 是否因上一轮流程仍占用（正常运行或收尾超时）而被跳过。
+        /// 界面用它区分“被重复触发跳过”和“超时/主动取消”等失败原因，给出准确提示。
+        /// </summary>
+        bool LastRunSkippedBusy { get; }
+
+        /// <summary>
         /// 检测游戏窗口并处理连接/进入游戏界面，直到可继续启动截图引擎。
         /// </summary>
         /// <param name="freshlyLaunched">本次是否刚通过 WeGame 拉起游戏（游戏窗口尚未出现），用于决定无 OCR 结果时的等待时长。</param>

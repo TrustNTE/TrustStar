@@ -19,6 +19,7 @@ namespace TrustStar.ViewModels
         private readonly IConfigService _config;
         private readonly IWindowService _windowService;
         private bool _disposed;
+        private bool _useChineseDamageUnits;
 
         public ObservableCollection<BattleHistoryRecordViewModel> Records { get; } = new();
         public ObservableCollection<PlayerDpsRowViewModel> Rows { get; } = new();
@@ -69,11 +70,30 @@ namespace TrustStar.ViewModels
             _history = history;
             _catalog = catalog;
             _config = config;
+            _useChineseDamageUnits = config.Current.UseChineseDamageUnits;
             _windowService = windowService;
             HistoryHintText = $"默认保留最近 {history.MaxRecords} 份，保存满后自动覆盖最旧一份";
 
             ReloadRecords();
             _history.HistoryChanged += OnHistoryChanged;
+            _config.Changed += OnConfigChanged;
+        }
+
+        private void OnConfigChanged()
+        {
+            if (_disposed) return;
+            bool useChineseUnits = _config.Current.UseChineseDamageUnits;
+            if (_useChineseDamageUnits == useChineseUnits) return;
+            _useChineseDamageUnits = useChineseUnits;
+
+            var dispatcher = Application.Current?.Dispatcher;
+            if (dispatcher == null)
+            {
+                RebuildRows();
+                return;
+            }
+            if (dispatcher.CheckAccess()) RebuildRows();
+            else dispatcher.BeginInvoke(RebuildRows);
         }
 
         private void OnHistoryChanged()
@@ -188,7 +208,7 @@ namespace TrustStar.ViewModels
             {
                 var player = ordered[i];
                 var row = new PlayerDpsRowViewModel { Uid = player.Uid };
-                row.Update(player, i + 1, _catalog, ActiveMetric, topValue);
+                row.Update(player, i + 1, _catalog, ActiveMetric, topValue, _useChineseDamageUnits);
                 Rows.Add(row);
             }
 
@@ -246,6 +266,7 @@ namespace TrustStar.ViewModels
             if (_disposed) return;
             _disposed = true;
             _history.HistoryChanged -= OnHistoryChanged;
+            _config.Changed -= OnConfigChanged;
         }
     }
 }

@@ -8,6 +8,7 @@ using TrustStar.Models;
 using TrustStar.Models.BattleMonitor;
 using TrustStar.Models.DungeonMonitor;
 using TrustStar.Models.PlayerState;
+using TrustStar.Services.Implementations;
 using TrustStar.Services.Interfaces;
 using TrustStar.Views.Controls.BattleMonitor;
 
@@ -62,6 +63,10 @@ namespace TrustStar.ViewModels.PersonalPanel
         private readonly Dictionary<int, CooldownBuffRule> _cooldownRules = new();
         private readonly IReadOnlyList<SeasonMarkMonitorInfo> _seasonMarkMonitors;
         private readonly SeasonMarkTracker _seasonTracker;
+        private readonly Dictionary<int, IReadOnlyList<SeasonTalentEntryInfo>> _seasonEntriesByCore = new();
+        // 最近一次 0x15 抓包识别出的刻痕配置缓存：先开游戏再开工具时补位，新的 0x15 到达后覆盖
+        private SeasonMarkSelectionCacheData? _seasonSelectionCache;
+        private readonly Dictionary<int, int> _seasonObservedStackCeilings = new();
         private readonly IReadOnlyList<KeyTriggerInfo> _keyTriggerDefs;
         private readonly HashSet<int> _keyTriggerStaticBuffIds = new();
         private readonly KeyTriggerTracker _keyTriggerTracker;
@@ -244,6 +249,12 @@ namespace TrustStar.ViewModels.PersonalPanel
 
             _seasonMarkMonitors = _catalog.GetSeasonMarkMonitors();
             _seasonTracker = new SeasonMarkTracker(_seasonMarkMonitors);
+            foreach (var talent in _catalog.GetSeasonTalents())
+            {
+                if (talent == null || talent.CoreId <= 0 || talent.Entries == null) continue;
+                _seasonEntriesByCore[talent.CoreId] = talent.Entries;
+            }
+            LoadSeasonSelectionCache();
             _keyTriggerDefs = _catalog.GetKeyTriggers();
             _keyTriggerTracker = new KeyTriggerTracker(_keyTriggerDefs);
             foreach (var def in _keyTriggerDefs)
@@ -268,6 +279,7 @@ namespace TrustStar.ViewModels.PersonalPanel
             _latestSnapshot = engine.GetSnapshot();
             _latestRoster = null;
             _latestLoadout = engine.CurrentCharacterLoadout;
+            UpdateSeasonSelectionCacheFromLoadout(_latestLoadout);
 
             _engine.StatsUpdated += OnStatsUpdated;
             _engine.PlayerBuffEffectReceived += OnPlayerBuffEffectReceived;
@@ -506,7 +518,78 @@ namespace TrustStar.ViewModels.PersonalPanel
 
         private void OnTeamRosterUpdated(TeamRosterUpdatedEvent evt) => Volatile.Write(ref _latestRoster, evt);
 
-        private void OnCharacterLoadoutUpdated(CharacterLoadoutSnapshot snapshot) => Volatile.Write(ref _latestLoadout, snapshot);
+        private void OnCharacterLoadoutUpdated(CharacterLoadoutSnapshot snapshot)
+        {
+            Volatile.Write(ref _latestLoadout, snapshot);
+            UpdateSeasonSelectionCacheFromLoadout(snapshot);
+        }
+
+        private void LoadSeasonSelectionCache()
+        {
+            var cache = SeasonMarkSelectionCache.Load(_log);
+            if (cache == null || cache.CoreId <= 0) return;
+            if (!_seasonMarkMonitors.Any(m => m != null && m.CoreId == cache.CoreId)) return;
+            _seasonSelectionCache = cache;
+            if (cache.ObservedStackCeiling > 0)
+                _seasonObservedStackCeilings[cache.CoreId] = cache.ObservedStackCeiling;
+        }
+
+        /// <summary>
+        /// 0x15 到达时缓存当前刻痕与点亮词条，供下次先开游戏再开工具时回填；
+        /// 只在识别到有效刻痕时写入，抓包清空/空快照不覆盖已有缓存。
+        /// </summary>
+        private void UpdateSeasonSelectionCacheFromLoadout(CharacterLoadoutSnapshot? snapshot)
+        {
+            if (snapshot == null) return;
+            int? coreId = SeasonMarkTracker.ResolveEquippedCoreId(
+                snapshot,
+                _seasonMarkMonitors,
+                templateId => _catalog.GetHeartTemplate(templateId)?.CoreId ?? 0);
+            if (!coreId.HasValue) return;
+
+            int[] selected = SeasonMarkTracker.ResolveSelectedEntryIds(snapshot).OrderBy(id => id).ToArray();
+            var current = _seasonSelectionCache;
+            if (current != null && current.CoreId == coreId.Value && current.CharId == snapshot.CharId
+                && current.SelectedEntryIds != null && current.SelectedEntryIds.SequenceEqual(selected))
+                return;
+
+            var data = new SeasonMarkSelectionCacheData
+            {
+                CharId = snapshot.CharId,
+                CoreId = coreId.Value,
+                SelectedEntryIds = selected,
+                UpdatedAt = DateTimeOffset.Now,
+            };
+            _seasonSelectionCache = data;
+            _seasonObservedStackCeilings.Remove(coreId.Value);
+            SeasonMarkSelectionCache.Save(data, _log);
+            _log.LogDebug($"[BATTLE-OVERLAY] 已识别当前赛季刻痕 core={data.CoreId}，点亮词条 {selected.Length} 个，已写入缓存");
+        }
+
+        /// <summary>
+        /// 路线尚未由 0x15 同步（先开游戏后开工具、或未切场景）时，把实测叠到过的最高层数按刻痕缓存下来，
+        /// 供重启工具后继续把上限显示为实测可达值；一旦新的 0x15 到达，以点亮词条解析结果为准。
+        /// </summary>
+        private void PersistSeasonObservedCeiling(int coreId, long selfCharId, int observedCeiling)
+        {
+            if (_seasonObservedStackCeilings.TryGetValue(coreId, out int known) && known >= observedCeiling) return;
+            _seasonObservedStackCeilings[coreId] = observedCeiling;
+            var current = _seasonSelectionCache;
+            if (current != null && current.CoreId == coreId
+                && current.SelectedEntryIds != null && current.SelectedEntryIds.Length > 0)
+                return; // 路线已明确，不被实测兜底覆盖
+            var data = new SeasonMarkSelectionCacheData
+            {
+                CharId = selfCharId,
+                CoreId = coreId,
+                SelectedEntryIds = Array.Empty<int>(),
+                ObservedStackCeiling = observedCeiling,
+                UpdatedAt = DateTimeOffset.Now,
+            };
+            _seasonSelectionCache = data;
+            SeasonMarkSelectionCache.Save(data, _log);
+            _log.LogDebug($"[BATTLE-OVERLAY] 路线未同步，记录实测赛季刻痕层数上限 core={coreId} ceiling={observedCeiling}");
+        }
 
         private void OnPlayerBuffEffectReceived(PlayerBuffEffectEvent evt)
         {
@@ -571,8 +654,8 @@ namespace TrustStar.ViewModels.PersonalPanel
         }
 
         /// <summary>
-        /// 冷却监控抓包处理（抓包线程）：AddTo/Replace 记开始时间，Remove/末层 RemoveLayer 按 (HostUid, BuffUuid)
-        /// 配对计算实测持续时长。只处理 cooldown_rules.csv 中已分类的冷却标记 Buff，事件量极小、不碰 UI。
+        /// 冷却监控抓包处理（抓包线程）：AddTo/Replace 记开始时间，Remove 按 (HostUid, BuffUuid)
+        /// 配对计算实测持续时长；Type=6 是层数/持续刷新、不结束冷却。只处理 cooldown_rules.csv 中已分类的冷却标记 Buff。
         /// </summary>
         private void TrackCooldownBuffEffect(PlayerBuffEffectEvent evt)
         {
@@ -841,13 +924,62 @@ namespace TrustStar.ViewModels.PersonalPanel
             if (seasonMarkVisible)
             {
                 long nowTick = Environment.TickCount64;
-                // 赛季刻痕每个赛季只能携带一个：只显示 0x15 抓包识别到的当前携带刻痕，未识别前不展开全部
-                var equippedSeasonMarks = ResolveEquippedSeasonMarkMonitors(loadout);
+                long selfCharId = loadout?.CharId ?? 0;
+                string? selfUid = snapshot?.CurrentPlayerUid;
+                if (string.IsNullOrEmpty(selfUid) && selfCharId > 0) selfUid = selfCharId.ToString();
+
+                // 赛季刻痕每个赛季只能携带一个：优先用 0x15 识别；错过 0x15 时依次用
+                // 自身当前激活的刻痕 Buff、上次 0x15 抓包缓存回填，不默认展开全部刻痕。
+                int? equippedCoreId = SeasonMarkTracker.ResolveEquippedCoreId(
+                    loadout,
+                    _seasonMarkMonitors,
+                    templateId => _catalog.GetHeartTemplate(templateId)?.CoreId ?? 0);
+                equippedCoreId ??= SeasonMarkTracker.ResolveEquippedCoreIdFromActiveBuffs(
+                    _seasonMarkMonitors, snapshot?.ActiveBuffs, selfUid, selfCharId);
+                var cachedSelection = _seasonSelectionCache;
+                if (!equippedCoreId.HasValue && cachedSelection != null
+                    && _seasonMarkMonitors.Any(m => m != null && m.CoreId == cachedSelection.CoreId))
+                {
+                    equippedCoreId = cachedSelection.CoreId;
+                }
+
+                var equippedSeasonMarks = ResolveEquippedSeasonMarkMonitors(equippedCoreId);
+                var selectedEntries = ResolveSeasonMarkSelectedEntryIds(
+                    loadout, equippedCoreId, cachedSelection, snapshot, selfUid, selfCharId);
+                var trackedSnapshot = _seasonTracker.CaptureSnapshot(nowTick);
+                var mergedSnapshot = SeasonMarkTracker.MergeActiveBuffStacks(
+                    _seasonMarkMonitors, trackedSnapshot, snapshot?.ActiveBuffs, selfUid, selfCharId);
+
+                // 路线（0x15 或上次 0x15 缓存）明确时，上限完全按点亮词条解析；路线还没同步时，
+                // 用本次运行实际抓包叠到的最高层数兜底（例如战意实际叠到 12 层就显示 x/12），不写死加层数值。
+                bool routeKnown = selectedEntries.Count > 0;
+                int observedCeiling = 0;
+                if (equippedCoreId.HasValue)
+                {
+                    foreach (var monitor in equippedSeasonMarks)
+                    {
+                        if (monitor?.Tracks == null) continue;
+                        foreach (var track in monitor.Tracks)
+                        {
+                            if (track == null || track.Kind != SeasonMarkTrackKind.Stack || track.BuffId <= 0) continue;
+                            if (!mergedSnapshot.TryGetValue(track.BuffId, out var stackState) || stackState == null) continue;
+                            observedCeiling = Math.Max(observedCeiling, Math.Max(stackState.ObservedMaxStacks, stackState.Stacks));
+                        }
+                    }
+                    if (_seasonObservedStackCeilings.TryGetValue(equippedCoreId.Value, out int cachedCeiling))
+                        observedCeiling = Math.Max(observedCeiling, cachedCeiling);
+                    if (!routeKnown && observedCeiling > 0)
+                        PersistSeasonObservedCeiling(equippedCoreId.Value, selfCharId, observedCeiling);
+                }
+
                 var desiredSeasonMarks = SeasonMarkTracker.BuildRows(
                     equippedSeasonMarks,
-                    _seasonTracker.CaptureSnapshot(nowTick),
+                    mergedSnapshot,
                     null,
-                    nowTick);
+                    nowTick,
+                    selectedEntries,
+                    entryId => _catalog.GetSeasonTalentEntry(entryId),
+                    routeKnown ? 0 : observedCeiling);
                 SyncSeasonMarkRows(desiredSeasonMarks);
             }
 
@@ -1011,12 +1143,8 @@ namespace TrustStar.ViewModels.PersonalPanel
             _overlayHost.Refresh(key);
         }
 
-        private IReadOnlyList<SeasonMarkMonitorInfo> ResolveEquippedSeasonMarkMonitors(CharacterLoadoutSnapshot? loadout)
+        private IReadOnlyList<SeasonMarkMonitorInfo> ResolveEquippedSeasonMarkMonitors(int? coreId)
         {
-            int? coreId = SeasonMarkTracker.ResolveEquippedCoreId(
-                loadout,
-                _seasonMarkMonitors,
-                templateId => _catalog.GetHeartTemplate(templateId)?.CoreId ?? 0);
             if (!coreId.HasValue) return Array.Empty<SeasonMarkMonitorInfo>();
             foreach (var monitor in _seasonMarkMonitors)
             {
@@ -1024,6 +1152,49 @@ namespace TrustStar.ViewModels.PersonalPanel
                     return new[] { monitor };
             }
             return Array.Empty<SeasonMarkMonitorInfo>();
+        }
+
+        /// <summary>
+        /// 汇总当前点亮词条：0x15 快照优先；快照缺失或没有节点时用上次缓存；
+        /// 另外用自身当前激活的词条 Buff 补认，路线中途改动且尚未收到 0x15 时也能更新上限。
+        /// </summary>
+        private HashSet<int> ResolveSeasonMarkSelectedEntryIds(
+            CharacterLoadoutSnapshot? loadout,
+            int? coreId,
+            SeasonMarkSelectionCacheData? cachedSelection,
+            DpsSnapshot? snapshot,
+            string? selfUid,
+            long selfCharId)
+        {
+            var selected = new HashSet<int>();
+            if (!coreId.HasValue) return selected;
+
+            if (loadout != null && loadout.Seasons.Count > 0)
+            {
+                foreach (int entryId in SeasonMarkTracker.ResolveSelectedEntryIds(loadout)) selected.Add(entryId);
+            }
+            if (selected.Count == 0 && cachedSelection != null && cachedSelection.CoreId == coreId.Value
+                && cachedSelection.SelectedEntryIds != null)
+            {
+                foreach (int entryId in cachedSelection.SelectedEntryIds)
+                {
+                    if (entryId > 0) selected.Add(entryId);
+                }
+            }
+            if (_seasonEntriesByCore.TryGetValue(coreId.Value, out var entries))
+            {
+                var allowedEntries = new HashSet<int>();
+                foreach (var entry in entries)
+                {
+                    if (entry != null && entry.EntryId > 0) allowedEntries.Add(entry.EntryId);
+                }
+                if (allowedEntries.Count > 0) selected.RemoveWhere(id => !allowedEntries.Contains(id));
+
+                foreach (int entryId in SeasonMarkTracker.ResolveSelectedEntryIdsFromActiveBuffs(
+                             entries, snapshot?.ActiveBuffs, selfUid, selfCharId))
+                    selected.Add(entryId);
+            }
+            return selected;
         }
 
         private void SyncSeasonMarkRows(IReadOnlyList<SeasonMarkOverlayRowData> desired)

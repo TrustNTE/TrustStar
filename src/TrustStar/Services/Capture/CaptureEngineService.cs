@@ -21,8 +21,14 @@ namespace TrustStar.Services.Capture
         private CancellationTokenSource? _cts;
         private Task? _loopTask;
         private volatile string _mode = ScreenCapturer.DefaultMode;
+        // 抓帧循环最近一次已按模式释放过会话的引擎；运行中切换模式时据此立即停掉旧引擎，不等下一次抓帧
+        private volatile string _lastAppliedMode = ScreenCapturer.DefaultMode;
         private volatile int _intervalMs = 50;
         private const int PreviewFrameIntervalMs = 80;
+        // 停止收尾兜底：等待抓帧循环退出的上限，以及释放会话前等待抓帧锁的上限。
+        // 超时只记录 ERROR 并恢复可启动状态，绝不让引擎永久停在“停止中”。
+        private const int StopWatchdogMs = 5000;
+        private const int StopReleaseLockWaitMs = 1000;
         private volatile bool _previewDemand;
         private volatile bool _triggerDemand;
         // 多个业务共用抓帧需求：按来源分别登记，避免后写的一方把别人的需求冲掉
@@ -32,6 +38,8 @@ namespace TrustStar.Services.Capture
         private long _lastPreviewFrameMs;
         private volatile bool _isRunning;
         private volatile bool _isStopping;
+        // 停止收尾完成信号：收尾期间点了启动时，界面可以等待它结束后自动补一次启动
+        private TaskCompletionSource<bool>? _stopCompletedTcs;
         private IntPtr _gameWindowHandle;
         private long _lastWindowCheckMs;
         private int _lastViewportWidth;
@@ -40,6 +48,7 @@ namespace TrustStar.Services.Capture
         private bool _disposed;
 
         public bool IsRunning => _isRunning;
+        public bool IsStopping => _isStopping;
         public IntPtr GameWindowHandle => _gameWindowHandle;
         public bool PreviewDemand
         {
@@ -100,28 +109,62 @@ namespace TrustStar.Services.Capture
                 return false;
             }
 
+            bool rejectedStopping = false;
             lock (_stateLock)
             {
                 if (_isRunning) return true;
                 // 停止流程还没收尾时不允许重新启动，避免停止到一半又被业务模块拉起
-                if (_isStopping) return false;
-
-                _gameWindowHandle = hwnd;
-                _lastWindowCheckMs = Environment.TickCount64;
-                _lastViewportWidth = 0;
-                _lastViewportHeight = 0;
-                _cts = new CancellationTokenSource();
-                _isRunning = true;
-                _windowKeepAlive.Start(hwnd);
-                _loopTask = Task.Run(() => CaptureLoopAsync(_cts.Token));
+                if (_isStopping)
+                {
+                    rejectedStopping = true;
+                }
+                else
+                {
+                    _gameWindowHandle = hwnd;
+                    _lastWindowCheckMs = Environment.TickCount64;
+                    _lastViewportWidth = 0;
+                    _lastViewportHeight = 0;
+                    _cts = new CancellationTokenSource();
+                    _isRunning = true;
+                    _lastAppliedMode = _mode;
+                    _windowKeepAlive.Start(hwnd);
+                    _loopTask = Task.Run(() => CaptureLoopAsync(_cts.Token));
+                }
+            }
+            if (rejectedStopping)
+            {
+                // 旧实现这里静默返回 false，界面会误报“未找到游戏窗口”，日志里也看不到被拒绝的原因
+                _log.LogWarning("[截图引擎] 上一次停止仍在收尾，暂时无法启动");
+                return false;
             }
             _log.LogInfo($"[截图引擎] 启动：{ScreenCapturer.DescribeEngine(_mode)}");
             _log.LogDebug($"[截图引擎] 启动参数：抓帧间隔 {_intervalMs}ms，窗口=0x{hwnd:X}，窗口保活已启用");
-            try { StateChanged?.Invoke(); } catch { }
+            try { StateChanged?.Invoke(); }
+            catch (Exception ex) { _log.LogDebug($"[截图引擎] 启动状态回调异常：{ex.Message}"); }
             return true;
         }
 
         public void Stop() => StopCore(notifyBusiness: true);
+
+        /// <summary>
+        /// 等待进行中的停止收尾结束；未在停止中或收尾完成返回 true，超过 timeoutMs 仍未完成返回 false。
+        /// </summary>
+        public async Task<bool> WaitForStopCompletedAsync(int timeoutMs)
+        {
+            if (timeoutMs < 0) throw new ArgumentOutOfRangeException(nameof(timeoutMs));
+
+            Task<bool>? waitTask;
+            lock (_stateLock)
+            {
+                if (!_isStopping) return true;
+                waitTask = _stopCompletedTcs?.Task;
+            }
+            if (waitTask == null) return !_isStopping;
+            if (timeoutMs == 0) return waitTask.IsCompleted;
+
+            Task finished = await Task.WhenAny(waitTask, Task.Delay(timeoutMs)).ConfigureAwait(false);
+            return ReferenceEquals(finished, waitTask);
+        }
 
         private void StopCore(bool notifyBusiness)
         {
@@ -134,6 +177,7 @@ namespace TrustStar.Services.Capture
                 _isStopping = true;
                 cts = _cts;
                 loopTask = _loopTask;
+                _stopCompletedTcs = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
             }
 
             // 手动/业务停止时先通知所有业务模块立即终止：避免停止等待期间又被业务自动拉起
@@ -144,50 +188,90 @@ namespace TrustStar.Services.Capture
 
             // 释放窗口保活任务，停止后不再强制还原游戏窗口，也不再占用保活线程
             _windowKeepAlive.Stop();
-            try { cts?.Cancel(); } catch { }
+            try { cts?.Cancel(); } catch (Exception ex) { _log.LogDebug($"[截图引擎] 取消抓帧令牌异常：{ex.Message}"); }
 
-            // 等抓帧循环真正结束再释放 WGC/DWM/BitBlt 会话；等待超时则让循环退出时自行收尾，
-            // 绝不能在旧循环仍可能调用 Capture 时并发 Release 并允许重新 Start，否则两代循环会重叠使用同一会话。
-            bool loopCompleted = true;
-            if (loopTask is not null)
-            {
-                try { loopCompleted = loopTask.Wait(TimeSpan.FromMilliseconds(1500)); }
-                catch { loopCompleted = true; }
-            }
-
-            if (loopCompleted)
+            // 抓帧循环已经退出就同步收尾；否则交给后台等循环退出后再释放会话，绝不在调用线程（通常是 UI 线程）上阻塞等待。
+            // 旧实现在 UI 线程 Wait(1500ms)：既卡界面，超时后的收尾又挂在无人观察的 ContinueWith 上，一旦卡住就永久停在“停止中”。
+            if (loopTask is null || loopTask.IsCompleted)
             {
                 CompleteStop(cts, notifyBusiness);
+                return;
             }
-            else
+            _ = CompleteStopAfterLoopAsync(loopTask, cts, notifyBusiness);
+        }
+
+        /// <summary>后台等待抓帧循环退出后完成停止收尾；带看门狗，超时强制恢复可启动状态并记录 ERROR，防止永久卡在“停止中”。</summary>
+        private async Task CompleteStopAfterLoopAsync(Task loopTask, CancellationTokenSource? cts, bool notifyBusiness)
+        {
+            try
             {
-                _ = loopTask!.ContinueWith(
-                    _ => CompleteStop(cts, notifyBusiness),
-                    CancellationToken.None,
-                    TaskContinuationOptions.ExecuteSynchronously,
-                    TaskScheduler.Default);
+                Task finished = await Task.WhenAny(loopTask, Task.Delay(StopWatchdogMs)).ConfigureAwait(false);
+                if (ReferenceEquals(finished, loopTask))
+                {
+                    try { await loopTask.ConfigureAwait(false); }
+                    catch (Exception ex) { _log.LogDebug($"[截图引擎] 抓帧循环结束异常：{ex.Message}"); }
+                }
+                else
+                {
+                    _log.LogError($"[截图引擎] 停止收尾超时（{StopWatchdogMs}ms）：抓帧循环仍未退出，已强制恢复可启动状态");
+                }
             }
+            catch (Exception ex)
+            {
+                _log.LogError($"[截图引擎] 等待抓帧循环退出异常：{ex.Message}");
+            }
+
+            try { CompleteStop(cts, notifyBusiness); }
+            catch (Exception ex) { _log.LogError($"[截图引擎] 停止收尾异常：{ex.Message}"); }
         }
 
         private void CompleteStop(CancellationTokenSource? cts, bool notifyBusiness)
         {
-            lock (_captureLock)
+            try
             {
-                _capturer.Release();
+                bool lockTaken = false;
+                try
+                {
+                    lockTaken = Monitor.TryEnter(_captureLock, StopReleaseLockWaitMs);
+                    if (lockTaken)
+                    {
+                        try { _capturer.Release(); }
+                        catch (Exception ex) { _log.LogError($"[截图引擎] 释放截图会话异常：{ex.Message}"); }
+                    }
+                    else
+                    {
+                        // 抓帧循环卡在 Capture 里占着抓帧锁时不再无限等待：跳过释放并恢复可启动状态，避免整个引擎永久报废
+                        _log.LogError($"[截图引擎] 等待抓帧锁超时（{StopReleaseLockWaitMs}ms），已跳过本次截图会话释放");
+                    }
+                }
+                finally
+                {
+                    if (lockTaken) Monitor.Exit(_captureLock);
+                }
             }
-            try { cts?.Dispose(); } catch { }
-
-            lock (_stateLock)
+            finally
             {
-                _cts = null;
-                _loopTask = null;
-                _gameWindowHandle = IntPtr.Zero;
-                _isStopping = false;
+                // 无论释放成功、抛异常还是超时，停止中标志都必须复位，否则之后所有 Start 都会被拒绝（表现为点击启动无响应）
+                try { cts?.Dispose(); }
+                catch (Exception ex) { _log.LogDebug($"[截图引擎] 释放取消令牌异常：{ex.Message}"); }
+
+                TaskCompletionSource<bool>? completedTcs;
+                lock (_stateLock)
+                {
+                    _cts = null;
+                    _loopTask = null;
+                    _gameWindowHandle = IntPtr.Zero;
+                    _isStopping = false;
+                    completedTcs = _stopCompletedTcs;
+                    _stopCompletedTcs = null;
+                }
+                completedTcs?.TrySetResult(true);
             }
 
             if (!notifyBusiness) return;
             _log.LogInfo("[截图引擎] 已停止，窗口保活与业务模块均已释放");
-            try { StateChanged?.Invoke(); } catch { }
+            try { StateChanged?.Invoke(); }
+            catch (Exception ex) { _log.LogDebug($"[截图引擎] 停止状态回调异常：{ex.Message}"); }
         }
 
         /// <summary>
@@ -229,6 +313,19 @@ namespace TrustStar.Services.Capture
             {
                 try
                 {
+                    // 运行中切换抓帧引擎：即使当前没有预览/实时触发需求，也要立刻释放旧引擎常驻会话，
+                    // 避免 WGC 帧池或 DWM 表面在切走后继续后台空转；调用方与抓帧共用抓帧锁串行访问。
+                    string mode = _mode;
+                    if (!string.Equals(mode, _lastAppliedMode, StringComparison.Ordinal))
+                    {
+                        lock (_captureLock)
+                        {
+                            _capturer.ReleaseInactiveEngines(mode);
+                            _lastAppliedMode = mode;
+                        }
+                        _log.LogDebug($"[截图引擎] 运行中热切换抓帧引擎：{ScreenCapturer.DescribeEngine(mode)}");
+                    }
+
                     long now = Environment.TickCount64;
                     if (_gameWindowHandle == IntPtr.Zero || now - _lastWindowCheckMs >= 1000)
                     {

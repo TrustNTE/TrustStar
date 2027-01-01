@@ -430,7 +430,7 @@ namespace TrustStar.Services.Implementations
                         break;
 
                     default:
-                        // 5 = StackLayer、6 = RemoveLayer：不改变告警状态
+                        // 层数/持续时间刷新（5=StackLayer、6=Update）：不改变告警状态
                         break;
                 }
             }

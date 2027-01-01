@@ -135,18 +135,10 @@ namespace TrustStar.Models.BattleMonitor
                             state.Stacks++;
                         break;
                     }
-                    case 6: // RemoveLayer：末层移除时按 Remove 处理
+                    case 6: // Update：层数/持续时间刷新，不是移除；有绝对层数时同步层数
                     {
                         if (!_instances.TryGetValue(key, out var state) || state.BuffId != evt.BuffId) break;
-                        if (state.Stacks > 1)
-                        {
-                            state.Stacks--;
-                        }
-                        else
-                        {
-                            _instances.Remove(key);
-                            LearnObservedDuration(signal, now - state.StartTick);
-                        }
+                        if (evt.HasStackCount) state.Stacks = Math.Max(0, evt.StackCount);
                         break;
                     }
                     case 2: // Remove
@@ -391,15 +383,10 @@ namespace TrustStar.Models.BattleMonitor
                             state.Stacks++;
                         break;
                     }
-                    case 6: // RemoveLayer：末层移除时按 Remove 处理
+                    case 6: // Update：层数/持续时间刷新，不是移除；有绝对层数时同步层数
                     {
                         if (!_instances.TryGetValue(key, out var state) || state.BuffId != evt.BuffId) break;
-                        if (state.Stacks > 1) state.Stacks--;
-                        else
-                        {
-                            _instances.Remove(key);
-                            LearnObservedDuration(signal, now - state.StartTick);
-                        }
+                        if (evt.HasStackCount) state.Stacks = Math.Max(0, evt.StackCount);
                         break;
                     }
                     case 2: // Remove

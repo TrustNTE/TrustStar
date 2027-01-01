@@ -46,6 +46,24 @@ namespace TrustStar.Services.AdventureIndex.UnstableSpace
             return Math.Sqrt(dx * dx + dz * dz);
         }
 
+        /// <summary>点到线段（起点→目标点）在 XZ 平面上的垂直距离，用于判断走位是否明显偏离规划直线。</summary>
+        public static double DistancePointToSegment(
+            double pointX, double pointZ,
+            double startX, double startZ,
+            double endX, double endZ)
+        {
+            double segmentX = endX - startX;
+            double segmentZ = endZ - startZ;
+            double lengthSquared = segmentX * segmentX + segmentZ * segmentZ;
+            if (lengthSquared <= 1e-9)
+                return HorizontalDistance(pointX, pointZ, startX, startZ);
+            double t = ((pointX - startX) * segmentX + (pointZ - startZ) * segmentZ) / lengthSquared;
+            t = Math.Clamp(t, 0.0, 1.0);
+            double closestX = startX + segmentX * t;
+            double closestZ = startZ + segmentZ * t;
+            return HorizontalDistance(pointX, pointZ, closestX, closestZ);
+        }
+
         /// <summary>把角度差收敛到 [-180, 180]（正数 = 顺时针 / 向右转）。</summary>
         public static double AngleDelta(double target, double current)
         {

@@ -6,6 +6,8 @@ namespace TrustStar.Services.Interfaces
     public interface ICaptureEngineService : IDisposable
     {
         bool IsRunning { get; }
+        /// <summary>截图引擎是否正在执行停止收尾：IsRunning 已为 false，但抓帧循环或会话资源尚未释放完毕。</summary>
+        bool IsStopping { get; }
         IntPtr GameWindowHandle { get; }
         /// <summary>预览窗口或画中画正在显示时才转换并派发帧，避免无人观看时白耗 CPU。</summary>
         bool PreviewDemand { get; set; }
@@ -43,6 +45,12 @@ namespace TrustStar.Services.Interfaces
 
         bool Start();
         void Stop();
+
+        /// <summary>
+        /// 等待进行中的停止收尾结束：未在停止中或收尾已结束返回 true；超过 timeoutMs 仍未结束返回 false。
+        /// 仅供“停止收尾期间点了启动”的界面做延迟自动重试，不用于功能入口判定。
+        /// </summary>
+        Task<bool> WaitForStopCompletedAsync(int timeoutMs);
         void UpdateCaptureMode(string mode);
         void UpdateInterval(int ms);
     }

@@ -50,7 +50,10 @@ namespace TrustStar.Services
             services.AddSingleton<IConfigService, ConfigService>();
             services.AddSingleton<ICatalogService, CatalogService>();
             services.AddSingleton<IPlayerInfoCacheService, PlayerInfoCacheService>();
-            services.AddSingleton<IDpsEngine, DpsCaptureService>();
+            // 抓包引擎：同时以 IDpsEngine 与自动网卡模式接口暴露同一个单例
+            services.AddSingleton<DpsCaptureService>();
+            services.AddSingleton<IDpsEngine>(sp => sp.GetRequiredService<DpsCaptureService>());
+            services.AddSingleton<ICaptureDeviceAutoMode>(sp => sp.GetRequiredService<DpsCaptureService>());
             // 模组计算器：复用抓包 SyncContainerData 事件维护模组库存，原生核心负责组合评分计算
             services.AddSingleton<IModuleInventoryService, ModuleInventoryService>();
             services.AddSingleton<IModuleOptimizerNative, NativeModuleOptimizer>();

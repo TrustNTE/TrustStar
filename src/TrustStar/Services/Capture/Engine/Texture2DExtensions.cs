@@ -9,27 +9,36 @@ namespace TrustStar.Services.Capture
     /// </summary>
     public static class Texture2DExtensions
     {
+        /// <summary>
+        /// 进程内多路截图会话共用同一个静态 D3D11 设备（Direct3D11Helper.CreateDevice），
+        /// 而 D3D11 立即上下文不是线程安全的：所有 Copy/Map 回读在这里串行执行，避免并发回读把设备/驱动卡死。
+        /// </summary>
+        private static readonly object ImmediateContextGate = new();
+
         public static Mat? CreateMat(this Texture2D staging, Device d3dDevice, Texture2D surfaceTexture, ResourceRegion? region = null)
         {
             try
             {
-                if (region != null)
-                    d3dDevice.ImmediateContext.CopySubresourceRegion(surfaceTexture, 0, region, staging, 0);
-                else
-                    d3dDevice.ImmediateContext.CopyResource(surfaceTexture, staging);
+                lock (ImmediateContextGate)
+                {
+                    if (region != null)
+                        d3dDevice.ImmediateContext.CopySubresourceRegion(surfaceTexture, 0, region, staging, 0);
+                    else
+                        d3dDevice.ImmediateContext.CopyResource(surfaceTexture, staging);
 
-                var dataBox = d3dDevice.ImmediateContext.MapSubresource(staging, 0, MapMode.Read, MapFlags.None);
-                try
-                {
-                    using var mat = Mat.FromPixelData(staging.Description.Height, staging.Description.Width,
-                        MatType.CV_8UC4, dataBox.DataPointer, (long)dataBox.RowPitch);
-                    var dst = new Mat();
-                    Cv2.CvtColor(mat, dst, ColorConversionCodes.BGRA2BGR);
-                    return dst;
-                }
-                finally
-                {
-                    d3dDevice.ImmediateContext.UnmapSubresource(staging, 0);
+                    var dataBox = d3dDevice.ImmediateContext.MapSubresource(staging, 0, MapMode.Read, MapFlags.None);
+                    try
+                    {
+                        using var mat = Mat.FromPixelData(staging.Description.Height, staging.Description.Width,
+                            MatType.CV_8UC4, dataBox.DataPointer, (long)dataBox.RowPitch);
+                        var dst = new Mat();
+                        Cv2.CvtColor(mat, dst, ColorConversionCodes.BGRA2BGR);
+                        return dst;
+                    }
+                    finally
+                    {
+                        d3dDevice.ImmediateContext.UnmapSubresource(staging, 0);
+                    }
                 }
             }
             catch (Exception e)

@@ -37,6 +37,7 @@
                         <ColumnDefinition Width="Auto" />
                         <ColumnDefinition Width="Auto" />
                         <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
                     </Grid.ColumnDefinitions>
 
                     <Border Grid.Column="0" Width="3" Background="#FFFFC857" CornerRadius="2"
@@ -65,7 +66,19 @@
                             </Border>
                         </StackPanel>
                         <TextBlock Text="{Binding DetailText}" Foreground="#B8FFFFFF" FontSize="9.5"
-                                   TextTrimming="CharacterEllipsis" Margin="0,1,0,0" />
+                                   TextTrimming="CharacterEllipsis" Margin="0,1,0,0"
+                                   Visibility="{Binding HasDetail, Converter={StaticResource BoolToVis}}" />
+                    </StackPanel>
+
+                    <StackPanel Grid.Column="3" Orientation="Horizontal" VerticalAlignment="Center" Margin="8,0,0,0"
+                                Visibility="{Binding HasStack, Converter={StaticResource BoolToVis}}">
+                        <TextBlock Text="层数" Foreground="#99FFFFFF" FontSize="9" VerticalAlignment="Center"
+                                   Margin="0,2,3,0" />
+                        <Border Background="#33FFC857" BorderBrush="#77FFC857" BorderThickness="1"
+                                CornerRadius="4" Padding="5,1">
+                            <TextBlock Text="{Binding StackText}" Foreground="#FFFFE08A" FontSize="14"
+                                       FontWeight="Bold" />
+                        </Border>
                     </StackPanel>
                 </Grid>
             </Border>
@@ -85,9 +98,9 @@
                 <TextBlock DockPanel.Dock="Right" Text="ALT+左键拖动" Foreground="#66FFFFFF"
                            FontSize="9.5" Margin="0,1,0,0" VerticalAlignment="Center" />
             </DockPanel>
-            <TextBlock Text="层数 / 触发 / 掉层 / 冷却倒计时来自抓包；掉层与触发高亮 1.5 秒"
+            <TextBlock Text="层数上限按当前点亮词条实时计算；触发 / 掉层 / 冷却来自抓包"
                        Foreground="#88FFFFFF" FontSize="9" TextWrapping="Wrap" Margin="0,0,0,5" />
-            <TextBlock Text="等待抓包识别当前携带的赛季刻痕（0x15 角色配置）"
+            <TextBlock Text="等待抓包识别当前携带的赛季刻痕（进战斗触发刻痕或切换场景收到 0x15 后显示）"
                        Foreground="#88FFFFFF" FontSize="10" TextWrapping="Wrap" Margin="0,2,0,2">
                 <TextBlock.Style>
                     <Style TargetType="TextBlock">

@@ -20,6 +20,17 @@ namespace TrustStar.Controls
             set => SetValue(PointsProperty, value);
         }
 
+        public static readonly DependencyProperty UseChineseUnitsProperty = DependencyProperty.Register(
+            nameof(UseChineseUnits), typeof(bool), typeof(DpsTimelineChart),
+            new FrameworkPropertyMetadata(false, FrameworkPropertyMetadataOptions.AffectsRender));
+
+        /// <summary>是否使用中文伤害单位（万/亿）；关闭时保持 k/m 紧凑刻度。</summary>
+        public bool UseChineseUnits
+        {
+            get => (bool)GetValue(UseChineseUnitsProperty);
+            set => SetValue(UseChineseUnitsProperty, value);
+        }
+
         private static readonly Brush GridBrush = Freeze(new SolidColorBrush(Color.FromRgb(0x2B, 0x2B, 0x3A)));
         private static readonly Brush AxisTextBrush = Freeze(new SolidColorBrush(Color.FromRgb(0x8B, 0x8B, 0xA0)));
         private static readonly Brush AccentBrush = Freeze(new SolidColorBrush(Color.FromRgb(0xFF, 0x5C, 0x93)));
@@ -83,7 +94,7 @@ namespace TrustStar.Controls
                     : new Pen(GridBrush, 1) { DashStyle = new DashStyle(new double[] { 3, 4 }, 0) };
                 dc.DrawLine(pen, new Point(plot.Left, y), new Point(plot.Right, y));
 
-                var label = MakeText(RankFormatter.FormatCompact((long)Math.Round(value)), 10.5, AxisTextBrush, typeface, dpi);
+                var label = MakeText(RankFormatter.FormatAxisValue(value, UseChineseUnits), 10.5, AxisTextBrush, typeface, dpi);
                 dc.DrawText(label, new Point(plot.Left - label.Width - 10, y - label.Height / 2));
             }
 
@@ -159,7 +170,7 @@ namespace TrustStar.Controls
                 dc.DrawLine(hoverPen, new Point(pt.X, plot.Top), new Point(pt.X, plot.Bottom));
                 dc.DrawEllipse(TooltipBgBrush, new Pen(AccentBrush, 1.5), pt, 4.5, 4.5);
 
-                string tip = $"时间 {FormatSecond(hp.Second)}   ·   秒伤 {RankFormatter.FormatCompact(hp.RealTimeDps)}/S";
+                string tip = $"时间 {FormatSecond(hp.Second)}   ·   秒伤 {RankFormatter.FormatRate(hp.RealTimeDps, UseChineseUnits)}";
                 var text = MakeText(tip, 11.5, TextPrimaryBrush, typeface, dpi);
                 double boxW = text.Width + 18;
                 double boxH = text.Height + 10;

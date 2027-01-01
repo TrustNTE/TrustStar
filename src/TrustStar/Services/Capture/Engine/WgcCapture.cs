@@ -37,6 +37,13 @@ namespace TrustStar.Services.Capture
         private Mat? _latestFrame;
         private readonly ReaderWriterLockSlim _frameAccessLock = new();
 
+        // 已请求停止：帧回调与抓帧入口看到后立即放弃，不再触碰会话资源
+        private volatile bool _stopping;
+        // 取锁等待上限：取不到就放弃本帧，避免把捕获管线或抓帧循环无限期卡住
+        private const int StopLockWaitMs = 500;
+        private const int FrameCallbackLockWaitMs = 300;
+        private const int CaptureLockWaitMs = 300;
+
         private Texture2D? _stagingTexture;
         private int _surfaceWidth;
         private int _surfaceHeight;
@@ -79,6 +86,7 @@ namespace TrustStar.Services.Capture
         public void Start(nint hWnd)
         {
             Stop();
+            _stopping = false;
             try
             {
                 _hWnd = hWnd;
@@ -153,11 +161,20 @@ namespace TrustStar.Services.Capture
 
         private void OnFrameArrived(Direct3D11CaptureFramePool sender, object args)
         {
-            _frameAccessLock.EnterWriteLock();
+            if (_stopping)
+                return;
+            // 帧回调跑在帧池的内部工作线程上：拿不到锁就放弃本帧，绝不能把回调线程长期堵在锁上，
+            // 否则抓帧循环取读锁会被连带卡死，停止流程也会收不了尾
+            if (!_frameAccessLock.TryEnterWriteLock(FrameCallbackLockWaitMs))
+                return;
+
             Direct3D11CaptureFrame? frame = null;
             try
             {
-                if (_hWnd == 0)
+                var item = _captureItem;
+                var pool = _captureFramePool;
+                var dev = _d3dDevice;
+                if (_stopping || _hWnd == 0 || item == null || pool == null)
                     return;
 
                 Interlocked.Exchange(ref _lastFrameEventTickMs, Environment.TickCount64);
@@ -179,16 +196,16 @@ namespace TrustStar.Services.Capture
                     return;
                 _lastFrameTime = _frameTimer.ElapsedMilliseconds;
 
-                var captureSize = _captureItem!.Size;
+                var captureSize = item.Size;
 
                 // 帧尺寸变化（窗口 resize）→ 重建帧池 + staging
                 if (captureSize.Width != _surfaceWidth || captureSize.Height != _surfaceHeight)
                 {
-                    if (IsIconic(_hWnd))
+                    if (IsIconic(_hWnd) || dev == null)
                         return;
 
-                    _captureFramePool!.Recreate(
-                        _d3dDevice!,
+                    pool.Recreate(
+                        dev,
                         DirectXPixelFormat.B8G8R8A8UIntNormalized,
                         2,
                         captureSize);
@@ -231,17 +248,26 @@ namespace TrustStar.Services.Capture
                     Interlocked.Increment(ref _readFailureCount);
                 }
             }
+            catch (Exception ex)
+            {
+                // WinRT/COM 异常不能逃出帧回调线程，记录后丢弃本帧
+                Debug.WriteLine($"[Capture] WGC 帧回调异常: {ex.Message}");
+            }
             finally
             {
-                frame?.Dispose();
+                try { frame?.Dispose(); }
+                catch (Exception ex) { Debug.WriteLine($"[Capture] WGC 归还帧异常: {ex.Message}"); }
                 _frameAccessLock.ExitWriteLock();
             }
         }
 
-        /// <summary>取最新帧的克隆（Mat 非线程安全，必须克隆）。</summary>
+        /// <summary>取最新帧的克隆（Mat 非线程安全，必须克隆）。取锁等待超时返回 null，不阻塞抓帧循环。</summary>
         public Mat? Capture()
         {
-            _frameAccessLock.EnterReadLock();
+            if (_stopping)
+                return null;
+            if (!_frameAccessLock.TryEnterReadLock(CaptureLockWaitMs))
+                return null;
             try
             {
                 return _latestFrame?.Clone();
@@ -254,38 +280,98 @@ namespace TrustStar.Services.Capture
 
         public void Stop()
         {
-            _frameAccessLock.EnterWriteLock();
+            _stopping = true;
+
+            // 帧回调长时间占着写锁（例如 GPU 回读卡在驱动里）时不无限等待：关掉句柄入口、记录诊断后直接返回，
+            // 避免整个停止流程被一个失控的回调线程永久拖住
+            bool lockTaken;
+            try
+            {
+                lockTaken = _frameAccessLock.TryEnterWriteLock(StopLockWaitMs);
+            }
+            catch (LockRecursionException)
+            {
+                // 同线程重入（窗口关闭事件恰好在帧回调里触发）不能再次取写锁，按取锁失败处理
+                lockTaken = false;
+            }
+            if (!lockTaken)
+            {
+                Interlocked.Exchange(ref _hWnd, 0);
+                IsCapturing = false;
+                // 取锁超时也先把事件订阅摘掉，避免旧帧池继续回调进入之后重新启动的新会话字段
+                var pendingItem = _captureItem;
+                var pendingPool = _captureFramePool;
+                if (pendingItem != null)
+                {
+                    try { pendingItem.Closed -= CaptureItemOnClosed; }
+                    catch (Exception ex) { Debug.WriteLine($"[Capture] WGC 取锁超时取消窗口关闭订阅异常: {ex.Message}"); }
+                }
+                if (pendingPool != null)
+                {
+                    try { pendingPool.FrameArrived -= OnFrameArrived; }
+                    catch (Exception ex) { Debug.WriteLine($"[Capture] WGC 取锁超时取消帧事件订阅异常: {ex.Message}"); }
+                }
+                Debug.WriteLine("[Capture] WGC 停止等待帧锁超时：跳过本次资源释放，已关闭句柄入口");
+                return;
+            }
+
+            GraphicsCaptureItem? item;
+            Direct3D11CaptureFramePool? pool;
+            GraphicsCaptureSession? session;
+            Mat? latestFrame;
+            Texture2D? stagingTexture;
+            IDirect3DDevice? d3dDevice;
             try
             {
                 IsCapturing = false;
-                _hWnd = 0;
+                Interlocked.Exchange(ref _hWnd, 0);
                 _frameTimer.Reset();
                 _lastContentTickMs = 0;
                 _lastFrameEventTickMs = 0;
                 _readFailureCount = 0;
 
-                if (_captureItem != null)
-                    _captureItem.Closed -= CaptureItemOnClosed;
-                if (_captureFramePool != null)
-                    _captureFramePool.FrameArrived -= OnFrameArrived;
-
-                _captureSession?.Dispose();
-                _captureSession = null;
-                _captureFramePool?.Dispose();
-                _captureFramePool = null;
+                // 锁内只把会话字段摘到局部变量并置空；取消订阅与 WinRT/D3D 释放统一放在锁外执行。
+                // 帧回调线程取的是同一把写锁，持锁 Dispose 会形成“释放等回调退出、回调等锁”的死锁。
+                item = _captureItem;
+                pool = _captureFramePool;
+                session = _captureSession;
+                latestFrame = _latestFrame;
+                stagingTexture = _stagingTexture;
+                d3dDevice = _d3dDevice;
                 _captureItem = null;
-                _latestFrame?.Dispose();
+                _captureFramePool = null;
+                _captureSession = null;
                 _latestFrame = null;
-                _stagingTexture?.Dispose();
                 _stagingTexture = null;
-                // 只释放 IDirect3DDevice 包装（COM 引用），原生设备在 Direct3D11Helper 内静态共享，不销毁
-                _d3dDevice?.Dispose();
                 _d3dDevice = null;
             }
             finally
             {
                 _frameAccessLock.ExitWriteLock();
             }
+
+            if (item != null)
+            {
+                try { item.Closed -= CaptureItemOnClosed; }
+                catch (Exception ex) { Debug.WriteLine($"[Capture] WGC 取消窗口关闭订阅异常: {ex.Message}"); }
+            }
+            if (pool != null)
+            {
+                try { pool.FrameArrived -= OnFrameArrived; }
+                catch (Exception ex) { Debug.WriteLine($"[Capture] WGC 取消帧事件订阅异常: {ex.Message}"); }
+            }
+            ReleaseQuietly(session, "捕获会话");
+            ReleaseQuietly(pool, "帧池");
+            ReleaseQuietly(latestFrame, "最新帧");
+            ReleaseQuietly(stagingTexture, "回读纹理");
+            ReleaseQuietly(d3dDevice, "D3D 设备包装");
+        }
+
+        private static void ReleaseQuietly(IDisposable? resource, string name)
+        {
+            if (resource == null) return;
+            try { resource.Dispose(); }
+            catch (Exception ex) { Debug.WriteLine($"[Capture] WGC 释放{name}异常: {ex.Message}"); }
         }
 
         private void CaptureItemOnClosed(GraphicsCaptureItem sender, object args)

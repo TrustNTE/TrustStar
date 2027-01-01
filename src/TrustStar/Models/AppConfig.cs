@@ -6,6 +6,9 @@ namespace TrustStar.Models
         /// <summary>上次选择的抓包网卡名称（Npcap 设备名）。</summary>
         public string? SelectedDeviceName { get; set; }
 
+        /// <summary>自动识别承载游戏流量的抓包网卡：开启后自动在物理网卡、梯子虚拟网卡与系统代理回环之间切换。</summary>
+        public bool AutoSelectCaptureDevice { get; set; }
+
         /// <summary>“不再提示”忽略到的版本：远端版本不高于该版本时，启动自动检查不再弹窗。</summary>
         public string? NotShowNewVersionNoticeEndVersion { get; set; }
 
@@ -112,6 +115,9 @@ namespace TrustStar.Models
 
         /// <summary>换场景自动清空：切换地图/副本/分线（识别到新的场景服）时清空战斗统计并重新计算，默认开启。</summary>
         public bool DpsResetOnSceneChange { get; set; } = true;
+
+        /// <summary>伤害数字使用中文单位（万/亿）：开启后排行与时间曲线显示中文单位，关闭时使用 M/K 紧凑单位。</summary>
+        public bool UseChineseDamageUnits { get; set; }
 
         // ───────────── 伤害排行显示设置 ─────────────
 

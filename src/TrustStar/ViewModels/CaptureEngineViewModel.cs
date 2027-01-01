@@ -1,4 +1,6 @@
 using System.Collections.ObjectModel;
+using System.ComponentModel;
+using System.Diagnostics;
 using System.Windows;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
@@ -23,6 +25,8 @@ namespace TrustStar.ViewModels
     public partial class CaptureEngineViewModel : ObservableObject, IDisposable
     {
         private const int PipShowDelayMs = 500;
+        // 等待截图引擎停止收尾的上限，略大于引擎侧看门狗（5 秒），保证看门狗强制恢复后还能补一次启动
+        private const int StopRetryTimeoutMs = 6000;
 
         private readonly IConfigService _config;
         private readonly ILogService _log;
@@ -33,10 +37,15 @@ namespace TrustStar.ViewModels
         private readonly IGameAutoStartService _autoStart;
         private readonly IWeGameAutoStartService _weGameAutoStart;
         private readonly IDpsEngine _dps;
+        private readonly ICaptureDeviceAutoMode _autoDeviceMode;
         private readonly IPlayerStateService _playerState;
         private readonly IChildSessionService _childSession;
         private string? _capturingDeviceName;
         private CancellationTokenSource? _autoStartCts;
+        // 停止收尾期间点了启动：非空表示已登记“收尾完成后自动补启动”，用户主动停止或取消自动启动时取消
+        private volatile CancellationTokenSource? _startRetryCts;
+        // 同一次启动流程只弹一次 Npcap 缺失引导，避免自动启动链路重复弹窗
+        private bool _npcapPromptConsumed;
 
         private bool _isInitializing = true;
         private int _frameCount;
@@ -64,6 +73,7 @@ namespace TrustStar.ViewModels
         [ObservableProperty] private string _triggerInterval = "50";
         [ObservableProperty] private bool _isCaptureExpanderExpanded;
         [ObservableProperty] private CaptureDeviceInfo? _selectedDevice;
+        [ObservableProperty] private bool _autoSelectCaptureDevice;
         [ObservableProperty] private string _selectedCaptureWithEngine = "启用";
         [ObservableProperty] private bool _isPacketCapturing;
         [ObservableProperty] private string _captureStatusText = "未抓包";
@@ -92,7 +102,7 @@ namespace TrustStar.ViewModels
         public CaptureEngineViewModel(IConfigService config, ILogService log, IDialogService dialog,
             IWindowService windows, ICaptureEngineService capture, IGameLauncherService launcher,
             IGameAutoStartService autoStart, IWeGameAutoStartService weGameAutoStart, IDpsEngine dps,
-            IPlayerStateService playerState, IChildSessionService childSession)
+            ICaptureDeviceAutoMode autoDeviceMode, IPlayerStateService playerState, IChildSessionService childSession)
         {
             _config = config;
             _log = log;
@@ -103,6 +113,7 @@ namespace TrustStar.ViewModels
             _autoStart = autoStart;
             _weGameAutoStart = weGameAutoStart;
             _dps = dps;
+            _autoDeviceMode = autoDeviceMode;
             _playerState = playerState;
             _childSession = childSession;
 
@@ -121,6 +132,8 @@ namespace TrustStar.ViewModels
             IsPipEnabled = c.PipEnabled;
             SelectedPipPositionIndex = Math.Clamp(c.PipPosition, 0, 3);
             SelectedCaptureWithEngine = c.StartCaptureWithEngine ? "启用" : "禁用";
+            AutoSelectCaptureDevice = c.AutoSelectCaptureDevice;
+            _autoDeviceMode.AutoSelectDevice = c.AutoSelectCaptureDevice;
             RefreshDevices();
 
             _capture.UpdateCaptureMode(SelectedCaptureMode);
@@ -128,6 +141,8 @@ namespace TrustStar.ViewModels
             _capture.FrameCaptured += OnFrameCaptured;
             _capture.StateChanged += OnCaptureStateChanged;
             _dps.StateChanged += OnDpsStateChanged;
+            _autoDeviceMode.ActiveDeviceChanged += OnActiveCaptureDeviceChanged;
+            _config.Changed += OnConfigChanged;
 
             _fpsTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
             _fpsTimer.Tick += OnFpsTimerTick;
@@ -141,9 +156,19 @@ namespace TrustStar.ViewModels
             if (_dps.IsCapturing)
             {
                 IsPacketCapturing = true;
-                _capturingDeviceName = SelectedDevice?.Name;
-                CaptureStatusText = $"抓包中：{SelectedDevice?.Description ?? "已连接"}";
+                _capturingDeviceName = _autoDeviceMode.ActiveDeviceName ?? SelectedDevice?.Name;
+                CaptureStatusText = FormatCaptureStatus(_autoDeviceMode.ActiveDeviceDescription ?? SelectedDevice?.Description ?? "已连接");
             }
+        }
+
+        /// <summary>自动识别抓包网卡：开启后由抓包引擎自动在物理网卡、梯子虚拟网卡与系统代理回环之间切换。</summary>
+        partial void OnAutoSelectCaptureDeviceChanged(bool value)
+        {
+            if (_isInitializing) return;
+            if (_config.Current.AutoSelectCaptureDevice == value) return;
+            _config.Current.AutoSelectCaptureDevice = value;
+            _config.Save();
+            _autoDeviceMode.AutoSelectDevice = value;
         }
 
         partial void OnSelectedCaptureModeChanged(string value)
@@ -152,6 +177,7 @@ namespace TrustStar.ViewModels
             _config.Current.CaptureMode = value;
             _config.Save();
             _capture.UpdateCaptureMode(value);
+            if (IsRunning) SetRunningStatus();
 
             string normalized = ScreenCapturer.NormalizeMode(value);
             if (normalized is "BitBlt" or "DWM")
@@ -162,6 +188,31 @@ namespace TrustStar.ViewModels
                 else
                     _log.LogCapture("[截图引擎] 写入 Win11 窗口优化兼容项失败（权限/注册表异常），BitBlt/DWM 可能只截到第一帧，建议改用 ① WGC");
             }
+        }
+
+        /// <summary>
+        /// 配置保存后同步启动页「截图引擎选择」：设置页切换「抓帧方式」（GPU → ① WGC / CPU → ② PrintWindow）
+        /// 或其他入口改动截图引擎时，下拉框跟随更新；这里不反写配置，也不重复应用引擎。
+        /// </summary>
+        private void OnConfigChanged()
+        {
+            var dispatcher = Application.Current?.Dispatcher;
+            if (dispatcher == null) return;
+            if (dispatcher.CheckAccess()) SyncCaptureModeFromConfig();
+            else dispatcher.BeginInvoke(new Action(SyncCaptureModeFromConfig));
+        }
+
+        private void SyncCaptureModeFromConfig()
+        {
+            string mode = ScreenCapturer.ModeDisplayName(_config.Current.CaptureMode);
+            if (string.Equals(SelectedCaptureMode, mode, StringComparison.Ordinal)) return;
+
+            bool wasInitializing = _isInitializing;
+            _isInitializing = true;
+            try { SelectedCaptureMode = mode; }
+            finally { _isInitializing = wasInitializing; }
+            // 设置页切换抓帧方式时引擎由设置页直接热切换，这里同步下拉后刷新运行状态栏里的引擎名称
+            if (IsRunning) SetRunningStatus();
         }
 
         partial void OnSelectedMouseDriveChanged(string value)
@@ -291,7 +342,11 @@ namespace TrustStar.ViewModels
             _log.LogInfo($"[设置] 同时启用抓包工具：{(enabled ? "开启" : "关闭")}");
 
             if (!IsToggleActive) return;
-            if (enabled) { if (!IsPacketCapturing) StartPacketCapture(); }
+            if (enabled)
+            {
+                _npcapPromptConsumed = false;
+                if (!IsPacketCapturing) StartPacketCapture();
+            }
             else if (IsPacketCapturing) StopPacketCapture();
         }
 
@@ -317,6 +372,17 @@ namespace TrustStar.ViewModels
 
         private void StartPacketCapture()
         {
+            if (!NpcapDetector.IsInstalled())
+            {
+                IsPacketCapturing = false;
+                CaptureStatusText = "未抓包（未安装 Npcap）";
+                if (_npcapPromptConsumed) return;
+                _npcapPromptConsumed = true;
+                _log.LogWarning("[DPS] 未检测到 Npcap 抓包驱动，无法开启抓包。");
+                ShowNpcapMissingDialog();
+                return;
+            }
+
             if (Devices.Count == 0) RefreshDevices();
             if (SelectedDevice == null)
             {
@@ -330,11 +396,11 @@ namespace TrustStar.ViewModels
                 _dps.DummyTimerSeconds = _config.Current.DummyTimerSeconds;
                 _dps.DummyTimerEnabled = _config.Current.DummyTimerEnabled;
                 _dps.Start(SelectedDevice.Name);
-                _capturingDeviceName = SelectedDevice.Name;
+                _capturingDeviceName = _autoDeviceMode.ActiveDeviceName ?? SelectedDevice.Name;
                 IsPacketCapturing = true;
                 _config.Current.SelectedDeviceName = SelectedDevice.Name;
                 _config.Save();
-                CaptureStatusText = $"抓包中：{SelectedDevice.Description}";
+                CaptureStatusText = FormatCaptureStatus(_autoDeviceMode.ActiveDeviceDescription ?? SelectedDevice.Description);
             }
             catch (Exception ex)
             {
@@ -343,6 +409,33 @@ namespace TrustStar.ViewModels
                 CaptureStatusText = "未抓包";
                 _log.LogError($"[DPS] 启动抓包失败：{ex.Message}");
                 _dialog.ShowError("启动抓包失败", ex.Message);
+            }
+        }
+
+        private void ShowNpcapMissingDialog()
+        {
+            var dispatcher = Application.Current?.Dispatcher;
+            if (dispatcher == null) return;
+            if (!dispatcher.CheckAccess())
+            {
+                dispatcher.BeginInvoke(new Action(ShowNpcapMissingDialog));
+                return;
+            }
+
+            bool openDownload = UiMessageBox.Confirm(
+                "缺少 Npcap 抓包驱动",
+                "未检测到 Npcap，DPS 抓包无法开启。\n是否前往官网下载？安装时请勾选「WinPcap API 兼容模式」。",
+                "前往下载", "暂不");
+            if (!openDownload) return;
+
+            try
+            {
+                Process.Start(new ProcessStartInfo(NpcapDetector.DownloadUrl) { UseShellExecute = true });
+            }
+            catch (Exception ex) when (ex is Win32Exception or InvalidOperationException or ObjectDisposedException)
+            {
+                _log.LogWarning($"[DPS] 打开 Npcap 下载页失败：{ex.Message}");
+                UiMessageBox.Error("无法打开下载页", "请手动访问 https://npcap.com/#download 下载安装 Npcap。");
             }
         }
 
@@ -401,7 +494,35 @@ namespace TrustStar.ViewModels
                         CaptureStatusText = "未抓包";
                     }
                 }
+                if (capturing) SyncCaptureStatusFromActiveDevice();
             }));
+        }
+
+        private void OnActiveCaptureDeviceChanged()
+        {
+            var dispatcher = Application.Current?.Dispatcher;
+            if (dispatcher == null) return;
+            void Apply()
+            {
+                if (_dps.IsCapturing) SyncCaptureStatusFromActiveDevice();
+            }
+            if (dispatcher.CheckAccess()) Apply();
+            else dispatcher.BeginInvoke(new Action(Apply));
+        }
+
+        private void SyncCaptureStatusFromActiveDevice()
+        {
+            string? description = _autoDeviceMode.ActiveDeviceDescription;
+            if (string.IsNullOrWhiteSpace(description)) return;
+            _capturingDeviceName = _autoDeviceMode.ActiveDeviceName;
+            CaptureStatusText = FormatCaptureStatus(description);
+        }
+
+        private string FormatCaptureStatus(string description)
+        {
+            return _autoDeviceMode.AutoSelectDevice
+                ? $"抓包中：{description}（自动）"
+                : $"抓包中：{description}";
         }
 
         partial void OnShowPreviewWindowChanged(bool value)
@@ -450,6 +571,7 @@ namespace TrustStar.ViewModels
                 return;
             }
 
+            _npcapPromptConsumed = false;
             _config.Save();
 
             if (!_config.Current.StartGameTogether)
@@ -509,6 +631,8 @@ namespace TrustStar.ViewModels
 
         private void StopCaptureAndPacket()
         {
+            // 用户主动停止：撤销可能还在等待的“停止收尾后自动补启动”，避免停止后又被自动拉起
+            CancelPendingStartRetry();
             var captureWasRunning = _capture.IsRunning;
             StopPacketCapture();
             _capture.Stop();
@@ -580,18 +704,111 @@ namespace TrustStar.ViewModels
             _log.LogDebug($"[自动启动] StartCaptureNow：截图启动成功={started}");
             if (started)
             {
-                IsRunning = true;
-                SetRunningStatus();
-                UpdatePreviewDemand();
+                ApplyCaptureStarted();
+                return;
+            }
 
-                // 启动截图器时顺带开启网卡抓包
-                if (SelectedCaptureWithEngine == "启用" && !IsPacketCapturing) StartPacketCapture();
-            }
-            else
+            IsRunning = false;
+            if (_capture.IsStopping)
             {
-                IsRunning = false;
-                StatusText = "未找到游戏窗口：请先打开《星痕共鸣》";
+                // 引擎还在停止收尾：不算失败，登记一次“收尾结束后自动补启动”，并给出与原因一致的提示
+                if (_startRetryCts == null)
+                {
+                    var retryCts = new CancellationTokenSource();
+                    _startRetryCts = retryCts;
+                    StatusText = "截图引擎正在停止收尾，稍候自动启动…";
+                    _log.LogDebug("[自动启动] 截图引擎上一次停止仍在收尾，已登记停止收尾完成后自动重试启动");
+                    _ = RetryStartAfterStopAsync(retryCts);
+                }
+                return;
             }
+            StatusText = "未找到游戏窗口：请先打开《星痕共鸣》";
+        }
+
+        /// <summary>截图引擎启动成功后的统一状态同步：运行标志、状态栏、预览需求与顺带抓包。</summary>
+        private void ApplyCaptureStarted()
+        {
+            IsRunning = true;
+            SetRunningStatus();
+            UpdatePreviewDemand();
+
+            // 启动截图器时顺带开启网卡抓包
+            if (SelectedCaptureWithEngine == "启用" && !IsPacketCapturing) StartPacketCapture();
+        }
+
+        /// <summary>取消已登记的“停止收尾后自动补启动”（用户主动停止或取消自动启动时调用）。</summary>
+        private void CancelPendingStartRetry()
+        {
+            var cts = _startRetryCts;
+            if (cts == null) return;
+            _startRetryCts = null;
+            try { cts.Cancel(); }
+            catch (ObjectDisposedException) { /* 重试任务已结束并释放了令牌，无需再取消 */ }
+            catch (Exception ex) { _log.LogDebug($"[自动启动] 取消停止收尾重试异常：{ex.Message}"); }
+        }
+
+        /// <summary>等待截图引擎停止收尾结束后自动补一次启动；令牌被取消时静默放弃，不覆盖用户手动操作后的界面状态。</summary>
+        private async Task RetryStartAfterStopAsync(CancellationTokenSource retryCts)
+        {
+            try
+            {
+                bool stopped = await _capture.WaitForStopCompletedAsync(StopRetryTimeoutMs).ConfigureAwait(false);
+                if (retryCts.IsCancellationRequested) return;
+
+                if (!stopped)
+                {
+                    _log.LogWarning($"[自动启动] 等待截图引擎停止收尾超时（{StopRetryTimeoutMs}ms），自动重试启动取消");
+                    await InvokeOnUiAsync(() =>
+                    {
+                        if (retryCts.IsCancellationRequested) return;
+                        StatusText = "截图引擎停止收尾超时，请稍后再点击启动";
+                    }).ConfigureAwait(false);
+                    return;
+                }
+
+                await InvokeOnUiAsync(() =>
+                {
+                    if (retryCts.IsCancellationRequested) return;
+                    if (_capture.IsRunning)
+                    {
+                        // 等待期间已由其他入口启动成功，只需同步界面状态
+                        ApplyCaptureStarted();
+                        return;
+                    }
+                    bool retried = _capture.Start();
+                    _log.LogDebug($"[自动启动] 停止收尾完成，自动重试启动截图：成功={retried}");
+                    if (retried)
+                    {
+                        ApplyCaptureStarted();
+                        return;
+                    }
+                    IsRunning = false;
+                    StatusText = _capture.IsStopping
+                        ? "截图引擎仍在停止收尾，请稍后再点击启动"
+                        : "未找到游戏窗口：请先打开《星痕共鸣》";
+                }).ConfigureAwait(false);
+            }
+            catch (Exception ex)
+            {
+                _log.LogError($"[自动启动] 停止收尾完成后自动重试启动异常：{ex.Message}");
+            }
+            finally
+            {
+                if (ReferenceEquals(_startRetryCts, retryCts)) _startRetryCts = null;
+                retryCts.Dispose();
+            }
+        }
+
+        /// <summary>把动作切回 UI 线程执行；没有界面线程时直接在当前线程执行。</summary>
+        private static Task InvokeOnUiAsync(Action action)
+        {
+            var dispatcher = Application.Current?.Dispatcher;
+            if (dispatcher == null || dispatcher.HasShutdownStarted || dispatcher.CheckAccess())
+            {
+                action();
+                return Task.CompletedTask;
+            }
+            return dispatcher.InvokeAsync(action).Task;
         }
 
         /// <summary>
@@ -678,6 +895,9 @@ namespace TrustStar.ViewModels
                     _log.LogWarning($"[自动启动] 自动启动流程异常：{ex.Message}");
                 }
 
+                // 自动启动被上一轮流程占用而跳过时，不能提示“请手动进入游戏后再点启动”，要说明真实原因
+                if (!ready && _autoStart.LastRunSkippedBusy)
+                    failStatus = "未完成自动启动：上一轮检测流程仍在收尾，请稍后重试";
                 _log.LogDebug($"[自动启动] 后台流程结束：ready={ready} failStatus=\"{failStatus}\"，准备回 UI 线程收尾");
 
                 if (Application.Current == null || Application.Current.Dispatcher.HasShutdownStarted)
@@ -760,6 +980,7 @@ namespace TrustStar.ViewModels
 
         private void CancelAutoStart()
         {
+            CancelPendingStartRetry();
             var cts = _autoStartCts;
             if (cts == null) return;
             _autoStartCts = null;
@@ -883,6 +1104,7 @@ namespace TrustStar.ViewModels
 
         public void Dispose()
         {
+            CancelPendingStartRetry();
             var cts = _autoStartCts;
             _autoStartCts = null;
             if (cts != null)
@@ -892,6 +1114,8 @@ namespace TrustStar.ViewModels
             _capture.FrameCaptured -= OnFrameCaptured;
             _capture.StateChanged -= OnCaptureStateChanged;
             _dps.StateChanged -= OnDpsStateChanged;
+            _autoDeviceMode.ActiveDeviceChanged -= OnActiveCaptureDeviceChanged;
+            _config.Changed -= OnConfigChanged;
             StopPacketCapture();
             _fpsTimer.Stop();
             _fpsTimer.Tick -= OnFpsTimerTick;

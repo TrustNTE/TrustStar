@@ -59,6 +59,9 @@ namespace TrustStar.Views.Windows
         private double _dragStartXDip;
         private double _dragStartYDip;
 
+        // 下一次布局完成后的尺寸刷新是否已排队（多次 RefreshPlacement 合并为一次）
+        private bool _placementRefreshPending;
+
         public DraggableOverlayWindow(IGameWindowBindingService binding, ILogService log)
         {
             _binding = binding;
@@ -121,10 +124,31 @@ namespace TrustStar.Views.Windows
             RunOnUi(() => { if (_wantsVisible) ApplyBounds(force: true); });
         }
 
-        /// <summary>内容尺寸变化后调用：重新测量并更新卡片位置与大小（无变化时跳过）。</summary>
+        /// <summary>
+        /// 内容尺寸变化后调用：延迟到本轮布局完成后再重新测量并更新卡片位置与大小（无变化时跳过）。
+        /// 行集合 / 可见性刚变更时立即 Measure 可能仍拿到旧的 DesiredSize，导致新增行被窗口高度裁剪。
+        /// </summary>
         public void RefreshPlacement()
         {
-            RunOnUi(() => { if (_wantsVisible) ApplyBounds(force: false); });
+            RunOnUi(SchedulePlacementRefresh);
+        }
+
+        /// <summary>把尺寸刷新排到 Loaded 优先级：先让 WPF 完成集合与布局更新，再测量真实内容高度。</summary>
+        private void SchedulePlacementRefresh()
+        {
+            if (_disposed || !_wantsVisible || _placementRefreshPending) return;
+            _placementRefreshPending = true;
+            Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(() =>
+            {
+                _placementRefreshPending = false;
+                if (_disposed || !_wantsVisible) return;
+                if (_content != null)
+                {
+                    _content.InvalidateMeasure();
+                    _content.UpdateLayout();
+                }
+                ApplyBounds(force: false);
+            }));
         }
 
         /// <summary>请求显示遮罩；游戏窗口未绑定/不可见时保持隐藏，绑定恢复后由事件自动显示。</summary>

@@ -1,18 +1,21 @@
 using System.Diagnostics;
+using System.Windows;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using TrustStar.Helpers;
 using TrustStar.Models;
 using TrustStar.Models.Fonts;
+using TrustStar.Services.Capture;
 using TrustStar.Services.Interfaces;
 
 namespace TrustStar.ViewModels
 {
-    public partial class SettingsViewModel : ObservableObject
+    public partial class SettingsViewModel : ObservableObject, IDisposable
     {
         private readonly IConfigService _config;
         private readonly ILogService _log;
         private readonly IDpsEngine _engine;
+        private readonly ICaptureEngineService _capture;
         private readonly IWindowService _windows;
         private readonly IStartupService _startup;
         private readonly IFontService _font;
@@ -28,8 +31,10 @@ namespace TrustStar.ViewModels
             AppConfig.RealtimeNotForegroundActivate,
             AppConfig.RealtimeNotForegroundPause
         };
+        public string[] CaptureFrameBackendOptions { get; } = ScreenCapturer.FrameBackendOptions;
 
         [ObservableProperty] private string _appTheme = "深色";
+        [ObservableProperty] private string _selectedCaptureFrameBackend = ScreenCapturer.FrameBackendGpu;
         [ObservableProperty] private bool _isAutoStartEnabled;
         [ObservableProperty] private bool _exitToTray;
         [ObservableProperty] private bool _autoStartCaptureOnProgramStart;
@@ -54,6 +59,7 @@ namespace TrustStar.ViewModels
         [ObservableProperty] private bool _rankingShowFightPoint = true;
         [ObservableProperty] private bool _rankingShowTotalDamage = true;
         [ObservableProperty] private bool _rankingShowDps = true;
+        [ObservableProperty] private bool _useChineseDamageUnits;
 
         // 伤害排行各列宽度/间隔权重（拖动即时生效并保存）
         [ObservableProperty] private double _rankingColIndexWeight = AppConfig.DefaultRankingColIndexWeight;
@@ -88,6 +94,7 @@ namespace TrustStar.ViewModels
             IConfigService config,
             ILogService log,
             IDpsEngine engine,
+            ICaptureEngineService capture,
             IWindowService windows,
             IStartupService startup,
             IFontService font,
@@ -98,6 +105,7 @@ namespace TrustStar.ViewModels
             _config = config;
             _log = log;
             _engine = engine;
+            _capture = capture;
             _windows = windows;
             _startup = startup;
             _font = font;
@@ -105,7 +113,10 @@ namespace TrustStar.ViewModels
             _dialog = dialog;
             _update = update;
             LoadFromConfig();
+            _config.Changed += OnConfigChanged;
         }
+
+        public void Dispose() => _config.Changed -= OnConfigChanged;
 
         private void LoadFromConfig()
         {
@@ -125,6 +136,7 @@ namespace TrustStar.ViewModels
             UpdateDummyHint();
 
             AppTheme = c.AppTheme;
+            SelectedCaptureFrameBackend = ScreenCapturer.FrameBackendDisplayName(c.CaptureMode);
             RankingBackgroundOpacity = c.RankingBackgroundOpacity;
             RankingDataOpacity = c.RankingDataOpacity;
             RankingShowName = c.RankingShowName;
@@ -137,6 +149,7 @@ namespace TrustStar.ViewModels
             RankingShowFightPoint = c.RankingShowFightPoint;
             RankingShowTotalDamage = c.RankingShowTotalDamage;
             RankingShowDps = c.RankingShowDps;
+            UseChineseDamageUnits = c.UseChineseDamageUnits;
             RankingColIndexWeight = c.RankingColIndexWeight;
             RankingColNameWeight = c.RankingColNameWeight;
             RankingColUidWeight = c.RankingColUidWeight;
@@ -236,6 +249,14 @@ namespace TrustStar.ViewModels
             _config.Current.SelfOnlyMode = value;
             _config.Save();
             _log.Log($"[设置] 只看自己已{(value ? "开启" : "关闭")}");
+        }
+
+        partial void OnUseChineseDamageUnitsChanged(bool value)
+        {
+            if (_isInitializing) return;
+            _config.Current.UseChineseDamageUnits = value;
+            _config.Save();
+            SaveStatusText = $"伤害数字显示：{(value ? "中文（万/亿）" : "M/K 紧凑")}（已实时应用）";
         }
 
         partial void OnRankingBackgroundOpacityChanged(double value)
@@ -431,14 +452,16 @@ namespace TrustStar.ViewModels
             _isInitializing = true;
             RankingBackgroundOpacity = 1.0;
             RankingDataOpacity = 1.0;
+            UseChineseDamageUnits = false;
             _isInitializing = false;
 
             var c = _config.Current;
             c.RankingBackgroundOpacity = 1.0;
             c.RankingDataOpacity = 1.0;
+            c.UseChineseDamageUnits = false;
             ApplyDefaultRankingColumnWeights();
             SetAllRankingColumns(true);
-            SaveStatusText = "伤害排行显示已恢复默认（透明度 100% · 全部显示 · 默认列间距）";
+            SaveStatusText = "伤害排行显示已恢复默认（透明度 100% · 全部显示 · 默认列间距 · M/K 紧凑数字）";
         }
 
         private void SetAllRankingColumns(bool visible)
@@ -477,6 +500,48 @@ namespace TrustStar.ViewModels
             _config.Save();
             ThemeHelper.Apply(value);
             _log.Log($"[设置] 软件主题外观已切换为：{value}");
+        }
+
+        partial void OnSelectedCaptureFrameBackendChanged(string value)
+        {
+            if (_isInitializing || string.IsNullOrWhiteSpace(value)) return;
+
+            // GPU → ① WGC；CPU → ② PrintWindow；无法识别的选项回退到 GPU
+            string captureMode = ScreenCapturer.CaptureModeForFrameBackend(value);
+            string normalizedOption = ScreenCapturer.FrameBackendDisplayName(captureMode);
+            if (!string.Equals(normalizedOption, value, StringComparison.Ordinal))
+            {
+                _isInitializing = true;
+                try { SelectedCaptureFrameBackend = normalizedOption; }
+                finally { _isInitializing = false; }
+            }
+
+            _config.Current.CaptureMode = captureMode;
+            _config.Save();
+            _capture.UpdateCaptureMode(captureMode);
+        }
+
+        /// <summary>
+        /// 配置保存后同步「抓帧方式」显示：启动页「截图引擎选择」切换引擎（如 ⑤ DWM 视为 GPU、③ DXGI 视为 CPU）时，
+        /// 设置页下拉跟随更新，但不再反写配置或重复应用引擎。
+        /// </summary>
+        private void OnConfigChanged()
+        {
+            var dispatcher = Application.Current?.Dispatcher;
+            if (dispatcher == null) return;
+            if (dispatcher.CheckAccess()) SyncCaptureFrameBackendFromConfig();
+            else dispatcher.BeginInvoke(new Action(SyncCaptureFrameBackendFromConfig));
+        }
+
+        private void SyncCaptureFrameBackendFromConfig()
+        {
+            string option = ScreenCapturer.FrameBackendDisplayName(_config.Current.CaptureMode);
+            if (string.Equals(SelectedCaptureFrameBackend, option, StringComparison.Ordinal)) return;
+
+            bool wasInitializing = _isInitializing;
+            _isInitializing = true;
+            try { SelectedCaptureFrameBackend = option; }
+            finally { _isInitializing = wasInitializing; }
         }
 
         partial void OnIsAutoStartEnabledChanged(bool value)

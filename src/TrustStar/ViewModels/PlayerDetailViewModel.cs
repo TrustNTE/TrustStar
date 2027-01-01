@@ -15,6 +15,7 @@ namespace TrustStar.ViewModels
 
         private readonly IDpsEngine _engine;
         private readonly ICatalogService _catalog;
+        private readonly IConfigService _config;
         private string _uid = string.Empty;
         private RankingMetric _metric = RankingMetric.Dps;
         private int _rank;
@@ -45,6 +46,7 @@ namespace TrustStar.ViewModels
         [ObservableProperty] private string _metricText3 = "0";
         [ObservableProperty] private string _combatTimeText = "00:00";
         [ObservableProperty] private string _chartSubtitleText = "每秒实时秒伤";
+        [ObservableProperty] private bool _useChineseDamageUnits;
         [ObservableProperty] private bool _isDamageChartVisible = true;
         [ObservableProperty] private string _skillSectionTitle = "技能伤害明细";
         [ObservableProperty] private string _skillSectionHint = "按总伤害排序";
@@ -61,11 +63,30 @@ namespace TrustStar.ViewModels
         public ObservableCollection<DeathDetailRowViewModel> DeathRecords { get; } = new();
         public ObservableCollection<TalentChipViewModel> Talents { get; } = new();
 
-        public PlayerDetailViewModel(IDpsEngine engine, ICatalogService catalog)
+        public PlayerDetailViewModel(IDpsEngine engine, ICatalogService catalog, IConfigService config)
         {
             _engine = engine;
             _catalog = catalog;
+            _config = config;
+            _useChineseDamageUnits = config.Current.UseChineseDamageUnits;
             _engine.StatsUpdated += OnStatsUpdated;
+            _config.Changed += OnConfigChanged;
+        }
+
+        private void OnConfigChanged()
+        {
+            if (_disposed) return;
+            bool useChineseUnits = _config.Current.UseChineseDamageUnits;
+            if (UseChineseDamageUnits == useChineseUnits) return;
+
+            var dispatcher = Application.Current?.Dispatcher;
+            if (dispatcher == null)
+            {
+                UseChineseDamageUnits = useChineseUnits;
+                return;
+            }
+            if (dispatcher.CheckAccess()) UseChineseDamageUnits = useChineseUnits;
+            else dispatcher.BeginInvoke(() => UseChineseDamageUnits = useChineseUnits);
         }
 
         public void Load(PlayerStatData player, RankingMetric metric, int rank)
@@ -254,6 +275,7 @@ namespace TrustStar.ViewModels
             if (_disposed) return;
             _disposed = true;
             _engine.StatsUpdated -= OnStatsUpdated;
+            _config.Changed -= OnConfigChanged;
         }
     }
 }

@@ -112,14 +112,61 @@ namespace TrustStar.Services.Capture
         /// <summary>日志用完整描述，如 "① WGC【游戏窗口可后台】"。</summary>
         public static string DescribeEngine(string? raw) => ModeDisplayName(raw) + ModeBackgroundTag(raw);
 
+        /// <summary>设置页「抓帧方式」下拉的 GPU 选项文案。</summary>
+        public const string FrameBackendGpu = "GPU";
+
+        /// <summary>设置页「抓帧方式」下拉的 CPU 选项文案。</summary>
+        public const string FrameBackendCpu = "CPU";
+
+        /// <summary>设置页「抓帧方式」下拉选项：GPU 使用显卡抓帧，CPU 使用窗口绘制抓帧。</summary>
+        public static readonly string[] FrameBackendOptions = { FrameBackendGpu, FrameBackendCpu };
+
+        /// <summary>
+        /// 判断引擎是否属于 GPU 抓帧路径：WGC 与 DWM 读取显卡合成/共享表面；
+        /// PrintWindow、屏幕直读（③ DXGI）与 BitBlt 走 CPU / GDI 路径。空值或未知值按默认引擎 WGC 处理。
+        /// </summary>
+        public static bool IsGpuEngine(string? raw) => NormalizeMode(raw) is "WGC" or "DWM";
+
+        /// <summary>把当前配置的截图引擎显示名映射为设置页「抓帧方式」选项文案。</summary>
+        public static string FrameBackendDisplayName(string? engineMode) =>
+            IsGpuEngine(engineMode) ? FrameBackendGpu : FrameBackendCpu;
+
+        /// <summary>
+        /// 把设置页「抓帧方式」选项映射为具体截图引擎显示名：
+        /// GPU → ① WGC（默认显卡抓帧），CPU → ② PrintWindow（窗口绘制抓帧，兼容性优先）。
+        /// 空值、空白或无法识别的输入回退到默认的 GPU 引擎，与 <see cref="DefaultMode"/> 保持一致。
+        /// </summary>
+        public static string CaptureModeForFrameBackend(string? backend)
+        {
+            if (string.IsNullOrWhiteSpace(backend)) return ModeDisplayName("WGC");
+            string text = backend.Trim();
+            if (text.Contains("CPU", StringComparison.OrdinalIgnoreCase)) return ModeDisplayName("PrintWindow");
+            if (text.Contains("GPU", StringComparison.OrdinalIgnoreCase)) return ModeDisplayName("WGC");
+            return ModeDisplayName("WGC");
+        }
+
+        /// <summary>当前抓帧模式是否继续使用指定引擎会话；模式为空、未知或与引擎不匹配时返回 false（需要释放该会话）。</summary>
+        public static bool ShouldKeepEngineSession(string? engineKey, string? activeMode) =>
+            !string.IsNullOrWhiteSpace(engineKey) &&
+            string.Equals(engineKey, activeMode, StringComparison.Ordinal);
+
+        /// <summary>
+        /// 释放当前模式不再使用的常驻引擎会话（WGC 帧池 / DWM 表面 / BitBlt 会话），
+        /// 让切走后的旧引擎不再后台空转占用 GPU。调用方需与 <see cref="Capture"/> 使用同一把抓帧锁串行访问。
+        /// </summary>
+        public void ReleaseInactiveEngines(string? mode)
+        {
+            if (!ShouldKeepEngineSession("WGC", mode)) StopWgcEngine();
+            if (!ShouldKeepEngineSession("DWM", mode)) StopDwmEngine();
+            if (!ShouldKeepEngineSession("BitBlt", mode)) StopBitBltSession();
+        }
+
         public Mat? Capture(IntPtr hWnd, string mode)
         {
             try
             {
                 // 切走模式时停掉引擎会话，避免后台空转烧 GPU（WGC 帧池/DWM 表面都常驻）
-                if (mode != "WGC") StopWgcEngine();
-                if (mode != "DWM") StopDwmEngine();
-                if (mode != "BitBlt") StopBitBltSession();
+                ReleaseInactiveEngines(mode);
 
                 Mat? mat = mode switch
                 {

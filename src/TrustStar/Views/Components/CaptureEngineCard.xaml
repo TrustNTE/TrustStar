@@ -113,6 +113,10 @@
                             <ui:SymbolIcon Symbol="ArrowSync24" />
                         </ui:Button.Icon>
                     </ui:Button>
+                    <CheckBox Content="自动网卡"
+                              IsChecked="{Binding AutoSelectCaptureDevice, Mode=TwoWay}"
+                              VerticalAlignment="Center" Margin="0,0,12,0"
+                              ToolTip="自动识别承载游戏流量的网卡（支持物理网卡、梯子 TUN/虚拟网卡与系统代理回环）；开启后抓包中自动切换" />
                     <ComboBox Width="180" ItemsSource="{Binding CaptureWithEngineOptions}"
                               SelectedItem="{Binding SelectedCaptureWithEngine, Mode=TwoWay}" VerticalAlignment="Center" />
                 </StackPanel>

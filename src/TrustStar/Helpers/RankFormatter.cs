@@ -35,7 +35,7 @@ namespace TrustStar.Helpers
 
         public static string FormatNumber(double value) => FormatNumber((long)Math.Round(value));
 
-        /// <summary>紧凑格式：25m / 100K（居右对齐时更接近参考图样式）。</summary>
+        /// <summary>紧凑格式：25m / 100K，适合窄列右对齐展示。</summary>
         public static string FormatCompact(long value)
         {
             if (value >= 1_000_000_000L) return (value / 1_000_000_000.0).ToString("0.##", CultureInfo.InvariantCulture) + "b";
@@ -44,20 +44,23 @@ namespace TrustStar.Helpers
             return value.ToString(CultureInfo.InvariantCulture);
         }
 
-        /// <summary>伤害排行弹窗：M/K 紧凑格式（匹配参考项目 1.44M 风格）。</summary>
+        /// <summary>伤害排行总数值：紧凑模式显示 M/K（如 1.44M），中文模式显示 万/亿。</summary>
+        public static string FormatMetricTotal(long value, bool useChineseUnits)
+            => useChineseUnits ? FormatNumber(value) : FormatCompactUpper(value);
+
+        /// <summary>伤害排行 / 时间曲线的每秒数值：紧凑模式显示 K/S、m/S，中文模式显示 万/秒、亿/秒。</summary>
+        public static string FormatRate(double value, bool useChineseUnits)
+            => useChineseUnits ? FormatNumber(value) + "/秒" : FormatCompactPlain(value) + "/S";
+
+        /// <summary>时间曲线纵轴刻度：紧凑模式保留 k/m，中文模式显示 万/亿。</summary>
+        public static string FormatAxisValue(double value, bool useChineseUnits)
+            => useChineseUnits ? FormatNumber(value) : FormatCompact((long)Math.Round(value));
+
+        /// <summary>伤害排行弹窗：M/K 紧凑格式（如 1.44M）。</summary>
         public static string FormatCompactUpper(long value) => FormatCompact(value).ToUpperInvariant();
 
-        /// <summary>实时 DPS 紧凑值（不带 /S，排行弹窗用 [7.72K] 样式）。</summary>
+        /// <summary>实时速率紧凑值（不带 /S 后缀，供排行与历史列拼接使用）。</summary>
         public static string FormatCompactPlain(double value) => FormatCompact((long)Math.Round(value));
-
-        public static string FormatCompactDps(double value)
-        {
-            long v = (long)Math.Round(value);
-            if (v >= 1_000_000_000L) return (v / 1_000_000_000.0).ToString("0.##", CultureInfo.InvariantCulture) + "B/S";
-            if (v >= 1_000_000L) return (v / 1_000_000.0).ToString("0.##", CultureInfo.InvariantCulture) + "M/S";
-            if (v >= 1_000L) return (v / 1_000.0).ToString("0.#", CultureInfo.InvariantCulture) + "K/S";
-            return v.ToString(CultureInfo.InvariantCulture) + "/S";
-        }
 
         public static string FormatDuration(TimeSpan time)
         {

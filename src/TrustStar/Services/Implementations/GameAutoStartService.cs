@@ -40,7 +40,11 @@ namespace TrustStar.Services.Implementations
         private readonly IRenderContextManager _renderCtx;
         private readonly ICoordinateMapper _coordMapper;
         private readonly ScreenCapturer _screen = new();
-        private int _running;
+        // 单飞闸门：同一时刻只允许一轮自动启动流程占用；上一轮被取消后新点击可等待其收尾并接管
+        private readonly AutoStartFlowGate _flowGate = new();
+        // 上一轮被取消后等待接管的上限，避免旧流程卡死时新点击被无限拖住
+        private const int TakeoverWaitMs = 1500;
+        private volatile bool _lastRunSkippedBusy;
         private long _lastFrameFailLogMs;
         private string _lastViewportLog = string.Empty;
 
@@ -55,15 +59,31 @@ namespace TrustStar.Services.Implementations
             _coordMapper = coordMapper;
         }
 
-        public bool IsRunning => Volatile.Read(ref _running) == 1;
+        public bool IsRunning => _flowGate.IsRunning;
+
+        public bool LastRunSkippedBusy => _lastRunSkippedBusy;
 
         public async Task<bool> RunAsync(bool freshlyLaunched, CancellationToken ct)
         {
-            if (Interlocked.Exchange(ref _running, 1) == 1)
+            AutoStartEnterResult enter = await _flowGate.TryEnterAsync(ct, TakeoverWaitMs).ConfigureAwait(false);
+            if (enter.Outcome == AutoStartEnterOutcome.RejectedRunning)
             {
+                _lastRunSkippedBusy = true;
                 _log.LogWarning("[自动启动] 游戏自动启动流程已在运行，跳过重复触发。");
                 return false;
             }
+            if (enter.Outcome == AutoStartEnterOutcome.RejectedTakeoverTimeout)
+            {
+                _lastRunSkippedBusy = true;
+                _log.LogWarning($"[自动启动] 上一轮自动启动流程已取消但未在 {TakeoverWaitMs}ms 内收尾，跳过本次自动启动。");
+                return false;
+            }
+
+            _lastRunSkippedBusy = false;
+            if (enter.WaitedForPrevious)
+                _log.LogWarning("[自动启动] 上一轮已取消的自动启动流程已结束，本次点击接管执行。");
+            // 后续流程统一使用闸门签发的令牌（已关联调用方传入的 ct），流程退出时由闸门统一释放
+            ct = enter.Token;
 
             try
             {
@@ -136,8 +156,12 @@ namespace TrustStar.Services.Implementations
             }
             finally
             {
-                try { _screen.Release(); } catch { }
-                Volatile.Write(ref _running, 0);
+                // 先标记进入收尾，再释放自动启动自己的截图会话；即使释放抛异常也要走到 CompleteExit 释放闸门占用，
+                // 否则后续所有自动启动都会被当作“已在运行”而永远跳过
+                _flowGate.MarkStopping();
+                try { _screen.Release(); }
+                catch (Exception ex) { _log.LogDebug($"[自动启动] 释放自动启动截图会话异常：{ex.Message}"); }
+                _flowGate.CompleteExit();
             }
         }
 

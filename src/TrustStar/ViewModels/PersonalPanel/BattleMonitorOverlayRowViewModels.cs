@@ -225,6 +225,15 @@ namespace TrustStar.ViewModels.PersonalPanel
         private string _detailText = string.Empty;
 
         [ObservableProperty]
+        private string _stackText = string.Empty;
+
+        [ObservableProperty]
+        private bool _hasStack;
+
+        [ObservableProperty]
+        private bool _hasDetail;
+
+        [ObservableProperty]
         private string _alertText = string.Empty;
 
         [ObservableProperty]
@@ -239,6 +248,9 @@ namespace TrustStar.ViewModels.PersonalPanel
         public void Apply(SeasonMarkOverlayRowData data)
         {
             if (!string.Equals(DetailText, data.DetailText, StringComparison.Ordinal)) DetailText = data.DetailText;
+            if (HasDetail != data.HasDetail) HasDetail = data.HasDetail;
+            if (!string.Equals(StackText, data.StackText, StringComparison.Ordinal)) StackText = data.StackText;
+            if (HasStack != data.HasStack) HasStack = data.HasStack;
             if (!string.Equals(AlertText, data.AlertText, StringComparison.Ordinal)) AlertText = data.AlertText;
             if (IsAlert != data.IsAlert) IsAlert = data.IsAlert;
             if (IsFlashing != data.IsFlashing) IsFlashing = data.IsFlashing;

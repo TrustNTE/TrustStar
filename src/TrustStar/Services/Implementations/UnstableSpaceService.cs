@@ -8,13 +8,11 @@ using TrustStar.Models;
 using TrustStar.Models.AdventureIndex;
 using TrustStar.Models.Ocr;
 using TrustStar.Models.PlayerState;
-using TrustStar.Models.Yiciyuan;
 using TrustStar.Services.AdventureIndex.UnstableSpace;
 using TrustStar.Services.Capture;
 using TrustStar.Services.InputGuard;
 using TrustStar.Services.Interfaces;
 using TrustStar.Services.RealtimeTriggers;
-using TrustStar.Services.Yiciyuan;
 
 namespace TrustStar.Services.Implementations
 {
@@ -26,7 +24,9 @@ namespace TrustStar.Services.Implementations
     /// 2) 卡尼曼试炼 / 镜中的审判按各自线路执行（大师 6 池线路，含第三跳台 + Boss 机关）。
     /// 3) 副本内战斗 / 脱战 / 死亡走抓包（attr 104 战斗状态、attr 11 动作状态），交互目标来自附近实体抓包（attr 10 配置 ID + attr 52 坐标）。
     /// 4) 通关结算、复活、赛季商店购买用模板点击；赛季商店购买按「设置 → 不稳定空间 · 赛季商店购买」的配置执行。
-    /// 说明：镜头绝对朝向由短按 W 的净位移估算（look_at）；跳台按键使用单次前台租约内的连续按键序列（W 全程按住）。
+    /// 5) 普通走位使用连续按键：先从小地图白色扇形识别实时镜头朝向，转向目标方向后按住方向键跑动（不在每步之间松键停顿），
+    ///    长距离满足冲刺提示时按冲刺键加速；跳台前切步行的短按微调仍走 FineMoveToAsync。
+    ///    走位过程中持续检测坠落 / 被传送 / 路线偏移，一旦异常立即松开方向键并中止本段移动，避免角色在悬崖边继续朝外走。
     /// </summary>
     public sealed class UnstableSpaceService : IUnstableSpaceService
     {
@@ -48,8 +48,33 @@ namespace TrustStar.Services.Implementations
 
         private const double UiReferenceWidth = 1920.0;
         private const double UiReferenceHeight = 1080.0;
+        /// <summary>点击进入副本后等待服务端响应；超过该时间仍停在入口且按钮可见时允许重新点击。</summary>
+        private const int EnterClickRetryMs = 1200;
+        /// <summary>取消其它副本后等待弹窗收起的时间，随后立即继续随机。</summary>
+        private const int CancelRetryDelayMs = 200;
         /// <summary>相对鼠标转动镜头的像素/度。</summary>
         private const double MousePixelsPerDegree = 9.6;
+
+        // 连续走位节奏与安全阈值
+        private const int MoveLoopIntervalMs = 50;
+        private const int MoveKeyRefreshMs = 1000;
+        private const int CameraRefreshIntervalMs = 500;
+        private const double CameraCorrectionThresholdDeg = 5.0;
+        private const int SprintCooldownMs = 1000;
+        private const int SprintHoldMs = 500;
+        private const double SprintMinDistance = 5.0;
+        private const double MovePathDeviationLimit = 5.0;
+        private const double TeleportHorizontalThreshold = 8.0;
+        private const double TeleportVerticalThreshold = 2.0;
+        private const int MoveStallTimeoutMs = 6000;
+        private const double MoveStallProgressMeters = 0.05;
+        // 冲刺提示像素（归一化坐标与 BGR 颜色），满足时按住 Rush 键一小段时间触发加速
+        private const double SprintPromptNormX = 0.628;
+        private const double SprintPromptNormY = 0.968;
+        private const int SprintPromptBlue = 0x35;
+        private const int SprintPromptGreen = 0xAE;
+        private const int SprintPromptRed = 0xFF;
+        private const int SprintPromptColorTolerance = 12;
 
         /// <summary>跳台按键序列的单步类型。</summary>
         private enum JumpStepKind
@@ -76,7 +101,6 @@ namespace TrustStar.Services.Implementations
         private readonly IOcrService _ocr;
         private readonly ILogService _log;
         private readonly UnstableSpaceTemplateMatcher _matcher = new();
-        private readonly YiciyuanWalkController _walker;
 
         private readonly object _lifecycleGate = new();
         private readonly object _frameGate = new();
@@ -112,9 +136,10 @@ namespace TrustStar.Services.Implementations
         private long _lastEnterClickAtMs;
         private long _lastFPressAtMs;
 
-        // 镜头朝向估算（look_at 用，短按 W 的净位移求镜头前向）
+        // 镜头朝向缓存（小地图扇形识别；转动镜头后短时间保护，避免读到旋转前的旧画面）
         private bool _cameraYawKnown;
         private double _cameraYawDeg;
+        private long _cameraYawProtectUntilMs;
 
         public AdventureModuleId ModuleId => AdventureModuleId.UnstableSpace;
         public string DisplayName => "不稳定空间";
@@ -147,7 +172,6 @@ namespace TrustStar.Services.Implementations
             _lifecycle = lifecycle ?? throw new ArgumentNullException(nameof(lifecycle));
             _ocr = ocr ?? throw new ArgumentNullException(nameof(ocr));
             _log = log ?? throw new ArgumentNullException(nameof(log));
-            _walker = new YiciyuanWalkController(guard, playerState, log);
             _lifecycle.Register(this);
             _dps.TeamActivityUpdated += OnTeamActivityUpdated;
             _dps.TeamInfoUpdated += OnTeamInfoUpdated;
@@ -172,6 +196,7 @@ namespace TrustStar.Services.Implementations
                 _enteringDungeon = false;
                 _enteringSinceMs = 0;
                 _cameraYawKnown = false;
+                _cameraYawProtectUntilMs = 0;
                 _lastSingleDuoClickMs = 0;
                 _lastEnterClickAtMs = 0;
                 _lastFPressAtMs = 0;
@@ -235,7 +260,6 @@ namespace TrustStar.Services.Implementations
                 _hooked = false;
             }
             try { _capture.SetTriggerDemand(TriggerDemandOwner, false); } catch { }
-            try { _walker.EndWalk(); } catch { }
         }
 
         private void OnTeamActivityUpdated(TeamActivityEvent evt)
@@ -254,9 +278,10 @@ namespace TrustStar.Services.Implementations
                         _enteringSinceMs = Environment.TickCount64;
                     }
                 }
-                else if (evt.State == TeamActivityStateCode.None)
+                else if (evt.State == TeamActivityStateCode.None || evt.State == TeamActivityStateCode.End || evt.State == TeamActivityStateCode.Doing)
                 {
-                    // 回到入口界面后由 RunEntranceAsync 的 8 秒兜底解除进入中标记，这里不直接清
+                    // 匹配结束回到空闲或已进入副本时，允许下一次点击进入副本，避免沿用上一轮的点击冷却
+                    _lastEnterClickAtMs = 0;
                 }
             }
         }
@@ -360,7 +385,13 @@ namespace TrustStar.Services.Implementations
                             await RunDungeonAsync(sceneId, token);
                             continue;
                         }
-                        if (sceneId == 0 && !player.HasSceneInfo) { SetStatus("等待抓包场景信息"); await Task.Delay(500, token); continue; }
+                        // 入口流程只依赖角色坐标；在游戏内中途启动截图时不会补发 SyncSceneInfo，不能等场景属性才按 F
+                        if (!player.HasSceneInfo && !player.HasPosition)
+                        {
+                            SetStatus("等待抓包角色坐标");
+                            await Task.Delay(500, token);
+                            continue;
+                        }
 
                         await RunEntranceAsync(player, token);
                     }
@@ -432,8 +463,11 @@ namespace TrustStar.Services.Implementations
                 {
                     SetStatus($"随机到其它副本（{sceneId}），取消匹配重新随机");
                     if (await ClickTemplateAsync(UnstableSpaceTemplateId.Cancel, 600, token))
+                    {
+                        _lastEnterClickAtMs = 0;
                         _log.Log($"{LogPrefix} 随机到其它副本（{sceneId}），已点击取消");
-                    await Task.Delay(800, token);
+                    }
+                    await Task.Delay(CancelRetryDelayMs, token);
                 }
                 return;
             }
@@ -510,7 +544,7 @@ namespace TrustStar.Services.Implementations
                     if (singleDuo == null)
                     {
                         SetStatus("等待「单人 / 双人」模式选项刷新…");
-                        await Task.Delay(200, token);
+                        await Task.Delay(80, token);
                         return;
                     }
                     if (!UnstableSpaceEntryUi.IsSingleDuoChecked(frame, singleDuo, 1.0))
@@ -525,7 +559,7 @@ namespace TrustStar.Services.Implementations
                                 _log.Log($"{LogPrefix} 已点击「单人 / 双人」复选框");
                             }
                         }
-                        await Task.Delay(150, token);
+                        await Task.Delay(60, token);
                         return;
                     }
                 }
@@ -541,12 +575,12 @@ namespace TrustStar.Services.Implementations
                             : $"{LogPrefix} 已点击进入副本（多人组队 {teamCount}/5）");
                     }
                 }
-                else if (now - _lastEnterClickAtMs > 6000)
+                else if (now - _lastEnterClickAtMs > EnterClickRetryMs)
                 {
-                    // 6 秒还没等到服务端响应（没有切场景/进入中状态），允许重新点击
+                    // 短时间内还没等到服务端响应（没有切场景/进入中状态），允许重新点击
                     _lastEnterClickAtMs = 0;
                 }
-                await Task.Delay(150, token);
+                await Task.Delay(80, token);
                 return;
             }
 
@@ -558,7 +592,7 @@ namespace TrustStar.Services.Implementations
                     _log.Log($"{LogPrefix} 已在入口按 F 打开不稳定空间菜单");
             }
             SetStatus("不稳定空间入口：按 F 打开菜单并选择副本");
-            await Task.Delay(200, token);
+            await Task.Delay(100, token);
         }
 
         private bool IsInEntranceZone(PlayerStateSnapshot player)
@@ -573,23 +607,15 @@ namespace TrustStar.Services.Implementations
         private async Task RunDungeonAsync(int sceneId, CancellationToken token)
         {
             string name = UnstableSpaceRouteMath.SceneName(sceneId);
-            bool cleared;
-            try
-            {
-                cleared = sceneId == UnstableSpaceRouteMath.KanamiaTrialSceneId
-                    ? await RunKanamiaTrialAsync(token)
-                    : await RunMirrorJudgmentAsync(token);
-            }
-            finally
-            {
-                try { _walker.EndWalk(); } catch { }
-            }
+            bool cleared = sceneId == UnstableSpaceRouteMath.KanamiaTrialSceneId
+                ? await RunKanamiaTrialAsync(token)
+                : await RunMirrorJudgmentAsync(token);
 
             if (!cleared)
             {
-                SetStatus($"{name} 流程未完成，等待场景变化后重试");
-                _log.LogWarning($"{LogPrefix} {name}（{sceneId}）流程未完成");
-                await Task.Delay(3000, token);
+                SetStatus($"{name} 流程中断，已停止自动走位，等待离开副本后重试");
+                _log.LogWarning($"{LogPrefix} {name}（{sceneId}）流程未完成，已停止自动走位，等待离开副本");
+                await WaitLeaveDungeonAsync(sceneId, token);
                 return;
             }
 
@@ -796,7 +822,7 @@ namespace TrustStar.Services.Implementations
 
         private async Task<bool> RunMirrorJudgmentAsync(CancellationToken token)
         {
-            await InvestigateAsync(-29.350f, -7.840f, 2000, token);
+            if (!await InvestigateAsync(-29.350f, -7.840f, 2000, token)) return false;
 
             SetStatus("镜中的审判：等待人机往前冲");
             await Task.Delay(4000, token);
@@ -817,7 +843,8 @@ namespace TrustStar.Services.Implementations
                 return false;
             }
             await PressKeyAsync(VkH, 200, token);
-            await PickupSpecialRewardAsync(1207, token);
+            _cameraYawKnown = false;
+            if (!await PickupSpecialRewardAsync(1207, token)) return false;
             await Task.Delay(3000, token);
 
             SetStatus("镜中的审判：第一次跳台");
@@ -882,20 +909,15 @@ namespace TrustStar.Services.Implementations
                 return false;
             }
             await PressKeyAsync(VkH, 200, token);
-            await PickupSpecialRewardAsync(1207, token);
-            return true;
+            _cameraYawKnown = false;
+            return await PickupSpecialRewardAsync(1207, token);
         }
 
         private async Task<bool> ClearMonstersAsync((int AttrId, float X, float Z)[] monsters, CancellationToken token)
         {
             foreach (var monster in monsters)
             {
-                while (!await MoveToAsync(monster.X, monster.Z, 2.0, 90000, token))
-                {
-                    token.ThrowIfCancellationRequested();
-                    if (!IsInDungeon(UnstableSpaceRouteMath.MirrorJudgmentSceneId)) return false;
-                    await Task.Delay(1000, token);
-                }
+                if (!await MoveToAsync(monster.X, monster.Z, 2.0, 90000, token)) return false;
                 while (true)
                 {
                     token.ThrowIfCancellationRequested();
@@ -912,8 +934,9 @@ namespace TrustStar.Services.Implementations
                     if (dummyPositions.Count > 0 && p.HasPosition && NearAny(p.X, p.Z, dummyPositions, 6.0))
                     {
                         var safe = UnstableSpaceRouteMath.FirstClockwiseSafePosition(p.X, p.Z, dummyPositions, 6.0);
-                        if (safe.HasValue)
-                            await MoveToAsync((float)safe.Value.X, (float)safe.Value.Z, 1.0, 30000, token);
+                        if (safe.HasValue
+                            && !await MoveToAsync((float)safe.Value.X, (float)safe.Value.Z, 1.0, 30000, token))
+                            return false;
                     }
                     await Task.Delay(200, token);
                 }
@@ -1021,12 +1044,6 @@ namespace TrustStar.Services.Implementations
             await LookAtAsync(cameraDir, token);
             await Task.Delay(1000, token);
             await LookAtAsync(cameraDir, token);
-            // 释放普通走位占用的租约，同时保留按镜头朝向设定的方向基准
-            if (_cameraYawKnown)
-            {
-                _walker.EndWalk();
-                _walker.SetBasisFromCameraYaw(_cameraYawDeg);
-            }
 
             // 切步行后先后退 1 秒再前进 0.5 秒修正站位，走到精确起点再切回跑步
             await PressKeyAsync(VkRControl, 200, token);
@@ -1120,7 +1137,7 @@ namespace TrustStar.Services.Implementations
                 if (target != null) break;
                 await Task.Delay(150, token);
             }
-            if (target == null) return false;
+            if (target == null) return true;
             if (!await MoveToAsync(target.X, target.Z, 1.5, 20000, token)) return false;
             await Task.Delay(500, token);
             await PressKeyAsync(VkF, 300, token);
@@ -1192,6 +1209,7 @@ namespace TrustStar.Services.Implementations
             var revive = _matcher.Match(frame, UnstableSpaceTemplateId.Revive);
             if (revive != null && ClickLogicalPoint(revive.Center.X, revive.Center.Y, token))
             {
+                _cameraYawKnown = false;
                 _log.Log($"{LogPrefix} 阵亡：已点击复活");
                 await Task.Delay(800, token);
                 return;
@@ -1272,29 +1290,358 @@ namespace TrustStar.Services.Implementations
 
         // ───────────────────────── 移动 / 镜头 ─────────────────────────
 
-        private async Task<bool> MoveToAsync(float x, float z, double tolerance, int timeoutMs, CancellationToken token)
+        /// <summary>
+        /// 连续走位：先从小地图扇形识别镜头朝向并转向目标，再持续按住方向键跑向目标（不再每 220ms 松键停一步）。
+        /// 每轮都会检查坠落 / 被传送 / 路线偏移 / 长时间无进展，异常时立即松键并返回 false，避免在悬崖边继续朝外走。
+        /// </summary>
+        private async Task<bool> MoveToAsync(float x, float z, double tolerance, int timeoutMs, CancellationToken token, double maxPathDeviation = MovePathDeviationLimit)
         {
-            int startScene = _playerState.Current.SceneId;
+            long deadline = Environment.TickCount64 + timeoutMs;
+
+            // 进本加载期间游戏不接收移动输入，先等加载提示消失再开始转向与按键
+            long loadingDeadline = Math.Min(deadline, Environment.TickCount64 + 12000);
+            while (Environment.TickCount64 < loadingDeadline)
+            {
+                token.ThrowIfCancellationRequested();
+                var frame = GrabFrame();
+                if (frame == null || _matcher.Match(frame, UnstableSpaceTemplateId.Loading) == null) break;
+                await Task.Delay(200, token);
+            }
+
+            var first = _playerState.Current;
+            while (!first.HasPosition && Environment.TickCount64 < deadline)
+            {
+                token.ThrowIfCancellationRequested();
+                await Task.Delay(80, token);
+                first = _playerState.Current;
+            }
+            if (!first.HasPosition) return false;
+            int startScene = first.SceneId;
+            if (UnstableSpaceRouteMath.HorizontalDistance(first.X, first.Z, x, z) <= tolerance) return true;
+
+            double targetHeading = UnstableSpaceRouteMath.YawFromDelta(x - first.X, z - first.Z);
+            bool aimed = await AimCameraAtHeadingAsync(targetHeading, token);
+            long aimRetryDeadline = Math.Min(deadline, Environment.TickCount64 + 5000);
+            while (!aimed && Environment.TickCount64 < aimRetryDeadline)
+            {
+                await Task.Delay(250, token);
+                var retryPosition = _playerState.Current;
+                if (!retryPosition.HasPosition) continue;
+                targetHeading = UnstableSpaceRouteMath.YawFromDelta(x - retryPosition.X, z - retryPosition.Z);
+                aimed = await AimCameraAtHeadingAsync(targetHeading, token);
+            }
+            if (!aimed)
+            {
+                _log.LogWarning($"{LogPrefix} 走位中止：无法识别镜头朝向，目标({x:F1},{z:F1})");
+                return false;
+            }
+
+            var start = _playerState.Current;
+            if (!start.HasPosition) return false;
+            float lineStartX = start.X;
+            float lineStartZ = start.Z;
+            float lineStartY = start.Y;
+            double initialDistance = UnstableSpaceRouteMath.HorizontalDistance(start.X, start.Z, x, z);
+            if (initialDistance <= tolerance) return true;
+
+            var hwnd = Hwnd;
+            if (hwnd == IntPtr.Zero)
+            {
+                _log.LogWarning($"{LogPrefix} 走位中止：游戏窗口未就绪，目标({x:F1},{z:F1})");
+                return false;
+            }
+            using var lease = _guard.Acquire(hwnd, token);
+            if (lease == null || !_guard.IsForeground(hwnd))
+            {
+                _log.LogWarning($"{LogPrefix} 走位中止：未取得游戏前台输入，目标({x:F1},{z:F1})");
+                return false;
+            }
+
+            var heldKeys = new List<ushort>(3);
+            var keyDownAtMs = new Dictionary<ushort, long>(3);
+            long lastCameraRefreshMs = 0;
+            long lastLoadingCheckMs = 0;
+            long lastSprintAtMs = 0;
+            long rushReleaseAtMs = 0;
+            long lastProgressAtMs = Environment.TickCount64;
+            double closestDistance = initialDistance;
+            bool hasLastPosition = false;
+            float lastX = 0, lastY = 0, lastZ = 0;
+
+            void PressKey(ushort key, long now)
+            {
+                if (!heldKeys.Contains(key))
+                {
+                    Win32Input.KeyDown(key);
+                    heldKeys.Add(key);
+                }
+                keyDownAtMs[key] = now;
+            }
+
+            void ReleaseKey(ushort key)
+            {
+                if (heldKeys.Remove(key))
+                {
+                    try { Win32Input.KeyUp(key); } catch { }
+                }
+                keyDownAtMs.Remove(key);
+            }
+
+            void ReleaseAllKeys()
+            {
+                for (int i = heldKeys.Count - 1; i >= 0; i--)
+                {
+                    try { Win32Input.KeyUp(heldKeys[i]); } catch { }
+                }
+                heldKeys.Clear();
+                keyDownAtMs.Clear();
+            }
+
+            void SyncMoveKeys(ushort[] desiredKeys, long now)
+            {
+                for (int i = heldKeys.Count - 1; i >= 0; i--)
+                {
+                    ushort key = heldKeys[i];
+                    if (key == VkLShift) continue;
+                    bool wanted = false;
+                    for (int j = 0; j < desiredKeys.Length; j++)
+                        if (desiredKeys[j] == key) { wanted = true; break; }
+                    if (!wanted) ReleaseKey(key);
+                }
+                for (int j = 0; j < desiredKeys.Length; j++)
+                {
+                    ushort key = desiredKeys[j];
+                    if (heldKeys.Contains(key))
+                    {
+                        if (!keyDownAtMs.TryGetValue(key, out long downAt) || now - downAt >= MoveKeyRefreshMs)
+                        {
+                            Win32Input.KeyDown(key);
+                            keyDownAtMs[key] = now;
+                        }
+                    }
+                    else
+                    {
+                        PressKey(key, now);
+                    }
+                }
+            }
+
+            _log.LogDebug($"{LogPrefix} 连续走位开始 目标({x:F1},{z:F1}) 起点({lineStartX:F1},{lineStartZ:F1}) 距离 {initialDistance:F1}m 镜头朝向 {_cameraYawDeg:F0}°");
+            try
+            {
+                while (Environment.TickCount64 < deadline)
+                {
+                    token.ThrowIfCancellationRequested();
+                    long now = Environment.TickCount64;
+
+                    if (rushReleaseAtMs > 0 && now >= rushReleaseAtMs)
+                    {
+                        ReleaseKey(VkLShift);
+                        rushReleaseAtMs = 0;
+                    }
+
+                    if (!_guard.IsForeground(hwnd))
+                    {
+                        ReleaseAllKeys();
+                        lastProgressAtMs = now;
+                        await Task.Delay(80, token);
+                        continue;
+                    }
+
+                    if (_dps.GetSelfCombatSnapshot().IsDead)
+                    {
+                        ReleaseAllKeys();
+                        _log.LogWarning($"{LogPrefix} 走位中止：角色阵亡，目标({x:F1},{z:F1})，剩余 {closestDistance:F1}m");
+                        await TryHandleDeathAsync(token);
+                        return false;
+                    }
+
+                    var p = _playerState.Current;
+                    if (!p.HasPosition)
+                    {
+                        ReleaseAllKeys();
+                        lastProgressAtMs = now;
+                        await Task.Delay(MoveLoopIntervalMs, token);
+                        continue;
+                    }
+                    if (p.HasSceneInfo && startScene > 0 && p.SceneId != startScene) return false;
+
+                    if (hasLastPosition)
+                    {
+                        double jumpDistance = UnstableSpaceRouteMath.HorizontalDistance(lastX, lastZ, p.X, p.Z);
+                        if (jumpDistance > TeleportHorizontalThreshold || Math.Abs(p.Y - lastY) > TeleportVerticalThreshold)
+                        {
+                            _log.LogWarning(
+                                $"{LogPrefix} 走位中止：检测到坠落或被传送，目标({x:F1},{z:F1})，" +
+                                $"位置({lastX:F1},{lastY:F1},{lastZ:F1}) → ({p.X:F1},{p.Y:F1},{p.Z:F1})");
+                            return false;
+                        }
+                    }
+                    if (p.Y < lineStartY - 3.0)
+                    {
+                        _log.LogWarning($"{LogPrefix} 走位中止：角色高度明显下降，目标({x:F1},{z:F1})，当前高度 {p.Y:F1}");
+                        return false;
+                    }
+                    hasLastPosition = true;
+                    lastX = p.X;
+                    lastY = p.Y;
+                    lastZ = p.Z;
+
+                    double dx = x - p.X;
+                    double dz = z - p.Z;
+                    double dist = Math.Sqrt(dx * dx + dz * dz);
+                    if (dist <= tolerance)
+                    {
+                        _log.LogDebug($"{LogPrefix} 连续走位到达 目标({x:F1},{z:F1}) 剩余 {dist:F1}m");
+                        return true;
+                    }
+
+                    double pathDeviation = UnstableSpaceRouteMath.DistancePointToSegment(p.X, p.Z, lineStartX, lineStartZ, x, z);
+                    if (pathDeviation > maxPathDeviation)
+                    {
+                        _log.LogWarning($"{LogPrefix} 走位中止：偏离路线 {pathDeviation:F1}m，目标({x:F1},{z:F1})，当前({p.X:F1},{p.Z:F1})");
+                        return false;
+                    }
+
+                    if (dist < closestDistance - 0.05)
+                    {
+                        closestDistance = dist;
+                        lastProgressAtMs = now;
+                    }
+                    else if (now - lastProgressAtMs >= MoveStallTimeoutMs)
+                    {
+                        _log.LogWarning($"{LogPrefix} 走位中止：{MoveStallTimeoutMs / 1000} 秒没有靠近目标({x:F1},{z:F1})，剩余 {dist:F1}m");
+                        return false;
+                    }
+
+                    if (now - lastLoadingCheckMs >= 350)
+                    {
+                        lastLoadingCheckMs = now;
+                        var loadingFrame = GrabFrame();
+                        if (loadingFrame != null && _matcher.Match(loadingFrame, UnstableSpaceTemplateId.Loading) != null)
+                        {
+                            ReleaseAllKeys();
+                            lastProgressAtMs = Environment.TickCount64;
+                            await Task.Delay(150, token);
+                            continue;
+                        }
+                    }
+
+                    if (now - lastCameraRefreshMs >= CameraRefreshIntervalMs)
+                    {
+                        lastCameraRefreshMs = now;
+                        if (RefreshCameraYawFromFrame())
+                        {
+                            double headingNow = UnstableSpaceRouteMath.YawFromDelta(dx, dz);
+                            double cameraError = UnstableSpaceRouteMath.AngleDelta(headingNow, _cameraYawDeg);
+                            if (Math.Abs(cameraError) >= CameraCorrectionThresholdDeg && _window.IsBound && _window.IsGameForeground)
+                            {
+                                // 跑动过程中可随时修正镜头；方向键保持按下，下一轮按新朝向重新选键
+                                Win32Input.MouseMoveRelative((int)Math.Round(cameraError * MousePixelsPerDegree), 0);
+                                _cameraYawProtectUntilMs = Environment.TickCount64 + 350;
+                                await Task.Delay(80, token);
+                                _cameraYawDeg = UnstableSpaceRouteMath.NormalizeDegrees(headingNow);
+                            }
+                        }
+                    }
+
+                    // 精度要求很高且已接近目标时（如 Boss 机关 0.2m），先松键停稳再做短按微调
+                    if (tolerance < 0.6 && dist <= tolerance + 0.55)
+                    {
+                        ReleaseAllKeys();
+                        await Task.Delay(140, token);
+                        var settled = _playerState.Current;
+                        if (settled.HasPosition && UnstableSpaceRouteMath.HorizontalDistance(settled.X, settled.Z, x, z) <= tolerance)
+                            return true;
+                        return await PreciseAdjustRunAsync(x, z, tolerance, Math.Max(1000, (int)(deadline - Environment.TickCount64)), token);
+                    }
+
+                    double heading = UnstableSpaceRouteMath.YawFromDelta(dx, dz);
+                    ushort[] desiredKeys = SelectMoveKeysByYaw(heading, _cameraYawDeg);
+                    SyncMoveKeys(desiredKeys, now);
+
+                    bool canSprint = now - lastSprintAtMs >= SprintCooldownMs
+                        && rushReleaseAtMs == 0
+                        && dist > SprintMinDistance
+                        && desiredKeys.Length == 1
+                        && desiredKeys[0] == VkW
+                        && IsSprintPromptVisible();
+                    if (canSprint)
+                    {
+                        try
+                        {
+                            Win32Input.KeyDown(VkLShift);
+                            if (!heldKeys.Contains(VkLShift)) heldKeys.Add(VkLShift);
+                            keyDownAtMs[VkLShift] = now;
+                            rushReleaseAtMs = now + SprintHoldMs;
+                            lastSprintAtMs = now;
+                        }
+                        catch { }
+                    }
+
+                    await Task.Delay(MoveLoopIntervalMs, token);
+                }
+
+                _log.LogWarning($"{LogPrefix} 走位超时：目标({x:F1},{z:F1})，剩余 {closestDistance:F1}m");
+                return false;
+            }
+            finally
+            {
+                ReleaseAllKeys();
+            }
+        }
+
+        private static readonly ushort[][] MoveKeySectors =
+        {
+            new[] { VkW },
+            new[] { VkW, VkD },
+            new[] { VkD },
+            new[] { VkS, VkD },
+            new[] { VkS },
+            new[] { VkS, VkA },
+            new[] { VkA },
+            new[] { VkW, VkA },
+        };
+
+        /// <summary>按目标朝向相对镜头朝向的角度差，把移动方向归到相邻 45° 扇区并选 WASD 组合。</summary>
+        private static ushort[] SelectMoveKeysByYaw(double targetHeadingDeg, double cameraYawDeg)
+        {
+            double relative = UnstableSpaceRouteMath.AngleDelta(targetHeadingDeg, cameraYawDeg);
+            int sector = ((int)Math.Round(relative / 45.0)) % 8;
+            if (sector < 0) sector += 8;
+            return MoveKeySectors[sector];
+        }
+
+        /// <summary>高精度到达点（如 Boss 机关）在连续跑动停稳后使用短按脉冲补齐最后几十厘米。</summary>
+        private async Task<bool> PreciseAdjustRunAsync(float targetX, float targetZ, double tolerance, int timeoutMs, CancellationToken token)
+        {
             long deadline = Environment.TickCount64 + timeoutMs;
             while (Environment.TickCount64 < deadline)
             {
                 token.ThrowIfCancellationRequested();
-                if (_dps.GetSelfCombatSnapshot().IsDead)
-                {
-                    await TryHandleDeathAsync(token);
-                    continue;
-                }
                 var p = _playerState.Current;
-                if (!p.HasPosition) { await Task.Delay(60, token); continue; }
-                if (p.HasSceneInfo && startScene > 0 && p.SceneId != startScene) return false;
-                if (UnstableSpaceRouteMath.HorizontalDistance(p.X, p.Z, x, z) <= tolerance) return true;
-                var hwnd = Hwnd;
-                if (hwnd == IntPtr.Zero) { await Task.Delay(100, token); continue; }
-                if (!_walker.TryStepToward($"US:{x:F1},{z:F1}", new WorldPoint(x, 0f, z), hwnd, token))
-                    await Task.Delay(60, token);
+                if (!p.HasPosition) { await Task.Delay(50, token); continue; }
+                double dx = targetX - p.X;
+                double dz = targetZ - p.Z;
+                double dist = Math.Sqrt(dx * dx + dz * dz);
+                if (dist <= tolerance) return true;
+
+                RefreshCameraYawFromFrame();
+                double heading = UnstableSpaceRouteMath.YawFromDelta(dx, dz);
+                double headingError = UnstableSpaceRouteMath.AngleDelta(heading, _cameraYawDeg);
+                if (Math.Abs(headingError) >= 1.5)
+                {
+                    if (!await RotateCameraByAsync(headingError, token)) return false;
+                    _cameraYawDeg = UnstableSpaceRouteMath.NormalizeDegrees(heading);
+                }
+                ushort[] keys = SelectMoveKeysByYaw(heading, _cameraYawDeg);
+                // 跑步速度按约 4.8 m/s 估算，单次脉冲不超过 140ms，靠近目标后按剩余距离收短
+                int holdMs = (int)Math.Clamp(dist / 4.8 * 1000.0, 25, 140);
+                if (!await HoldKeysAsync(keys, holdMs, token)) return false;
+                await Task.Delay(120, token);
             }
             var last = _playerState.Current;
-            return last.HasPosition && UnstableSpaceRouteMath.HorizontalDistance(last.X, last.Z, x, z) <= tolerance;
+            return last.HasPosition && UnstableSpaceRouteMath.HorizontalDistance(last.X, last.Z, targetX, targetZ) <= tolerance;
         }
 
         /// <summary>
@@ -1360,24 +1707,34 @@ namespace TrustStar.Services.Implementations
 
         private async Task LookAtAsync(double targetYaw, CancellationToken token)
         {
-            if (!_cameraYawKnown)
+            await AimCameraAtHeadingAsync(targetYaw, token);
+        }
+
+        /// <summary>
+        /// 把镜头转到指定绝对朝向（0° = +Z，90° = +X）。优先读取当前画面小地图扇形得到实时镜头朝向，
+        /// 这样自动战斗转过镜头后不会沿用旧朝向，也不必短按 W 探测（避免在平台边缘被探测步带下去）。
+        /// </summary>
+        private async Task<bool> AimCameraAtHeadingAsync(double targetYawDeg, CancellationToken token)
+        {
+            if (!RefreshCameraYawFromFrame() && !_cameraYawKnown)
             {
                 double? estimated = await ProbeCameraYawAsync(token);
                 if (estimated == null)
                 {
-                    _log.LogDebug($"{LogPrefix} 镜头朝向估算失败（角色未移动），跳过 look_at({targetYaw:F0})");
-                    return;
+                    _log.LogDebug($"{LogPrefix} 镜头朝向估算失败（小地图未识别且角色未移动），无法 look_at({targetYawDeg:F0})");
+                    return false;
                 }
                 _cameraYawDeg = estimated.Value;
                 _cameraYawKnown = true;
-                _walker.SetBasisFromCameraYaw(_cameraYawDeg);
             }
-            double delta = UnstableSpaceRouteMath.AngleDelta(targetYaw, _cameraYawDeg);
-            if (await RotateCameraByAsync(delta, token))
+            double delta = UnstableSpaceRouteMath.AngleDelta(targetYawDeg, _cameraYawDeg);
+            if (Math.Abs(delta) >= 0.5)
             {
-                _cameraYawDeg = UnstableSpaceRouteMath.NormalizeDegrees(targetYaw);
-                _walker.SetBasisFromCameraYaw(_cameraYawDeg);
+                if (!await RotateCameraByAsync(delta, token)) return false;
+                _cameraYawDeg = UnstableSpaceRouteMath.NormalizeDegrees(targetYawDeg);
+                _cameraYawKnown = true;
             }
+            return _cameraYawKnown;
         }
 
         private async Task<bool> RotateCameraByAsync(double degrees, CancellationToken token)
@@ -1385,24 +1742,83 @@ namespace TrustStar.Services.Implementations
             if (Math.Abs(degrees) < 0.5) return true;
             if (!_window.IsBound || !_window.IsGameForeground) return false;
             Win32Input.MouseMoveRelative((int)Math.Round(degrees * MousePixelsPerDegree), 0);
-            _walker.EndWalk(); // 镜头转动后 W 的世界方向变了，清掉标定重新探测
+            _cameraYawProtectUntilMs = Environment.TickCount64 + 350;
             await Task.Delay(150, token);
             return true;
         }
 
-        /// <summary>短按 W 取净位移方向估算镜头前向（0° = +Z，90° = +X），用于 look_at。</summary>
+        /// <summary>从最新一帧小地图的白色扇形读取实时镜头朝向；识别成功时更新并返回 true。</summary>
+        private bool RefreshCameraYawFromFrame()
+        {
+            if (Environment.TickCount64 < _cameraYawProtectUntilMs) return false;
+            var frame = GrabFrame();
+            if (frame == null) return false;
+            if (!UnstableSpaceMinimapDirectionDetector.TryDetect(frame, out double detectedYaw)) return false;
+            _cameraYawDeg = detectedYaw;
+            _cameraYawKnown = true;
+            return true;
+        }
+
+        /// <summary>读取技能栏右侧冲刺提示像素（归一化 0.628,0.968，BGR 约 0x35/0xAE/0xFF）。</summary>
+        private bool IsSprintPromptVisible()
+        {
+            lock (_frameGate)
+            {
+                if (_frameBuffer == null || _frameBuffer.Empty() || _frameBuffer.Type() != MatType.CV_8UC3) return false;
+                int px = Math.Clamp((int)Math.Round(_frameBuffer.Width * SprintPromptNormX), 0, _frameBuffer.Width - 1);
+                int py = Math.Clamp((int)Math.Round(_frameBuffer.Height * SprintPromptNormY), 0, _frameBuffer.Height - 1);
+                var pixel = _frameBuffer.At<Vec3b>(py, px);
+                return Math.Abs(pixel.Item0 - SprintPromptBlue) <= SprintPromptColorTolerance
+                    && Math.Abs(pixel.Item1 - SprintPromptGreen) <= SprintPromptColorTolerance
+                    && Math.Abs(pixel.Item2 - SprintPromptRed) <= SprintPromptColorTolerance;
+            }
+        }
+
+        /// <summary>
+        /// 小地图无法识别时的兜底：持续按住 W 直到产生约 0.35m 位移，用实际位移方向估算镜头前向（0° = +Z，90° = +X）。
+        /// 按住期间不松键，避免加载未完成时反复短按造成原地小碎步。
+        /// </summary>
         private async Task<double?> ProbeCameraYawAsync(CancellationToken token)
         {
             var before = _playerState.Current;
             if (!before.HasPosition || !before.HasSceneInfo) return null;
-            if (!await HoldKeysAsync(new[] { VkW }, 260, token)) return null;
-            await Task.Delay(400, token);
-            var after = _playerState.Current;
-            if (!after.HasPosition || after.SceneId != before.SceneId) return null;
-            double dx = after.X - before.X;
-            double dz = after.Z - before.Z;
-            if (Math.Sqrt(dx * dx + dz * dz) < 0.25) return null;
-            return UnstableSpaceRouteMath.YawFromDelta(dx, dz);
+            var hwnd = Hwnd;
+            if (hwnd == IntPtr.Zero) return null;
+            using var lease = _guard.Acquire(hwnd, token);
+            if (lease == null || !_guard.IsForeground(hwnd)) return null;
+
+            bool keyDown = false;
+            try
+            {
+                Win32Input.KeyDown(VkW);
+                keyDown = true;
+                long deadline = Environment.TickCount64 + 2500;
+                while (Environment.TickCount64 < deadline)
+                {
+                    token.ThrowIfCancellationRequested();
+                    await Task.Delay(40, token);
+                    var current = _playerState.Current;
+                    if (!current.HasPosition || !current.HasSceneInfo || current.SceneId != before.SceneId) return null;
+                    double dx = current.X - before.X;
+                    double dz = current.Z - before.Z;
+                    double moved = Math.Sqrt(dx * dx + dz * dz);
+                    if (moved >= 0.35)
+                    {
+                        try { Win32Input.KeyUp(VkW); } catch { }
+                        keyDown = false;
+                        await Task.Delay(80, token);
+                        return UnstableSpaceRouteMath.YawFromDelta(dx, dz);
+                    }
+                }
+                return null;
+            }
+            finally
+            {
+                if (keyDown)
+                {
+                    try { Win32Input.KeyUp(VkW); } catch { }
+                }
+            }
         }
 
         // ───────────────────────── 基础输入 ─────────────────────────

@@ -82,8 +82,9 @@ namespace TrustStar.Services.Protocol
         }
 
         /// <summary>
-        /// AoiSyncDelta field 10 → BuffEffectSync{2 repeated BuffEffect}（2026-12-28~29 实机抓包复核）。
-        /// Type 为 BuffEvent（1=AddTo、2=Remove、3=Replace、4=Timer、5=StackLayer、6=RemoveLayer）。
+        /// AoiSyncDelta field 10 → BuffEffectSync{2 repeated BuffEffect}（2026-12-28~29 实机抓包复核；2027-01-01 补充 Layer 刷新事件）。
+        /// Type 为 BuffEvent（1=AddTo、2=Remove、3=Replace、4=Timer、5=StackLayer、6=Update；其中 Type=6 的 LogicEffectType 实测为 19，
+        /// RawData 为 {1=当前层数/数值, 2=持续时间(可选), 3=时间戳}，与 AddTo(LogicEffectType=18) 的 RawData 结构不同）。
         /// 注意：AoiSyncDelta.field 11 是另一条无关消息（其 field 2 为 varint），不能按 BuffEffectSync 解析；
         /// 字段映射与改动前后原因见 DecodeAoiSyncDelta 的方法注释。
         /// </summary>
@@ -93,10 +94,17 @@ namespace TrustStar.Services.Protocol
             public int BuffUuid;
             public long HostUuid;
             public long TriggerTime;
-            /// <summary>AddTo 的 LogicEffect RawData 里携带的 BuffTable BuffID；Remove 事件为 0，由统计层按 BuffUuid 关联。</summary>
+            /// <summary>AddTo 的 LogicEffect RawData 里携带的 BuffTable BuffID；Remove / Update 事件为 0 时由统计层按 BuffUuid 关联。</summary>
             public int BuffId;
             /// <summary>LogicEffect RawData field7 记录的释放者/来源实体 UUID（0 表示该事件未携带，用宿主兜底）。</summary>
             public long SourceUuid;
+            /// <summary>BuffLogicEffectInfo field1：18=AddTo 初始化，19=层数/持续时间更新（Type=6），11 等其它效果只保留原始值。</summary>
+            public int EffectType;
+            /// <summary>Type=6 的 LogicEffect RawData field1：最新层数（绝对层数，不是增量）。</summary>
+            public bool HasStackCount;
+            public int StackCount;
+            /// <summary>Buff 持续时间（毫秒）：AddTo 取 RawData field11，Update 取 RawData field2；0 表示事件未携带。</summary>
+            public int DurationMs;
         }
 
         public sealed class AoiSyncDelta
@@ -766,9 +774,13 @@ namespace TrustStar.Services.Protocol
                         entry.TriggerTime = input.ReadInt64();
                         break;
                     case 5 when wireType == WireFormat.WireType.LengthDelimited:
-                        var (decodedBuffId, sourceUuid) = DecodeBuffLogicEffect(input.ReadBytes().ToByteArray());
-                        if (decodedBuffId > 0) entry.BuffId = decodedBuffId;
-                        if (sourceUuid > 0) entry.SourceUuid = sourceUuid;
+                        var logic = DecodeBuffLogicEffect(input.ReadBytes().ToByteArray());
+                        if (logic.BuffId > 0) entry.BuffId = logic.BuffId;
+                        if (logic.SourceUuid > 0) entry.SourceUuid = logic.SourceUuid;
+                        entry.EffectType = logic.EffectType;
+                        entry.HasStackCount = logic.HasStackCount;
+                        entry.StackCount = logic.StackCount;
+                        entry.DurationMs = logic.DurationMs;
                         break;
                     default:
                         input.SkipLastField();
@@ -778,46 +790,72 @@ namespace TrustStar.Services.Protocol
             return entry;
         }
 
-        /// <summary>BuffEffectLogicInfo{1 EffectType, 2 RawData}；RawData 内 field2/5 是 BuffTable 的 BuffID，field7 是释放者/来源 UUID。</summary>
-        private static (int BuffId, long SourceUuid) DecodeBuffLogicEffect(byte[] data)
+        /// <summary>
+        /// BuffEffectLogicInfo{1 EffectType, 2 RawData}。
+        /// EffectType=18（AddTo）：RawData field2/5 是 BuffTable 的 BuffID，field7 是释放者/来源 UUID，field11 是持续时间(ms)；
+        /// EffectType=19（Type=6 层数/持续更新）：RawData field1 是最新层数，field2 是持续时间(ms，可缺省)，field3 是时间戳。
+        /// </summary>
+        private static (int BuffId, long SourceUuid, int EffectType, bool HasStackCount, int StackCount, int DurationMs)
+            DecodeBuffLogicEffect(byte[] data)
         {
             var input = new CodedInputStream(data);
             uint tag;
-            int buffId = 0;
-            long sourceUuid = 0;
+            int effectType = 0;
+            byte[]? rawData = null;
             while ((tag = input.ReadTag()) != 0)
             {
-                if (WireFormat.GetTagFieldNumber(tag) == 2 && WireFormat.GetTagWireType(tag) == WireFormat.WireType.LengthDelimited)
-                {
-                    var (fromRawId, fromRawSource) = DecodeBuffRawData(input.ReadBytes().ToByteArray());
-                    if (fromRawId > 0) buffId = fromRawId;
-                    if (fromRawSource > 0) sourceUuid = fromRawSource;
-                }
+                int field = WireFormat.GetTagFieldNumber(tag);
+                var wireType = WireFormat.GetTagWireType(tag);
+                if (field == 1 && wireType == WireFormat.WireType.Varint)
+                    effectType = input.ReadInt32();
+                else if (field == 2 && wireType == WireFormat.WireType.LengthDelimited)
+                    rawData = input.ReadBytes().ToByteArray();
                 else input.SkipLastField();
             }
-            return (buffId, sourceUuid);
+            if (rawData == null) return (0, 0, effectType, false, 0, 0);
+            return DecodeBuffRawData(rawData, effectType);
         }
 
-        private static (int BuffId, long SourceUuid) DecodeBuffRawData(byte[] data)
+        private static (int BuffId, long SourceUuid, int EffectType, bool HasStackCount, int StackCount, int DurationMs)
+            DecodeBuffRawData(byte[] data, int effectType)
         {
+            bool isLayerUpdate = effectType == 19;
             var input = new CodedInputStream(data);
             uint tag;
-            int fromField2 = 0, fromField5 = 0;
+            int fromField2 = 0, fromField5 = 0, stackCount = 0, durationMs = 0;
+            bool hasStackCount = false;
             long sourceUuid = 0;
             while ((tag = input.ReadTag()) != 0)
             {
                 int field = WireFormat.GetTagFieldNumber(tag);
                 var wireType = WireFormat.GetTagWireType(tag);
-                if (field == 2 && wireType == WireFormat.WireType.Varint)
-                    fromField2 = input.ReadInt32();
-                else if (field == 5 && wireType == WireFormat.WireType.Varint)
-                    fromField5 = input.ReadInt32();
-                else if (field == 7 && wireType == WireFormat.WireType.Varint)
-                    sourceUuid = input.ReadInt64();
-                else
+                if (wireType != WireFormat.WireType.Varint)
+                {
                     input.SkipLastField();
+                    continue;
+                }
+                if (isLayerUpdate)
+                {
+                    if (field == 1)
+                    {
+                        stackCount = input.ReadInt32();
+                        hasStackCount = true;
+                    }
+                    else if (field == 2)
+                    {
+                        durationMs = input.ReadInt32();
+                    }
+                    else input.SkipLastField();
+                    continue;
+                }
+
+                if (field == 2) fromField2 = input.ReadInt32();
+                else if (field == 5) fromField5 = input.ReadInt32();
+                else if (field == 7) sourceUuid = input.ReadInt64();
+                else if (field == 11) durationMs = input.ReadInt32();
+                else input.SkipLastField();
             }
-            return (fromField2 > 0 ? fromField2 : fromField5, sourceUuid);
+            return (fromField2 > 0 ? fromField2 : fromField5, sourceUuid, effectType, hasStackCount, stackCount, durationMs);
         }
 
         private static SkillEffect DecodeSkillEffect(byte[] data)

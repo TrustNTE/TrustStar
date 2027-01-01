@@ -98,7 +98,7 @@ namespace TrustStar.Tests
                 WillSkillIds = new[] { 3921, 3971 },
             };
 
-            row.Update(player, 1, catalog, RankingMetric.Dps, 100);
+            row.Update(player, 1, catalog, RankingMetric.Dps, 100, false);
 
             Assert.Equal("/test/3921.png", row.WillIcon1Path);
             Assert.Equal("/test/3971.png", row.WillIcon2Path);
@@ -106,12 +106,12 @@ namespace TrustStar.Tests
             Assert.Contains("当前装备意志：蒂娜 · 时间法令 / 卡特格里夫 · 超导波动", row.ToolTipText);
 
             player.WillSkillIds = new[] { 3921 };
-            row.Update(player, 1, catalog, RankingMetric.Dps, 100);
+            row.Update(player, 1, catalog, RankingMetric.Dps, 100, false);
             Assert.Equal("/test/3921.png", row.WillIcon1Path);
             Assert.Null(row.WillIcon2Path);
 
             player.WillSkillIds = Array.Empty<int>();
-            row.Update(player, 1, catalog, RankingMetric.Dps, 100);
+            row.Update(player, 1, catalog, RankingMetric.Dps, 100, false);
             Assert.Null(row.WillIcon1Path);
             Assert.Null(row.WillIcon2Path);
             Assert.Equal(string.Empty, row.WillSummaryText);
