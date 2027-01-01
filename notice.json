@@ -1,7 +1,7 @@
 {
   "version": "0.0.15",
   "release_note": "版本 v0.0.15 更新\n\n本次更新内容：\n• 抓包引擎新增「自动网卡」，自动识别承载游戏流量的物理网卡、虚拟网卡与系统代理回环，支持抓包运行中热切换；未安装 Npcap 时引导下载。\n• 设置页新增「伤害数字中文显示（万/亿）」开关，排行、战斗历史与玩家详情即时生效；补充截图引擎/抓帧方式说明与排行默认样式恢复。\n• 战斗监控台修复赛季刻痕层数刷新与持续时间显示，缓存最近一次赛季刻痕配置，优化关键触发与冷却监控。\n• DPS 排行、战斗历史、玩家详情优化时间轴图表、排行列宽与数字显示。\n• 不稳定空间新增小地图镜头朝向识别，优化自动走位路线。\n• 自动启动流程新增并发闸门，避免重复触发冲突。\n• 修复若干界面、协议解析与稳定性问题。",
-  "download_url_template": "https://github.com/TrustNTE/TrustStar/releases/download/v{version}/TrustStar_v{version}.zip",
+  "download_url_template": "https://cnb.cool/TrustNTE/TrustStar/-/releases/download/v{version}/TrustStar_v{version}.zip",
   "cnb_download_url_template": "https://cnb.cool/TrustNTE/TrustStar/-/releases/download/v{version}/TrustStar_v{version}.zip",
   "download_urls": {
     "github": "https://github.com/TrustNTE/TrustStar/releases/download/v{version}/TrustStar_v{version}.zip",
@@ -14,5 +14,9 @@
     "0.0.13": "543c99941dc6d7b4beba540bf72ad10620f7c0e4ec3fc2b5007c5e9f4220d9b1",
     "0.0.14": "11ce300bace341f503fc405c06510fba8603a9b6027a625e5b67d8ab5c1eafef",
     "0.0.15": "63dbc28f4556bfd4423d860d77f718d9b41b1abb19f99d056dd3d0902f0c5a79"
+  },
+  "manifest": {
+    "url": "https://cnb.cool/TrustNTE/TrustStar/-/git/raw/096fb8be71a287b69d775ebbfaa040c8900266a7/files.json",
+    "sha256": "6abb3f3874102114838efc6af336fcc8b4d4530ae1e9704da92baa695ac980f1"
   }
 }
